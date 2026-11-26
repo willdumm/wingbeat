@@ -722,8 +722,8 @@ describe('response shapes: bootstrap, trackers, aircraft and pilots', async () =
     const w2 = await startWorker();
     try {
       await w2.db.prepare("UPDATE basemaps SET sort_order = 1 WHERE key = 'usgstopo'").run();
-      await w2.db.prepare(`INSERT INTO basemaps (key, label, kind, url, attribution, max_zoom, shown, sort_order, tile_proxy)
-        VALUES ('map', 'Map', 'raster', '/api/tiles/map/{z}/{x}/{y}{r}.png', '', 19, 1, 0, 'carto')`).run();
+      await w2.db.prepare(`INSERT INTO basemaps (key, label, kind, url, attribution, max_zoom, shown, sort_order)
+        VALUES ('map', 'Map', 'raster', '/api/tiles/map/{z}/{x}/{y}{r}.png', '', 19, 1, 0)`).run();
       const before = (await w2.request('GET', '/api/bootstrap')).body;
       assert.deepEqual([before.basemaps.map(b => b.id), before.vector_basemaps], [['usgstopo'], []]);
       assert.equal((await w2.request('GET', '/api/tiles/map/1/0/0.png')).status, 404);
@@ -1386,6 +1386,11 @@ describe('push devices and subscriptions, through the core client', async () => 
     const copy = splitSql(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../migrations/0011_push_session_subscriptions.sql'), 'utf8'))
       .filter((s) => /^INSERT/.test(s.trim()));
     assert.equal(copy.length, 1);
+    // The table it copies from, as 0006 made it (0012 dropped it).
+    const old = splitSql(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../migrations/0006_push.sql'), 'utf8'))
+      .filter((s) => /^CREATE TABLE IF NOT EXISTS push_subscriptions\b/.test(s.trim()));
+    assert.equal(old.length, 1);
+    await w.run(old[0]);
     await w.run("INSERT INTO users (id, name, role) VALUES (9001, 'Office', 'viewer'), (9002, 'Other', 'viewer')");
     await w.run(`INSERT INTO sessions (id, user_id, token, app_version) VALUES
       (9001, 9001, 't1', 'level=1; runtime=r'), (9002, 9001, 't2', NULL), (9003, 9001, 't3', NULL), (9004, 9002, 't4', 'level=1; runtime=r')`);
@@ -1399,7 +1404,15 @@ describe('push devices and subscriptions, through the core client', async () => 
       ]);
     } finally {
       await w.run('DELETE FROM users WHERE id IN (9001, 9002)');
+      await w.run('DROP TABLE push_subscriptions');
     }
+  });
+
+  test('migration 0012 drops push_subscriptions and basemaps.tile_proxy, and indexes subscriptions by tracker', async () => {
+    assert.deepEqual(await w.all("SELECT name FROM sqlite_master WHERE name = 'push_subscriptions'"), []);
+    assert.ok(!(await w.all('PRAGMA table_info(basemaps)')).some((c) => c.name === 'tile_proxy'));
+    const plan = await w.all("EXPLAIN QUERY PLAN SELECT id FROM push_session_subscriptions WHERE tracker_id = 2 AND event = 'gap'");
+    assert.ok(plan.some((r) => r.detail.includes('push_session_subscriptions_tracker')), JSON.stringify(plan));
   });
 
   test('request validation', async () => {

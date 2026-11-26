@@ -982,7 +982,7 @@ be notified of different things:
 - **Per device 2026-11-25:** subscriptions were per user (`push_subscriptions`) until
   `migrations/0011_push_session_subscriptions.sql`, which gives each app session its user's.
   The routes and responses are unchanged, so it needs no new compat level. The old table is
-  kept for the previous Worker; drop it in a later release. Run the migration before deploying
+  kept for the previous Worker, until migration 0012 dropped it. Run the migration before deploying
   the Worker, and deploy straight after it: without the table, the new Worker's registration,
   subscription and alert-send calls fail, and what the old one saves after the migration isn't
   carried over.

@@ -8,5 +8,5 @@
 UPDATE basemaps SET
   label = 'Map', kind = 'vector', url = 'https://tiledata.dummthings.dev/pmtiles/north-america-basemap.pmtiles',
   attribution = '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://protomaps.com">Protomaps</a>',
-  max_zoom = 14, detect_retina = 0, shown = 1, tile_proxy = NULL, sort_order = 0
+  max_zoom = 14, detect_retina = 0, shown = 1, sort_order = 0
 WHERE key = 'map';
