@@ -8,7 +8,8 @@ import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
+export const NIX_FLAKE = 'path:./nix';
 
 /** The full Chromium under the flake's PLAYWRIGHT_BROWSERS_PATH. */
 export function chromiumIn(browsersPath) {
@@ -21,7 +22,7 @@ export function chromiumIn(browsersPath) {
 export function resolveNixChromium() {
   return chromiumIn(execFileSync(
     'nix',
-    ['develop', 'path:./nix', '--command', 'sh', '-c', 'echo $PLAYWRIGHT_BROWSERS_PATH'],
+    ['develop', NIX_FLAKE, '--command', 'sh', '-c', 'echo $PLAYWRIGHT_BROWSERS_PATH'],
     { cwd: ROOT, encoding: 'utf8' }
   ).trim());
 }

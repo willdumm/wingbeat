@@ -27,9 +27,10 @@ function navHelpers() {
   };
 }
 
-// Waits for the state a check is about to assert, failing (not throwing) if it never comes.
+// Waits for the state a check is about to assert. If it never comes, the section stops there
+// (with one FAIL naming the wait), since the checks after it would read stale state.
 async function until(p, label, pred, arg) {
-  try { await p.waitForFunction(pred, arg, { timeout: 5000 }); } catch { check(`wait: ${label}`, false, 'timed out after 5 s'); }
+  try { await p.waitForFunction(pred, arg, { timeout: 5000 }); } catch { throw new Error(`timed out waiting for ${label}`); }
 }
 // Settings open (or closed) with this hash; a page (or the phone's list, null) shown.
 const untilState = (p, state) => until(p, JSON.stringify(state), ({ open, hash, page }) =>
@@ -39,14 +40,20 @@ await withLocalApp({ port: PORT }, async (ctx) => {
   ctx.setDefaultTimeout(10000);
   await ctx.addInitScript(navHelpers);
   const errors = [];
-  // Runs one numbered section on a fresh page. A throw (a click whose element never shows
-  // up) fails that section and moves on to the next.
+  // Runs one numbered section on a fresh page. A throw (a wait that times out, a click whose
+  // element never shows up) fails that section and moves on to the next.
   const section = async (name, viewport, fn) => {
-    const p = await ctx.newPage();
-    p.on('pageerror', (e) => errors.push(e.message));
-    await p.setViewportSize(viewport ?? { width: 1280, height: 900 });
-    try { await fn(p); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
-    await p.close();
+    let p;
+    try {
+      p = await ctx.newPage();
+      p.on('pageerror', (e) => errors.push(e.message));
+      await p.setViewportSize(viewport ?? { width: 1280, height: 900 });
+      await fn(p);
+    } catch (e) {
+      check(`${name} ran to the end`, false, e.message.split('\n')[0]);
+    } finally {
+      await p?.close();
+    }
   };
   const open = (p) => p.evaluate(() => __nav.isOpen());
   const shownPage = (p) => p.evaluate(() => __nav.pageShown());
@@ -161,8 +168,10 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     await untilState(p, { open: true, page: 'appearance' });
     await p.click('#settings-nav-back');
     await untilState(p, { open: true, hash: '#settings', page: null });
-    check('loaded at the list: header Back steps back (no extra entry)', (await shownPage(p)) === null && p.url().endsWith('#settings')
-      && await p.evaluate(() => history.length) === len0 + 1 && await p.evaluate(() => !history.state?.wbFromList), p.url());
+    check('loaded at the list: header Back steps back to the list', (await shownPage(p)) === null && p.url().endsWith('#settings'), p.url());
+    const len = await p.evaluate(() => history.length);
+    const fromList = await p.evaluate(() => history.state?.wbFromList ?? null);
+    check('loaded at the list: no extra history entry', len === len0 + 1 && !fromList, `history.length ${len0} → ${len}, wbFromList ${fromList}`);
     await p.click('.settings-nav-item[data-page="appearance"]');
     await untilState(p, { open: true, page: 'appearance' });
     await p.click('#settings-modal-close');

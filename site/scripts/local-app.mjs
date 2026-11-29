@@ -7,12 +7,10 @@ import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
-import { resolveNixChromium } from './nix-chromium.mjs';
+import { NIX_FLAKE, ROOT, resolveNixChromium } from './nix-chromium.mjs';
 
-export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const NIX_FLAKE = 'path:./nix';
+export { ROOT };
 const SEED_TOKEN = 'doc-shots-seed-token';
 // Only the DB binding name matters for a --local D1, so a checkout without its own
 // wrangler.toml can run this against the template.
@@ -32,16 +30,25 @@ async function assertPortFree(baseUrl) {
   throw new Error(`Something already answers at ${baseUrl} (a dev server left running?); stop it first`);
 }
 
-async function waitForServer(url, server, timeoutMs = 30000) {
+// The last 4 KB of a process's output, for an error message (never an unbounded log).
+function outputTail(child) {
+  let tail = '';
+  const keep = (chunk) => { tail = (tail + chunk).slice(-4096); };
+  child.stdout.on('data', keep);
+  child.stderr.on('data', keep);
+  return () => tail.trim();
+}
+
+async function waitForServer(url, server, tail, timeoutMs = 30000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
-    if (server.exitCode !== null) throw new Error(`wrangler dev exited (code ${server.exitCode}) before it was ready`);
+    if (server.exitCode !== null) throw new Error(`wrangler dev exited (code ${server.exitCode}) before it was ready:\n${tail()}`);
     try {
       if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 300));
   }
-  throw new Error(`Dev server never became ready at ${url}`);
+  throw new Error(`Dev server never became ready at ${url}:\n${tail()}`);
 }
 
 // Signals a process group, ignoring one that's already gone.
@@ -49,16 +56,17 @@ function killGroup(pid, signal) {
   try { process.kill(-pid, signal); } catch (e) { if (e.code !== 'ESRCH') throw e; }
 }
 
-// Stops the dev server's process group: SIGTERM, SIGKILL if it hasn't exited in 5 s, and
-// SIGKILL to whatever's left once it has.
+// Stops the dev server's process group: SIGTERM to a running leader, SIGKILL if it hasn't
+// exited in 5 s, then SIGKILL to whatever's left, since the leader (nix) exiting doesn't
+// mean workerd has.
 async function stopServer(server) {
-  if (server.exitCode !== null || server.signalCode !== null) return;
-  const exited = new Promise((res) => server.once('exit', res));
-  killGroup(server.pid, 'SIGTERM');
-  const timer = setTimeout(() => killGroup(server.pid, 'SIGKILL'), 5000);
-  await exited;
-  clearTimeout(timer);
-  // The leader (nix) exiting doesn't mean workerd has; take the rest of the group with it.
+  if (server.exitCode === null && server.signalCode === null) {
+    const exited = new Promise((res) => server.once('exit', res));
+    killGroup(server.pid, 'SIGTERM');
+    const timer = setTimeout(() => killGroup(server.pid, 'SIGKILL'), 5000);
+    await exited;
+    clearTimeout(timer);
+  }
   killGroup(server.pid, 'SIGKILL');
 }
 
@@ -69,11 +77,14 @@ async function stopServer(server) {
  */
 export async function withLocalApp({ port, contextOptions = {} }, fn) {
   const baseUrl = `http://localhost:${port}`;
+  await assertPortFree(baseUrl);
   const persistDir = mkdtempSync(path.join(tmpdir(), 'local-app-d1-'));
   let devServer;
   let browser;
   const onSignal = (signal) => {
     if (devServer) killGroup(devServer.pid, 'SIGKILL');
+    // Ctrl-C reaches Chromium through the terminal's group; a SIGTERM from elsewhere doesn't.
+    browser?.process()?.kill('SIGKILL');
     rmSync(persistDir, { recursive: true, force: true });
     process.exit(signal === 'SIGINT' ? 130 : 143);
   };
@@ -86,7 +97,6 @@ export async function withLocalApp({ port, contextOptions = {} }, fn) {
     }
     wrangler(['d1', 'execute', 'DB', '--local', '--persist-to', persistDir, '--file', 'site/scripts/doc-shots-seed.sql']);
 
-    await assertPortFree(baseUrl);
     console.log('Starting local dev server...');
     // Its own process group, so stopping it stops wrangler's workerd too.
     devServer = spawn(
@@ -97,11 +107,11 @@ export async function withLocalApp({ port, contextOptions = {} }, fn) {
         '--port', String(port),
         '--persist-to', persistDir,
         '--var', 'CUSTOMER_ROUTING:{"localhost":"DB"}',
-        '--var', 'POLLER_SECRET:local-app-secret',
+        '--var', 'POLLER_SECRET:doc-shots-local-secret',
       ],
-      { cwd: ROOT, stdio: 'ignore', detached: true }
+      { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], detached: true }
     );
-    await waitForServer(`${baseUrl}/login`, devServer);
+    await waitForServer(`${baseUrl}/login`, devServer, outputTail(devServer));
 
     browser = await chromium.launch({ executablePath: resolveNixChromium() });
     const context = await browser.newContext({ baseURL: baseUrl, ...contextOptions });
