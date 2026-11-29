@@ -7,7 +7,8 @@
 import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { manifest } from './doc-shots.manifest.mjs';
-import { ROOT, withLocalApp } from './local-app.mjs';
+import { withLocalApp } from './local-app.mjs';
+import { ROOT } from './nix-chromium.mjs';
 
 const PORT = 8799;
 

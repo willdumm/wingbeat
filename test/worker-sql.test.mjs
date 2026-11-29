@@ -1413,7 +1413,7 @@ describe('push devices and subscriptions, through the core client', async () => 
     }
   });
 
-  test('migration 0012 drops push_subscriptions and basemaps.tile_proxy, and indexes subscriptions by tracker', async () => {
+  test('after migration 0012: no push_subscriptions or basemaps.tile_proxy, and subscriptions indexed by tracker', async () => {
     assert.deepEqual(await w.all("SELECT name FROM sqlite_master WHERE name = 'push_subscriptions'"), []);
     assert.ok(!(await w.all('PRAGMA table_info(basemaps)')).some((c) => c.name === 'tile_proxy'));
     // subscribedDevices' fan-out (src/app-push.ts), and a deleted tracker's cascade.

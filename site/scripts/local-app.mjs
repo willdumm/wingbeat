@@ -10,7 +10,6 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { NIX_FLAKE, ROOT, resolveNixChromium } from './nix-chromium.mjs';
 
-export { ROOT };
 const SEED_TOKEN = 'doc-shots-seed-token';
 // Only the DB binding name matters for a --local D1, so a checkout without its own
 // wrangler.toml can run this against the template.
@@ -118,10 +117,11 @@ export async function withLocalApp({ port, contextOptions = {} }, fn) {
     await context.request.post(`/join/${SEED_TOKEN}`);
     return await fn(context);
   } finally {
-    process.off('SIGINT', onSignal);
-    process.off('SIGTERM', onSignal);
+    // The handlers stay until the end, so a second Ctrl-C during cleanup still stops the server.
     await browser?.close();
     if (devServer) await stopServer(devServer);
     rmSync(persistDir, { recursive: true, force: true });
+    process.off('SIGINT', onSignal);
+    process.off('SIGTERM', onSignal);
   }
 }

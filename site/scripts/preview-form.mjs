@@ -10,13 +10,11 @@
 // with the .form-field / .form-field-row markup copied from the JS that builds the dialog.
 import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { chromiumIn } from './nix-chromium.mjs';
+import { ROOT, chromiumIn } from './nix-chromium.mjs';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { values: opts, positionals } = parseArgs({
   allowPositionals: true,
   options: { ios: { type: 'boolean' }, width: { type: 'string', default: '375' }, out: { type: 'string', default: 'preview-form.png' } },
