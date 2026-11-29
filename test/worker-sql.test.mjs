@@ -1403,16 +1403,25 @@ describe('push devices and subscriptions, through the core client', async () => 
         { session_id: 9002, tracker_id: null, event: 'alerts' }, { session_id: 9002, tracker_id: 2, event: 'gap' },
       ]);
     } finally {
+      // Dropped first: the 0012 test checks it's gone.
+      await w.run('DROP TABLE IF EXISTS push_subscriptions');
       await w.run('DELETE FROM users WHERE id IN (9001, 9002)');
-      await w.run('DROP TABLE push_subscriptions');
     }
   });
 
   test('migration 0012 drops push_subscriptions and basemaps.tile_proxy, and indexes subscriptions by tracker', async () => {
     assert.deepEqual(await w.all("SELECT name FROM sqlite_master WHERE name = 'push_subscriptions'"), []);
     assert.ok(!(await w.all('PRAGMA table_info(basemaps)')).some((c) => c.name === 'tile_proxy'));
-    const plan = await w.all("EXPLAIN QUERY PLAN SELECT id FROM push_session_subscriptions WHERE tracker_id = 2 AND event = 'gap'");
-    assert.ok(plan.some((r) => r.detail.includes('push_session_subscriptions_tracker')), JSON.stringify(plan));
+    // subscribedDevices' fan-out (src/app-push.ts), and a deleted tracker's cascade.
+    for (const sql of [
+      `SELECT DISTINCT d.id, d.endpoint, d.time_sensitive FROM push_devices d
+       JOIN push_session_subscriptions ps ON ps.session_id = d.session_id
+       WHERE d.kind = 'expo' AND ps.event = 'gap' AND (ps.tracker_id IS NULL OR ps.tracker_id = 2)`,
+      'DELETE FROM push_session_subscriptions WHERE tracker_id = 2',
+    ]) {
+      const plan = await w.all('EXPLAIN QUERY PLAN ' + sql);
+      assert.ok(plan.some((r) => r.detail.includes('INDEX push_session_subscriptions_tracker')), JSON.stringify(plan));
+    }
   });
 
   test('request validation', async () => {

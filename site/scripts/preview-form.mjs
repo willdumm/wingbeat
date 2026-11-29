@@ -8,12 +8,13 @@
 //
 // snippet.html is body markup, e.g. a .form-modal > .form-modal-panel > .form-modal-body
 // with the .form-field / .form-field-row markup copied from the JS that builds the dialog.
-import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
+import { chromiumIn } from './local-app.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { values: opts, positionals } = parseArgs({
@@ -48,11 +49,10 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
   <style>${css}</style></head><body>${readFileSync(positionals[0], 'utf8')}</body></html>`;
 
 // Playwright's downloaded browsers don't run on NixOS, and its chrome-headless-shell from
-// the flake crashes on this page; the flake's full Chromium works (as gen-doc-shots.mjs).
+// the flake crashes on this page; the flake's full Chromium works (as local-app.mjs).
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
 if (!browsersPath) throw new Error('Run inside the dev shell: nix develop path:./nix --command node ...');
-const chromiumDir = readdirSync(browsersPath).find((d) => /^chromium-\d+$/.test(d));
-const browser = await chromium.launch({ executablePath: path.join(browsersPath, chromiumDir, 'chrome-linux64', 'chrome') });
+const browser = await chromium.launch({ executablePath: chromiumIn(browsersPath) });
 try {
   const page = await browser.newPage({ viewport: { width: Number(opts.width), height: 800 }, deviceScaleFactor: 2 });
   await page.setContent(html);

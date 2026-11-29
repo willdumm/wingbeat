@@ -71,7 +71,8 @@ regress.
 
 ### 4. Generator script — Playwright, PNG capture
 
-`site/scripts/gen-doc-shots.mjs`: applies migrations + a fixture seed to an ephemeral
+`site/scripts/gen-doc-shots.mjs` (its boot is `withLocalApp` in `site/scripts/local-app.mjs`,
+shared with `npm run check:nav`): applies migrations + a fixture seed to an ephemeral
 local D1, boots `wrangler dev --local` against it, joins through a seeded invite token
 to get a real session, then for each manifest entry navigates, runs setup clicks via
 `data-doc-shot` selectors, waits for the target element, captures it via Playwright's
