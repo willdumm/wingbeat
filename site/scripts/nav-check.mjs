@@ -9,27 +9,35 @@ import { withLocalApp } from './local-app.mjs';
 
 const PORT = 8798;
 const PHONE = { width: 390, height: 844 };
-const results = [];
-const check = (name, ok, detail = '') => { results.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`); };
+let failed = false;
+const check = (name, ok, detail = '') => {
+  if (!ok) failed = true;
+  console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ' — ' + detail : ''}`);
+};
 
-// Browser-side state, for page.evaluate and page.waitForFunction.
-const isOpen = () => !document.getElementById('settings-modal').classList.contains('hidden');
-const pageShown = () => [...document.querySelectorAll('.settings-page')].find((el) => !el.hidden)?.dataset.page ?? null;
-const usersLinkHidden = () => document.querySelector('.settings-nav-item[data-page="users"]').hidden;
+// Settings' state as the page sees it, defined in every page as window.__nav so that both
+// page.evaluate and page.waitForFunction (which can't reach this script's functions) use it.
+function navHelpers() {
+  window.__nav = {
+    isOpen: () => !document.getElementById('settings-modal').classList.contains('hidden'),
+    // The page shown; null for a phone's list.
+    pageShown: () => [...document.querySelectorAll('.settings-page')].find((el) => !el.hidden)?.dataset.page ?? null,
+    usersLinkHidden: () => document.querySelector('.settings-nav-item[data-page="users"]').hidden,
+    backHidden: () => document.getElementById('settings-nav-back').classList.contains('hidden'),
+  };
+}
 
-// Waits for the state a check is about to assert. A wait that times out isn't an error: the
-// check that follows reads the state and reports the miss.
-const until = (p, pred, arg) => p.waitForFunction(pred, arg, { timeout: 5000 }).then(() => {}, () => {});
+// Waits for the state a check is about to assert, failing (not throwing) if it never comes.
+async function until(p, label, pred, arg) {
+  try { await p.waitForFunction(pred, arg, { timeout: 5000 }); } catch { check(`wait: ${label}`, false, 'timed out after 5 s'); }
+}
 // Settings open (or closed) with this hash; a page (or the phone's list, null) shown.
-const untilState = (p, { open, hash, page }) => until(p, ({ open, hash, page }) => {
-  const shown = [...document.querySelectorAll('.settings-page')].find((el) => !el.hidden)?.dataset.page ?? null;
-  return !document.getElementById('settings-modal').classList.contains('hidden') === open
-    && (hash === undefined || location.hash === hash)
-    && (page === undefined || shown === page);
-}, { open, hash, page });
+const untilState = (p, state) => until(p, JSON.stringify(state), ({ open, hash, page }) =>
+  __nav.isOpen() === open && (hash === undefined || location.hash === hash) && (page === undefined || __nav.pageShown() === page), state);
 
 await withLocalApp({ port: PORT }, async (ctx) => {
   ctx.setDefaultTimeout(10000);
+  await ctx.addInitScript(navHelpers);
   const errors = [];
   // Runs one numbered section on a fresh page. A throw (a click whose element never shows
   // up) fails that section and moves on to the next.
@@ -40,8 +48,8 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     try { await fn(p); } catch (e) { check(`${name} ran to the end`, false, e.message.split('\n')[0]); }
     await p.close();
   };
-  const open = (p) => p.evaluate(isOpen);
-  const shownPage = (p) => p.evaluate(pageShown);
+  const open = (p) => p.evaluate(() => __nav.isOpen());
+  const shownPage = (p) => p.evaluate(() => __nav.pageShown());
 
   await section('1. open, pick a page, close', null, async (p) => {
     // Hold /api/me so the admin links can be seen before the role is known.
@@ -51,11 +59,11 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     await p.goto('/');
     await p.waitForLoadState('networkidle');
     await p.click('#settings-btn');
-    await until(p, isOpen);
-    check('admin links hidden before the role is known', await p.evaluate(usersLinkHidden));
+    await until(p, 'settings open', () => __nav.isOpen());
+    check('admin links hidden before the role is known', await p.evaluate(() => __nav.usersLinkHidden()));
     releaseMe();
-    await until(p, () => !document.querySelector('.settings-nav-item[data-page="users"]').hidden);
-    check('admin links shown to an admin once known', !(await p.evaluate(usersLinkHidden)));
+    await until(p, 'admin links shown', () => !__nav.usersLinkHidden());
+    check('admin links shown to an admin once known', !(await p.evaluate(() => __nav.usersLinkHidden())));
     check('button opens settings with a #settings URL', (await open(p)) && /#settings/.test(p.url()), p.url());
     await p.click('.settings-nav-item[data-page="aircraft"]');
     await untilState(p, { open: true, hash: '#settings/aircraft', page: 'aircraft' });
@@ -75,10 +83,11 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     await p.goto('/#settings/trackers');
     await untilState(p, { open: true, page: 'trackers' });
     check('deep link opens the page', (await open(p)) && (await shownPage(p)) === 'trackers', String(await shownPage(p)));
-    // Row menu: Escape returns focus to its button; Edit opens the form.
+    // Row menu: inside the dialog; Escape returns focus to its button; Edit opens the form.
     const btn = p.locator('#settings-tracker-list .row-menu-btn').first();
     await btn.click();
     check('row menu opens', await p.locator('.row-menu').isVisible());
+    check('row menu is inside the dialog', await p.evaluate(() => !!document.querySelector('#settings-modal .row-menu')));
     await p.keyboard.press('End');
     const lastFocused = await p.evaluate(() => document.activeElement === [...document.querySelectorAll('.row-menu-item:not(:disabled)')].at(-1));
     check('End focuses the last item', lastFocused);
@@ -138,12 +147,9 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     const me = p.waitForResponse('**/api/me');
     await p.goto('/#settings/users');
     await me;
-    await until(p, () => {
-      const shown = [...document.querySelectorAll('.settings-page')].find((el) => !el.hidden)?.dataset.page ?? null;
-      return shown !== null && shown !== 'users';
-    });
+    await until(p, 'another page shown', () => ![null, 'users'].includes(__nav.pageShown()));
     check('viewer at an admin page falls back', (await shownPage(p)) !== 'users'
-      && await p.evaluate(usersLinkHidden), String(await shownPage(p)));
+      && await p.evaluate(() => __nav.usersLinkHidden()), String(await shownPage(p)));
   });
 
   await section('6. phone loaded at #settings', PHONE, async (p) => {
@@ -170,27 +176,16 @@ await withLocalApp({ port: PORT }, async (ctx) => {
     await p.locator('#settings-aircraft-list .settings-aircraft-row').first().click();
     await p.fill('#ac-name-input', 'Renamed Bird');
     await p.click('#ac-name-save');
-    await until(p, () => document.getElementById('settings-nav-title-text')?.textContent?.includes('Renamed Bird'));
+    await until(p, 'view retitled', () => document.getElementById('settings-nav-title-text')?.textContent?.includes('Renamed Bird'));
     const titleText = await p.evaluate(() => document.getElementById('settings-nav-title-text')?.textContent ?? null);
     check('rename retitles the view, header intact', !!titleText && titleText.includes('Renamed Bird')
       && !!(await p.evaluate(() => document.getElementById('settings-nav-brand'))), String(titleText));
     await p.click('#settings-nav-back');
-    await until(p, () => [...document.querySelectorAll('.settings-page')].find((el) => !el.hidden)?.dataset.page === 'aircraft'
-      && document.getElementById('settings-nav-back').classList.contains('hidden'));
-    check('Back after a rename returns to the page', (await shownPage(p)) === 'aircraft'
-      && await p.evaluate(() => document.getElementById('settings-nav-back').classList.contains('hidden')));
-  });
-
-  await section('8. row menu placement', null, async (p) => {
-    // The row menu sits inside the settings dialog.
-    await p.goto('/#settings/trackers');
-    await p.locator('#settings-tracker-list .row-menu-btn').first().click();
-    check('row menu is inside the dialog', await p.evaluate(() => !!document.querySelector('#settings-modal .row-menu'))
-      && await p.locator('.row-menu').isVisible());
-    await p.keyboard.press('Escape');
+    await until(p, 'back on the page', () => __nav.pageShown() === 'aircraft' && __nav.backHidden());
+    check('Back after a rename returns to the page', (await shownPage(p)) === 'aircraft' && await p.evaluate(() => __nav.backHidden()));
   });
 
   check('no page errors', errors.length === 0, errors.join(' | '));
-}).finally(() => console.log(results.join('\n')));
+});
 
-if (results.some((r) => r.startsWith('FAIL'))) process.exit(1);
+if (failed) process.exit(1);

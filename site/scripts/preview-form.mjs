@@ -14,7 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { build } from 'esbuild';
 import { chromium } from 'playwright';
-import { chromiumIn } from './local-app.mjs';
+import { chromiumIn } from './nix-chromium.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const { values: opts, positionals } = parseArgs({
@@ -49,7 +49,7 @@ const html = `<!doctype html><html><head><meta name="viewport" content="width=de
   <style>${css}</style></head><body>${readFileSync(positionals[0], 'utf8')}</body></html>`;
 
 // Playwright's downloaded browsers don't run on NixOS, and its chrome-headless-shell from
-// the flake crashes on this page; the flake's full Chromium works (as local-app.mjs).
+// the flake crashes on this page; the flake's full Chromium works (nix-chromium.mjs).
 const browsersPath = process.env.PLAYWRIGHT_BROWSERS_PATH;
 if (!browsersPath) throw new Error('Run inside the dev shell: nix develop path:./nix --command node ...');
 const browser = await chromium.launch({ executablePath: chromiumIn(browsersPath) });

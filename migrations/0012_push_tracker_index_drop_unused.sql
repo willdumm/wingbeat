@@ -4,7 +4,8 @@
 CREATE INDEX IF NOT EXISTS push_session_subscriptions_tracker ON push_session_subscriptions(tracker_id, event);
 
 -- Unread since v0.10.0: push_subscriptions (per user; 0011 moved it to per device) and
--- basemaps.tile_proxy (unused since v0.8.0 removed the tile proxy).
+-- basemaps.tile_proxy (unused since v0.8.0 removed the tile proxy). Irreversible: after this,
+-- the Worker must stay at v0.10.0 or later (v0.9.0 and earlier read push_subscriptions).
 DROP TABLE IF EXISTS push_subscriptions;
 -- SQLite has no DROP COLUMN IF EXISTS; D1 records applied migrations, so this runs once.
 ALTER TABLE basemaps DROP COLUMN tile_proxy;

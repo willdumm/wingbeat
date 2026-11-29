@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import { resolveNixChromium } from './nix-chromium.mjs';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const NIX_FLAKE = 'path:./nix';
@@ -24,30 +25,19 @@ function wrangler(args) {
   });
 }
 
-// Playwright's own downloaded chromium doesn't run on NixOS (missing ELF interpreter);
-// the project's nix/flake.nix vendors a NixOS-patched build instead. Resolve its path
-// through the flake rather than hardcoding a /nix/store hash, since that hash changes
-// whenever the flake lock is updated.
-function resolveNixChromium() {
-  return chromiumIn(execFileSync(
-    'nix',
-    ['develop', NIX_FLAKE, '--command', 'sh', '-c', 'echo $PLAYWRIGHT_BROWSERS_PATH'],
-    { cwd: ROOT, encoding: 'utf8' }
-  ).trim());
+// Fails unless the connection to baseUrl is refused: anything listening there (answering or
+// not) would be checked instead of this run's server.
+async function assertPortFree(baseUrl) {
+  try { await fetch(baseUrl, { signal: AbortSignal.timeout(2000) }); } catch (e) { if (e.cause?.code === 'ECONNREFUSED') return; }
+  throw new Error(`Something already answers at ${baseUrl} (a dev server left running?); stop it first`);
 }
 
-/** The full Chromium under the flake's PLAYWRIGHT_BROWSERS_PATH. */
-export function chromiumIn(browsersPath) {
-  const dir = readdirSync(browsersPath).find((d) => /^chromium-\d+$/.test(d));
-  if (!dir) throw new Error(`No chromium-* build found under ${browsersPath}`);
-  return path.join(browsersPath, dir, 'chrome-linux64', 'chrome');
-}
-
-async function waitForServer(url, timeoutMs = 30000) {
+async function waitForServer(url, server, timeoutMs = 30000) {
   const start = Date.now();
   while (Date.now() - start < timeoutMs) {
+    if (server.exitCode !== null) throw new Error(`wrangler dev exited (code ${server.exitCode}) before it was ready`);
     try {
-      if ((await fetch(url)).ok) return;
+      if ((await fetch(url, { signal: AbortSignal.timeout(2000) })).ok) return;
     } catch {}
     await new Promise((r) => setTimeout(r, 300));
   }
@@ -59,7 +49,8 @@ function killGroup(pid, signal) {
   try { process.kill(-pid, signal); } catch (e) { if (e.code !== 'ESRCH') throw e; }
 }
 
-// Stops the dev server's process group: SIGTERM, then SIGKILL if it hasn't exited in 5 s.
+// Stops the dev server's process group: SIGTERM, SIGKILL if it hasn't exited in 5 s, and
+// SIGKILL to whatever's left once it has.
 async function stopServer(server) {
   if (server.exitCode !== null || server.signalCode !== null) return;
   const exited = new Promise((res) => server.once('exit', res));
@@ -67,6 +58,8 @@ async function stopServer(server) {
   const timer = setTimeout(() => killGroup(server.pid, 'SIGKILL'), 5000);
   await exited;
   clearTimeout(timer);
+  // The leader (nix) exiting doesn't mean workerd has; take the rest of the group with it.
+  killGroup(server.pid, 'SIGKILL');
 }
 
 /**
@@ -93,6 +86,7 @@ export async function withLocalApp({ port, contextOptions = {} }, fn) {
     }
     wrangler(['d1', 'execute', 'DB', '--local', '--persist-to', persistDir, '--file', 'site/scripts/doc-shots-seed.sql']);
 
+    await assertPortFree(baseUrl);
     console.log('Starting local dev server...');
     // Its own process group, so stopping it stops wrangler's workerd too.
     devServer = spawn(
@@ -107,7 +101,7 @@ export async function withLocalApp({ port, contextOptions = {} }, fn) {
       ],
       { cwd: ROOT, stdio: 'ignore', detached: true }
     );
-    await waitForServer(`${baseUrl}/login`);
+    await waitForServer(`${baseUrl}/login`, devServer);
 
     browser = await chromium.launch({ executablePath: resolveNixChromium() });
     const context = await browser.newContext({ baseURL: baseUrl, ...contextOptions });
