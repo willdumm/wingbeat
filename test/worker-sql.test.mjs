@@ -21,6 +21,9 @@ import { fileURLToPath } from 'node:url';
 import { startWorker, splitSql } from './worker.mjs';
 import { importCore } from './core.mjs';
 
+/** A file in the repo, by its path from the root. */
+const repoFile = (rel) => readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', rel), 'utf8');
+
 let w;
 before(async () => {
   w = await startWorker();
@@ -718,12 +721,12 @@ describe('response shapes: bootstrap, trackers, aircraft and pilots', async () =
   });
 
   test("a tenant's old proxied Map isn't offered, until scripts/basemaps-osm-map.sql makes it the vector map", async () => {
-    const script = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../scripts/basemaps-osm-map.sql'), 'utf8');
+    const script = repoFile('scripts/basemaps-osm-map.sql');
     const w2 = await startWorker();
     try {
       await w2.db.prepare("UPDATE basemaps SET sort_order = 1 WHERE key = 'usgstopo'").run();
-      await w2.db.prepare(`INSERT INTO basemaps (key, label, kind, url, attribution, max_zoom, shown, sort_order, tile_proxy)
-        VALUES ('map', 'Map', 'raster', '/api/tiles/map/{z}/{x}/{y}{r}.png', '', 19, 1, 0, 'carto')`).run();
+      await w2.db.prepare(`INSERT INTO basemaps (key, label, kind, url, attribution, max_zoom, shown, sort_order)
+        VALUES ('map', 'Map', 'raster', '/api/tiles/map/{z}/{x}/{y}{r}.png', '', 19, 1, 0)`).run();
       const before = (await w2.request('GET', '/api/bootstrap')).body;
       assert.deepEqual([before.basemaps.map(b => b.id), before.vector_basemaps], [['usgstopo'], []]);
       assert.equal((await w2.request('GET', '/api/tiles/map/1/0/0.png')).status, 404);
@@ -1383,22 +1386,45 @@ describe('push devices and subscriptions, through the core client', async () => 
   });
 
   test("migration 0011 gives each app session its user's subscriptions, and web ones none", async () => {
-    const copy = splitSql(readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '../migrations/0011_push_session_subscriptions.sql'), 'utf8'))
+    const copy = splitSql(repoFile('migrations/0011_push_session_subscriptions.sql'))
       .filter((s) => /^INSERT/.test(s.trim()));
     assert.equal(copy.length, 1);
-    await w.run("INSERT INTO users (id, name, role) VALUES (9001, 'Office', 'viewer'), (9002, 'Other', 'viewer')");
-    await w.run(`INSERT INTO sessions (id, user_id, token, app_version) VALUES
-      (9001, 9001, 't1', 'level=1; runtime=r'), (9002, 9001, 't2', NULL), (9003, 9001, 't3', NULL), (9004, 9002, 't4', 'level=1; runtime=r')`);
-    await w.run("INSERT INTO push_devices (session_id, kind, endpoint) VALUES (9002, 'expo', 'ExponentPushToken[backfill]')");
-    await w.run("INSERT INTO push_subscriptions (user_id, tracker_id, event) VALUES (9001, NULL, 'alerts'), (9001, 2, 'gap')");
+    // The table it copies from, as 0006 made it (0012 dropped it).
+    const createUserSubscriptions = splitSql(repoFile('migrations/0006_push.sql'))
+      .filter((s) => /^CREATE TABLE IF NOT EXISTS push_subscriptions\b/.test(s.trim()));
+    assert.equal(createUserSubscriptions.length, 1);
+    // Its own database, so the recreated table can't reach the other tests.
+    const w2 = await startWorker();
     try {
-      await w.run(copy[0]);
-      assert.deepEqual(await w.all('SELECT session_id, tracker_id, event FROM push_session_subscriptions WHERE session_id > 9000 ORDER BY session_id, event'), [
+      await w2.run(createUserSubscriptions[0]);
+      await w2.run("INSERT INTO trackers (id, name, type, source_url) VALUES (2, 'Two', 'spot', 'https://example.com/2')");
+      await w2.run("INSERT INTO users (id, name, role) VALUES (9001, 'Office', 'viewer'), (9002, 'Other', 'viewer')");
+      await w2.run(`INSERT INTO sessions (id, user_id, token, app_version) VALUES
+        (9001, 9001, 't1', 'level=1; runtime=r'), (9002, 9001, 't2', NULL), (9003, 9001, 't3', NULL), (9004, 9002, 't4', 'level=1; runtime=r')`);
+      await w2.run("INSERT INTO push_devices (session_id, kind, endpoint) VALUES (9002, 'expo', 'ExponentPushToken[backfill]')");
+      await w2.run("INSERT INTO push_subscriptions (user_id, tracker_id, event) VALUES (9001, NULL, 'alerts'), (9001, 2, 'gap')");
+      await w2.run(copy[0]);
+      assert.deepEqual(await w2.all('SELECT session_id, tracker_id, event FROM push_session_subscriptions WHERE session_id > 9000 ORDER BY session_id, event'), [
         { session_id: 9001, tracker_id: null, event: 'alerts' }, { session_id: 9001, tracker_id: 2, event: 'gap' },
         { session_id: 9002, tracker_id: null, event: 'alerts' }, { session_id: 9002, tracker_id: 2, event: 'gap' },
       ]);
     } finally {
-      await w.run('DELETE FROM users WHERE id IN (9001, 9002)');
+      await w2.dispose();
+    }
+  });
+
+  test('after migration 0012: no push_subscriptions or basemaps.tile_proxy, and subscriptions indexed by tracker', async () => {
+    assert.deepEqual(await w.all("SELECT name FROM sqlite_master WHERE name = 'push_subscriptions'"), []);
+    assert.ok(!(await w.all('PRAGMA table_info(basemaps)')).some((c) => c.name === 'tile_proxy'));
+    // subscribedDevices' fan-out (src/app-push.ts), and a deleted tracker's cascade.
+    for (const sql of [
+      `SELECT DISTINCT d.id, d.endpoint, d.time_sensitive FROM push_devices d
+       JOIN push_session_subscriptions ps ON ps.session_id = d.session_id
+       WHERE d.kind = 'expo' AND ps.event = 'gap' AND (ps.tracker_id IS NULL OR ps.tracker_id = 2)`,
+      'DELETE FROM push_session_subscriptions WHERE tracker_id = 2',
+    ]) {
+      const plan = await w.all('EXPLAIN QUERY PLAN ' + sql);
+      assert.ok(plan.some((r) => r.detail.includes('INDEX push_session_subscriptions_tracker')), JSON.stringify(plan));
     }
   });
 

@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS basemaps (
   max_zoom      INTEGER,
   detect_retina INTEGER NOT NULL DEFAULT 0,
   shown         INTEGER NOT NULL DEFAULT 1,  -- in the map's picker
-  tile_proxy    TEXT,                     -- unused since the tile proxy was removed ("Keyed tiles")
+  tile_proxy    TEXT,                     -- unused since the tile proxy was removed ("Keyed tiles"); 0012 drops it
   sort_order    INTEGER NOT NULL DEFAULT 0
 );
 INSERT INTO basemaps (key, label, url, attribution, max_zoom, sort_order) VALUES
@@ -93,7 +93,7 @@ in the migration. Anything tenant-specific goes in scripts, never in migrations 
 **Removed** (the web-maplibre branch): CARTO, the `/api/tiles` proxy, `KEYED_TILE_PROVIDERS`,
 `CARTO_API_KEY` and `scripts/basemaps-legacy.sql` are gone. `scripts/basemaps-osm-map.sql` turns
 a tenant's `map` row into the OpenStreetMap vector map, under the same key, and has to run before
-that version is deployed. The `tile_proxy` column stays, unused, until a later release drops it
+that version is deployed. The `tile_proxy` column stayed, unused, until migration 0012 dropped it
 (a destructive migration takes two releases). What follows is how it was.
 
 Core keeps a small registry in place of `BASEMAP_PRESETS`:

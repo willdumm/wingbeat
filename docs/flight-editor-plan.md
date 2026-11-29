@@ -402,10 +402,10 @@ dated lists, each day using the entry in force on it.)
     now also runs the script-string logic (duty rules, `applyFlightEdits`, the flight
     store's corrections merge, the flight form's times) under `node:test`.
   - For UI, drive a real browser against an ephemeral local server.
-    `site/scripts/gen-doc-shots.mjs` shows how: migrations plus
+    `withLocalApp` in `site/scripts/local-app.mjs` does it: migrations plus
     `site/scripts/doc-shots-seed.sql` into a throwaway `--persist-to` D1, `wrangler dev`
     with `CUSTOMER_ROUTING`, an admin session via `POST /join/doc-shots-seed-token`, and
-    the nix-provided Chromium for Playwright.
+    the nix-provided Chromium for Playwright (used by `gen-doc-shots.mjs` and `nav-check.mjs`).
   - The seed has pilots and aircraft but no flights. Insert `points`/`flights` rows (or a
     manual flight via the API) to exercise the merge.
   - Settings opens via `[data-doc-shot="settings.settings-button"]`, and a pilot's duty log

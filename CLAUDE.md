@@ -107,6 +107,9 @@ every migration applied (see `test/worker.mjs`).
 Every route group's write routes validate their bodies with the request schemas in
 `packages/core/src/api/<group>-requests.ts`, which strip unknown keys: a new field a form
 sends must be added there too, or the handler never sees it.
+Settings' navigation (its `#settings/<page>` history, the phone drill-down, detail views, the
+row menu: `src/shared/settings.ts`, `row-menu.ts`) has no DOM in `npm test`; after changing it run
+`nix develop path:./nix --command npm run check:nav`, which drives the real app in Chromium.
 
 ## Migrations
 

@@ -16,6 +16,7 @@
     "test": "node --test test/*.test.mjs",
     "map:theme": "node scripts/map-theme-editor.mjs",
     "docs:shots": "node site/scripts/gen-doc-shots.mjs",
+    "check:nav": "node site/scripts/nav-check.mjs",
     "docs:showcase": "node site/scripts/build-showcase.mjs"
   },
   "dependencies": {
