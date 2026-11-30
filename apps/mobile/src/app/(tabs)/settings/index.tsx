@@ -8,7 +8,7 @@
 import { useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Image, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings';
+import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings/groups';
 import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';

@@ -11,7 +11,7 @@ import { Form, Host, Section, Text, TextField, Toggle, useNativeState } from '@e
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { createPilot, updatePilot, type Pilot } from '@wingbeat/core/api/pilots';
-import { pilotNameRequest } from '@wingbeat/core/settings';
+import { pilotNameRequest } from '@wingbeat/core/settings/pilots';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { useDutyTab } from '@/lib/duty-tab';

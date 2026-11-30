@@ -13,7 +13,9 @@ import { DatePicker, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { getDutyMethods, putDutyMethod } from '@wingbeat/core/api/duty';
 import { DUTY_METHOD_HISTORY_REF } from '@wingbeat/core/edit-history';
-import { DUTY_METHOD_CHOICES, dutyMethodFields, dutyMethodReplaceQuestion, dutyMethodRequest, type DutyMethodFields } from '@wingbeat/core/settings';
+import {
+  DUTY_METHOD_CHOICES, dutyMethodFields, dutyMethodReplaceQuestion, dutyMethodRequest, type DutyMethodFields,
+} from '@wingbeat/core/settings/duty-limits';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';

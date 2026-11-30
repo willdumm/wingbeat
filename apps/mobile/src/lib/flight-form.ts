@@ -11,7 +11,7 @@ import type { NamedPointsResponse } from '@wingbeat/core/api/named-points';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import type { FlightFormFields, TrackerOriginal } from '@wingbeat/core/corrections';
 import { FLIGHT_EDIT_FIELD_NAMES, flightFieldEdited, flightOriginalText, type FlightEdit, type FlightEditField } from '@wingbeat/core/flight-edits';
-import { aircraftLabel } from '@wingbeat/core/settings';
+import { aircraftLabel } from '@wingbeat/core/settings/aircraft';
 import { tzDateLabel, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
 import type { FilterChoice } from './flights';
 

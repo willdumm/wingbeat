@@ -8,7 +8,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Form, Host, Section, Text, TextField } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import { createInvite } from '@wingbeat/core/api/users';
-import { inviteLinkTitle, inviteRequest, ROLE_CHOICES, type Role } from '@wingbeat/core/settings';
+import { inviteLinkTitle, inviteRequest, ROLE_CHOICES, type Role } from '@wingbeat/core/settings/users';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';

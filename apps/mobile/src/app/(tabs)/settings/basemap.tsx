@@ -13,7 +13,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { createBasemap, getBasemaps, updateBasemap, type BasemapRow } from '@wingbeat/core/api/basemaps';
 import {
   BASEMAP_KIND_CHOICES, basemapRequest, basemapUrlLabel, tileUrlPlaceholder, tileLayerFields, type BasemapKind,
-} from '@wingbeat/core/settings';
+} from '@wingbeat/core/settings/map-content';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { ModalCancel } from '@/lib/placeholder';

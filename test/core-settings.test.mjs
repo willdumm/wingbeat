@@ -1,5 +1,5 @@
-// @wingbeat/core/settings, imported directly: the tracker history import's month windows
-// and default start in operator days; the warning Settings > General shows before a
+// @wingbeat/core/settings/*, Settings' page modules, imported directly as one bundle: the tracker
+// history import's month windows and default start in operator days; the warning Settings > General shows before a
 // timezone change moves the duty log's records; and the Account page's device and email
 // rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
 // request bodies and questions, and the history import's run and status lines. The modal and its requests
@@ -12,7 +12,19 @@ import assert from 'node:assert/strict';
 import { importCore, plain, TZ } from './core.mjs';
 import { loadEngine } from './harness.mjs';
 
-const settings = await importCore('settings');
+const settings = await importCore([
+  'settings/account',
+  'settings/aircraft',
+  'settings/duty-limits',
+  'settings/general',
+  'settings/get-started',
+  'settings/map-content',
+  'settings/notifications',
+  'settings/pilots',
+  'settings/tracker-import',
+  'settings/trackers',
+  'settings/users',
+]);
 const duty = await importCore('duty');
 const { fmtTzDateTime, tzLocalToEpoch } = await importCore('time');
 const at = (date, hhmm = '12:00') => tzLocalToEpoch(TZ, date, hhmm);
@@ -230,7 +242,7 @@ describe('the Trackers page', () => {
   });
 
   test('Test Feed: only a typed access code; the answer, a refusal and no answer as its status line', async () => {
-    const { ApiHttpError, testFeedError } = await importCore(['settings', 'api/client']);
+    const { ApiHttpError, testFeedError } = await importCore(['settings/trackers', 'api/client']);
     assert.equal(settings.testFeedRequest({ sourceUrl: ' ', accessCode: 'pw' }), null);
     assert.deepEqual(settings.testFeedRequest({ sourceUrl: ' https://x ', accessCode: '' }), { source_url: 'https://x' });
     assert.deepEqual(settings.testFeedRequest({ sourceUrl: 'https://x', accessCode: 'pw' }), { source_url: 'https://x', credentials: { password: 'pw' } });

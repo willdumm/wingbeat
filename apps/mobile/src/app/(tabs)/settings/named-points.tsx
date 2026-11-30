@@ -24,7 +24,7 @@ import { circleRing } from '@wingbeat/core/regions';
 import {
   NAMED_POINTS_ABOUT, namedPointCreateRequest, namedPointDeleteQuestion, namedPointDetail, namedPointFields, namedPointRequest,
   namedPointsCount, namedPointsList, type NamedPoint, type NamedPointFields,
-} from '@wingbeat/core/settings';
+} from '@wingbeat/core/settings/map-content';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';

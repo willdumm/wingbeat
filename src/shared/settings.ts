@@ -10,11 +10,14 @@ import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layer
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import { FLIGHT_EXPORT_ABOUT, FLIGHT_EXPORT_FORM_HINT } from '@wingbeat/core/flight-export';
 import { mapColorsAbout } from '@wingbeat/core/map-style';
+import { DELETE_ACCOUNT_KEEPS } from '@wingbeat/core/settings/account';
+import { DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES } from '@wingbeat/core/settings/duty-limits';
+import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings/groups';
+import { BASEMAPS_ABOUT, MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint } from '@wingbeat/core/settings/map-content';
 import {
-  BASEMAPS_ABOUT, DELETE_ACCOUNT_KEEPS, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
-  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, PUSHOVER_ABOUT, REGIONS_ABOUT,
-  SETTINGS_SCOPE_CAPTIONS, tileUrlHint, TRACKER_TYPES, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
-} from '@wingbeat/core/settings';
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+} from '@wingbeat/core/settings/notifications';
+import { TRACKER_TYPES } from '@wingbeat/core/settings/trackers';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
 import { flightEditorMarkup } from './flight-editor';

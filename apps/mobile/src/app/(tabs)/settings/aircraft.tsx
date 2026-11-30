@@ -9,7 +9,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { Aircraft } from '@wingbeat/core/api/aircraft';
-import { aircraftLabel } from '@wingbeat/core/settings';
+import { aircraftLabel } from '@wingbeat/core/settings/aircraft';
 import { useAircraftActions } from '@/lib/aircraft-actions';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';

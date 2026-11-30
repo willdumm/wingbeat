@@ -10,7 +10,7 @@ import { getRegions } from '@wingbeat/core/api/regions';
 import { getSettings } from '@wingbeat/core/api/settings';
 import { getInvites, getUsers } from '@wingbeat/core/api/users';
 import { getWebhooks } from '@wingbeat/core/api/webhooks';
-import { setupCounts, setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
+import { setupCounts, setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings/get-started';
 import { isAdmin, useBootstrap } from './bootstrap-context';
 import { useLoaded, useReloadOnFocus } from './use-loaded';
 

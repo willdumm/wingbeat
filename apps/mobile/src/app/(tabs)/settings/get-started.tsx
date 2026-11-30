@@ -9,7 +9,7 @@ import { useRouter, type Href } from 'expo-router';
 import { Button, Form, Host, HStack, Image, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { patchSettings } from '@wingbeat/core/api/settings';
-import { SETUP_GUIDE_ABOUT, setupDismissRequest, type SetupStep, type SetupStepState } from '@wingbeat/core/settings';
+import { SETUP_GUIDE_ABOUT, setupDismissRequest, type SetupStep, type SetupStepState } from '@wingbeat/core/settings/get-started';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';

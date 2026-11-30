@@ -1,4 +1,4 @@
-import { MAP_VIEW_PICKED, MAP_VIEW_PICKER_ABOUT, MAP_VIEW_PICKER_ZOOM } from '@wingbeat/core/settings';
+import { MAP_VIEW_PICKED, MAP_VIEW_PICKER_ABOUT, MAP_VIEW_PICKER_ZOOM } from '@wingbeat/core/settings/general';
 import { sharedMapControlsScripts, sharedMapControlsMarkup } from './map-controls';
 import { escapeHtml } from './html';
 import { icon } from './icons';

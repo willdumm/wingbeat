@@ -16,10 +16,12 @@ import type { Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import { createTracker, testTrackerFeed, type Tracker } from '@wingbeat/core/api/trackers';
+import { aircraftLabel } from '@wingbeat/core/settings/aircraft';
 import {
-  aircraftLabel, NEW_TRACKER_TYPE, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
-  trackerCreateQuestion, trackerCreateRequest, trackerHasAccessCode, trackerTypeName, trackerUpdateRequest, trackerUrlHelp, type TrackerFields,
-} from '@wingbeat/core/settings';
+  NEW_TRACKER_TYPE, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
+  trackerCreateQuestion, trackerCreateRequest, trackerHasAccessCode, trackerTypeName, trackerUpdateRequest, trackerUrlHelp,
+  type TrackerFields,
+} from '@wingbeat/core/settings/trackers';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';

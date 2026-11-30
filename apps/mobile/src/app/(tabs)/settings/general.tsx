@@ -15,9 +15,10 @@ import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getDutyRecordCounts, patchSettings } from '@wingbeat/core/api/settings';
 import {
-  generalSettingsProblem, generalSettingsRequest, MAP_VIEW_PICKED, mapViewFields, setupDismissRequest, timezoneChangeWarning, timezoneChoices,
+  generalSettingsProblem, generalSettingsRequest, MAP_VIEW_PICKED, mapViewFields, timezoneChangeWarning, timezoneChoices,
   type GeneralFields, type GeneralSettingsRequest,
-} from '@wingbeat/core/settings';
+} from '@wingbeat/core/settings/general';
+import { setupDismissRequest } from '@wingbeat/core/settings/get-started';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';

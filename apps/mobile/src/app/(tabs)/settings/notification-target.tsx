@@ -8,9 +8,7 @@ import { Stack } from 'expo-router';
 import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { disabled, keyboardType, textContentType } from '@expo/ui/swift-ui/modifiers';
 import { createWebhook } from '@wingbeat/core/api/webhooks';
-import {
-  WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES, webhookCreateRequest, type WebhookEvent, type WebhookType,
-} from '@wingbeat/core/settings';
+import { WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES, webhookCreateRequest, type WebhookEvent, type WebhookType } from '@wingbeat/core/settings/notifications';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker, ToggleSection } from '@/lib/choice-list';

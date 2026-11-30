@@ -9,7 +9,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { Pilot } from '@wingbeat/core/api/pilots';
-import { pilotDetail } from '@wingbeat/core/settings';
+import { pilotDetail } from '@wingbeat/core/settings/pilots';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';

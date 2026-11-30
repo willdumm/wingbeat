@@ -4,7 +4,7 @@
  */
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { deleteUser, type User } from '@wingbeat/core/api/users';
-import { userDeleteQuestion } from '@wingbeat/core/settings';
+import { userDeleteQuestion } from '@wingbeat/core/settings/users';
 import { confirmDestructive, type RunAction } from './use-busy';
 
 export const removeUser = (run: RunAction, client: ApiClient, user: User, onDone: () => unknown) =>

@@ -14,9 +14,9 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { getSettings, patchSettings, type SettingsResponse } from '@wingbeat/core/api/settings';
 import { deleteWebhook, getWebhooks, updateWebhook, type Webhook } from '@wingbeat/core/api/webhooks';
 import {
-  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertChanged, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, pushoverTokenRequest,
-  webhookDeleteQuestion, webhookDetail, webhookTitle, webhookToggleRequest, type GapAlertFields,
-} from '@wingbeat/core/settings';
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertChanged, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT,
+  pushoverTokenRequest, webhookDeleteQuestion, webhookDetail, webhookTitle, webhookToggleRequest, type GapAlertFields,
+} from '@wingbeat/core/settings/notifications';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';

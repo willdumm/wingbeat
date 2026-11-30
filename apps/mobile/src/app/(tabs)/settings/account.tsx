@@ -13,7 +13,7 @@ import { disabled } from '@expo/ui/swift-ui/modifiers';
 import {
   addMyEmail, createDeviceLink, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
 } from '@wingbeat/core/api/me';
-import { DELETE_ACCOUNT_KEEPS, DEVICE_LINK_TITLE, deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
+import { DELETE_ACCOUNT_KEEPS, DEVICE_LINK_TITLE, deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings/account';
 import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';

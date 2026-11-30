@@ -6,7 +6,7 @@
  */
 import { Alert } from 'react-native';
 import { deleteMe } from '@wingbeat/core/api/me';
-import { DELETE_ACCOUNT_KEEPS } from '@wingbeat/core/settings';
+import { DELETE_ACCOUNT_KEEPS } from '@wingbeat/core/settings/account';
 import { useAccounts } from './accounts-context';
 import type { Account } from './accounts';
 import { confirmDestructive, type RunAction } from './use-busy';

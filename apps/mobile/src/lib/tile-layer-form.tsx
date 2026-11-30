@@ -13,7 +13,7 @@ import { Button, LabeledContent, Section, Text, TextField, useNativeState } from
 import { disabled, keyboardType, textContentType } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getTileMetadata } from '@wingbeat/core/api/overlays';
-import { TILE_LOOKUP_BUSY, TILE_LOOKUP_NO_URL, tileLookupError, tileLookupResult, type TileLayerFields } from '@wingbeat/core/settings';
+import { TILE_LOOKUP_BUSY, TILE_LOOKUP_NO_URL, tileLookupError, tileLookupResult, type TileLayerFields } from '@wingbeat/core/settings/map-content';
 import { useAccounts } from './accounts-context';
 import { isAdmin, useBootstrap } from './bootstrap-context';
 import { ModalPlaceholder } from './placeholder';

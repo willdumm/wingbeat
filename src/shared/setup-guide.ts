@@ -1,4 +1,4 @@
-import { SETUP_GUIDE_ABOUT } from '@wingbeat/core/settings';
+import { SETUP_GUIDE_ABOUT } from '@wingbeat/core/settings/get-started';
 import { escapeHtml } from './html';
 import { statusChip } from './status';
 
@@ -11,7 +11,7 @@ import { statusChip } from './status';
  * first admin lands on it. Each step only links to the existing settings page or view
  * that does the work, in the order that matters (aircraft/pilots before trackers, trackers
  * assigned before importing history), with a done/optional chip computed from live data.
- * The steps and when they show are core's (setupSteps in @wingbeat/core/settings).
+ * The steps and when they show are core's (setupSteps in @wingbeat/core/settings/get-started).
  *
  * Include setupGuideMarkup() as the "setup" settings page's body, setupGuideAdminRowMarkup()
  * on the General page, setupGuideStyles() with the settings styles, and setupGuideScript()

@@ -10,7 +10,7 @@ import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { deleteInvite, getInvites, getUsers, type Invite, type User } from '@wingbeat/core/api/users';
-import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDetail, userEditable } from '@wingbeat/core/settings';
+import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDetail, userEditable } from '@wingbeat/core/settings/users';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';

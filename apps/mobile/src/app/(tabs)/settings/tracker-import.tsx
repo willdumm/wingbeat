@@ -12,7 +12,7 @@ import { Button, DatePicker, Form, Host, Section, Text } from '@expo/ui/swift-ui
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { geocodeTracker, importTrackerHistory, type Tracker } from '@wingbeat/core/api/trackers';
-import { importDefaultFrom, importWindows, runTrackerImport, TRACKER_IMPORT_ABOUT, trackerImportWarning } from '@wingbeat/core/settings';
+import { importDefaultFrom, importWindows, runTrackerImport, TRACKER_IMPORT_ABOUT, trackerImportWarning } from '@wingbeat/core/settings/tracker-import';
 import { unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';

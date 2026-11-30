@@ -15,9 +15,9 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { getBasemaps } from '@wingbeat/core/api/basemaps';
 import { createOverlay, getOverlays, updateOverlay, type TileOverlay } from '@wingbeat/core/api/overlays';
 import {
-  tileUrlPlaceholder, OVERLAY_BASEMAP_CHOICES, overlayBasemapChoice, overlayBasemapDefaults, overlayRequest,
-  tileLayerFields, type OverlayBasemapChoice,
-} from '@wingbeat/core/settings';
+  tileUrlPlaceholder, OVERLAY_BASEMAP_CHOICES, overlayBasemapChoice, overlayBasemapDefaults, overlayRequest, tileLayerFields,
+  type OverlayBasemapChoice,
+} from '@wingbeat/core/settings/map-content';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { LoadedRows } from '@/lib/loaded-rows';

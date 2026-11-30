@@ -17,7 +17,7 @@ import {
 import { deleteOverlay, getOverlays, type TileOverlay } from '@wingbeat/core/api/overlays';
 import {
   BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
-} from '@wingbeat/core/settings';
+} from '@wingbeat/core/settings/map-content';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';

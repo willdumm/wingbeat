@@ -6,7 +6,9 @@
  */
 import { Alert } from 'react-native';
 import { applyTrackerAssignment, deleteTracker, getTrackerUnassigned, updateTracker, type Tracker, type TrackerUpdateRequest, type TrackerUpdateResponse } from '@wingbeat/core/api/trackers';
-import { applyAssignmentOffer, TRACKER_CREDENTIALS_CLEARED, trackerAfterUpdate, trackerAssignmentsAdded, trackerDeleteQuestion } from '@wingbeat/core/settings';
+import {
+  applyAssignmentOffer, TRACKER_CREDENTIALS_CLEARED, trackerAfterUpdate, trackerAssignmentsAdded, trackerDeleteQuestion,
+} from '@wingbeat/core/settings/trackers';
 import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
 import { confirmDestructive, type RunAction } from './use-busy';

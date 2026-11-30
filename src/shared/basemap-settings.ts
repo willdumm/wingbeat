@@ -1,4 +1,4 @@
-import { BASEMAP_KIND_CHOICES, MAX_NATIVE_ZOOM_RANGE, tileUrlHint } from '@wingbeat/core/settings';
+import { BASEMAP_KIND_CHOICES, MAX_NATIVE_ZOOM_RANGE, tileUrlHint } from '@wingbeat/core/settings/map-content';
 import { escapeHtml } from './html';
 import { icon } from './icons';
 

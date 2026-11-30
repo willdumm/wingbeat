@@ -10,7 +10,7 @@ import { StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { MapView } from '@wingbeat/core/map-features';
 import { availableBasemaps } from '@wingbeat/core/map-style';
-import { MAP_VIEW_PICKER_ABOUT, MAP_VIEW_PICKER_ZOOM, mapViewPickerStart, mapViewReadout } from '@wingbeat/core/settings';
+import { MAP_VIEW_PICKER_ABOUT, MAP_VIEW_PICKER_ZOOM, mapViewPickerStart, mapViewReadout } from '@wingbeat/core/settings/general';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';

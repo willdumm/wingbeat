@@ -11,7 +11,7 @@ import {
   autocorrectionDisabled, disabled, keyboardType, onSubmit, submitLabel, textContentType, textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import type { EmailAddRequest, PendingEmail, UserEmail } from '@wingbeat/core/api/users';
-import { emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings';
+import { emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings/account';
 import { DetailRow } from './detail-row';
 import { LoadedRows } from './loaded-rows';
 import { DeleteItem, MenuRow } from './menu-row';

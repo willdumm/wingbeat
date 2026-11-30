@@ -18,7 +18,7 @@ import {
 import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import type { FilterState } from '@wingbeat/core/filters';
 import { isDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
-import { aircraftLabel } from '@wingbeat/core/settings';
+import { aircraftLabel } from '@wingbeat/core/settings/aircraft';
 import { fmtTzTime, tzAddDays, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */

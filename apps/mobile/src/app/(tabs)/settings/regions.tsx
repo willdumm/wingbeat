@@ -33,7 +33,7 @@ import {
   type EditorRegion, type RegionPoint,
 } from '@wingbeat/core/region-editor';
 import { regionDisplayName } from '@wingbeat/core/regions';
-import { REGIONS_ABOUT } from '@wingbeat/core/settings';
+import { REGIONS_ABOUT } from '@wingbeat/core/settings/map-content';
 import { useAccounts } from '@/lib/accounts-context';
 import { errorText, origin } from '@/lib/api';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';

@@ -1,6 +1,6 @@
 import { FALLBACK_BASEMAP, overlayDefaultEnabled } from '@wingbeat/core/basemaps';
 import { MAP_COLOR_CHANNELS, MAP_COLOR_DEFAULT, MAP_COLOR_RANGE, MAP_COLOR_STEP } from '@wingbeat/core/map-style';
-import { MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings';
+import { MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings/map-content';
 import { icon } from './icons';
 
 /**

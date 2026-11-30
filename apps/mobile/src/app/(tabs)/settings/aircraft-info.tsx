@@ -22,7 +22,7 @@ import {
   CORRECTION_FACTOR_RANGE, correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceBadge, maintenanceItemDeleteQuestion,
   maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, meterEstimateText, meterHours, METER_NAMES, type MaintenanceItem, type Meter,
 } from '@wingbeat/core/maintenance';
-import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings';
+import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings/aircraft';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { useAircraftActions } from '@/lib/aircraft-actions';
