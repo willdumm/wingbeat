@@ -64,6 +64,12 @@ channel, iPhone only) is `e7a47ea5…`. Build 7 (0.1.0, `preview`, `1e182fbd…`
 from a tree with build 8's native config. The app icon and `.gitignore` are in the fingerprint,
 so changing either needs a new build.
 
+A store build (the `testflight` or `production` profile) needs a `version` in `app.config.ts`
+higher than the last one Apple approved: App Store Connect rejects a build under an approved
+version (ITMS-90186/90062), after the build has spent quota. `autoIncrement` only raises the
+build number. Raise the version first, by semver (1.0.0 → 1.1.0 for new features). It isn't in
+the fingerprint, so the runtime, and which updates reach the build, stay the same.
+
 Reading Sentry events, not only uploading maps, needs a token with event read scopes: the
 user's personal one is `SENTRY_READ_TOKEN=…` in `.env.sentry-read.local` here (gitignored; load
 it into a variable, never print it), for `https://sentry.io/api/0/organizations/dumm-software-llc/issues/`.
