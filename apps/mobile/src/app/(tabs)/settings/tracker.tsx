@@ -3,7 +3,7 @@
  * web's tracker edit form and Add tracker. The name, feed URL, access code and assignments
  * save with Save (core's trackerUpdateRequest, as the web's), after which an assignment it
  * added is offered to the tracker's flights that have none; Active saves as it's switched, as
- * the web's Pause/Resume. A new one is added with Add (trackerCreateRequest, asking first when
+ * the web's Pause/Resume, and Import History opens tracker-import.tsx. A new one is added with Add (trackerCreateRequest, asking first when
  * an assignment is left at none, as the web's), and Test Feed checks its feed before then.
  * Each change reloads bootstrap, where the app's trackers come from.
  */
@@ -137,6 +137,10 @@ function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <TrackerFieldSections type={tracker.type} state={state} editing />
+          <Section footer={<Text>Fetches the feed’s older positions and builds flights from them.</Text>}>
+            <Button label="Import History…" systemImage="square.and.arrow.down"
+              onPress={() => router.push({ pathname: '/settings/tracker-import', params: { id: String(tracker.id) } })} />
+          </Section>
           <Section footer={<Text>A paused tracker’s feed isn’t fetched until it’s resumed. Its flights are kept.</Text>}>
             <Toggle label="Active" isOn={!!tracker.active} onIsOnChange={(on) => setActive(tracker, on)} />
           </Section>

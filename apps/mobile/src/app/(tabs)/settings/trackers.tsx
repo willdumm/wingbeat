@@ -3,7 +3,8 @@
  * deleted, with its type, aircraft and pilot (core's trackerDetail) and a Paused tag on a
  * paused one. They're bootstrap's, which the rest of the app shows trackers from, so a change
  * reloads it. An admin's tap opens the tracker's page (tracker.tsx) and + adds one; touch and
- * hold, or a swipe, pauses, resumes or deletes one. Everyone else sees the list only, as on the web.
+ * hold, or a swipe, pauses, resumes or deletes one, and touch and hold imports its history
+ * (tracker-import.tsx). Everyone else sees the list only, as on the web.
  */
 import { Fragment } from 'react';
 import { Stack, useRouter } from 'expo-router';
@@ -28,6 +29,7 @@ export default function TrackersScreen() {
   const trackers = bootstrap.trackers.filter((t) => !t.deleted);
 
   const openPage = (t: Tracker) => router.push({ pathname: '/settings/tracker', params: { id: String(t.id) } });
+  const openImport = (t: Tracker) => router.push({ pathname: '/settings/tracker-import', params: { id: String(t.id) } });
   const activeButton = (t: Tracker) => (
     <Button label={t.active ? 'Pause' : 'Resume'} systemImage={t.active ? 'pause' : 'play'} onPress={() => setActive(t, !t.active)} />
   );
@@ -43,6 +45,7 @@ export default function TrackersScreen() {
         <ContextMenu>
           <ContextMenu.Items>
             <Button label="Edit" systemImage="pencil" onPress={() => openPage(t)} />
+            <Button label="Import History…" systemImage="square.and.arrow.down" onPress={() => openImport(t)} />
             {activeButton(t)}
             {deleteButton(t)}
           </ContextMenu.Items>

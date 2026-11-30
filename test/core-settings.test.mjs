@@ -2,7 +2,7 @@
 // and default start in operator days; the warning Settings > General shows before a
 // timezone change moves the duty log's records; and the Account page's device and email
 // rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
-// request bodies and questions. The modal and its requests
+// request bodies and questions, and the history import's run and status lines. The modal and its requests
 // stay on the page (checked through the shipped bundle at the end).
 
 import { describe, test } from 'node:test';
@@ -190,6 +190,81 @@ describe('the Trackers page', () => {
   });
 });
 
+describe('the tracker history import', () => {
+  const windows = settings.importWindows(TZ, at('2026-11-03'), '2026-09-10');
+
+  /** A run's steps, recording the status lines and calls; geocode answers remaining in turn. */
+  function steps({ inserted = [], failAt = null, remaining = [], cancelAfter = Infinity } = {}) {
+    const log = { status: [], imported: [], cleared: 0, waits: 0, geocodes: 0 };
+    return {
+      log,
+      s: {
+        importWindow: async (w) => {
+          if (w.d1 === failAt) throw new Error('HTTP 502');
+          log.imported.push(w.d1);
+          return { inserted: inserted[log.imported.length - 1] ?? 0 };
+        },
+        clearCache: async () => { log.cleared++; },
+        geocode: async () => {
+          if (log.geocodes >= remaining.length) throw new Error('offline');
+          return { remaining: remaining[log.geocodes++] };
+        },
+        wait: async () => { log.waits++; },
+        cancelled: () => log.status.length >= cancelAfter,
+        status: (text) => log.status.push(text),
+      },
+    };
+  }
+
+  test('the warning names what the tracker lacks, only when the operator has some', () => {
+    const t = { assigned_aircraft: null, assigned_pilot: null };
+    assert.equal(settings.trackerImportWarning(t, { aircraft: [1], pilots: [1] }),
+      'This tracker has no aircraft or pilot assigned, so imported flights will be saved without one. Assign it with Edit first.');
+    assert.match(settings.trackerImportWarning(t, { aircraft: [], pilots: [1] }), /^This tracker has no pilot assigned/);
+    assert.equal(settings.trackerImportWarning({ assigned_aircraft: 'N1', assigned_pilot: 0 }, { aircraft: [1], pilots: [1] }), null);
+    assert.equal(settings.trackerImportWarning(t, { aircraft: [], pilots: [] }), null);
+  });
+
+  test('imports each window oldest first, clears the cache, then labels until none are left', async () => {
+    const { s, log } = steps({ inserted: [1200, 0, 34], remaining: [30, 18, 0] });
+    assert.equal(await settings.runTrackerImport(windows, s), null);
+    assert.deepEqual(log.imported, ['2026-09-10', '2026-10-01', '2026-11-01']);
+    assert.equal(log.cleared, 1);
+    assert.deepEqual(log.status.slice(0, 3), ['Importing Sep 2026… 0 positions so far', 'Importing Oct 2026… 1,200 positions so far', 'Importing Nov 2026… 1,200 positions so far']);
+    assert.match(log.status[3], /^1,234 positions imported\. Labeling flight origins and destinations: 30 flights left\. /);
+    assert.equal(log.waits, 2);
+    assert.equal(log.status.at(-1), '1,234 positions imported. All flights are labeled.');
+  });
+
+  test('a failed window stops the run and answers where to resume; nothing imported keeps the cache', async () => {
+    const { s, log } = steps({ inserted: [5], failAt: '2026-10-01' });
+    assert.equal(await settings.runTrackerImport(windows, s), '2026-10-01');
+    assert.equal(log.cleared, 0);
+    assert.equal(log.status.at(-1), 'Import stopped at Oct 2026: HTTP 502. 5 positions imported; run it again from that month to continue.');
+    const empty = steps({ remaining: [0] });
+    await settings.runTrackerImport(windows, empty.s);
+    assert.equal(empty.log.cleared, 0);
+  });
+
+  test('labeling stops after three rounds without progress, or when the lookup fails', async () => {
+    const { s, log } = steps({ remaining: [5, 5, 5, 5, 1] });
+    await settings.runTrackerImport(windows.slice(-1), s);
+    assert.equal(log.geocodes, 4);
+    assert.equal(log.status.at(-1), '0 positions imported. 5 flights are still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.');
+    const failed = steps({ remaining: [1] });
+    await settings.runTrackerImport(windows.slice(-1), failed.s);
+    assert.match(failed.log.status.at(-1), /^0 positions imported\. 1 flight is still unlabeled/);
+  });
+
+  test('a cancelled run stops and leaves its status line alone', async () => {
+    const { s, log } = steps({ remaining: [9, 8, 7], cancelAfter: 2 });
+    assert.equal(await settings.runTrackerImport(windows, s), null);
+    assert.deepEqual(log.imported, ['2026-09-10', '2026-10-01']);
+    assert.equal(log.status.length, 2);
+    assert.equal(log.geocodes, 0);
+  });
+});
+
 test('reads the clock only from now, and the page’s globals bind the operator timezone and the clock', () => {
   const now = at('2026-11-03');
   const realNow = Date.now;
@@ -222,4 +297,7 @@ test('reads the clock only from now, and the page’s globals bind the operator 
   assert.equal(engine.trackerDetail({ type: 'inreach', assigned_aircraft: 'N1', assigned_pilot: null }, []), 'inreach · N1');
   assert.equal(engine.testFeedResult({ ok: true, points: 1, latest: now }), 'The feed works: 1 position in the last 30 days, latest Nov 3, 2026, 12:00 AKST.');
   assert.equal(engine.trackerDeleteQuestion({ name: 'Cub' }), 'Delete Cub? Historical data is preserved but the tracker will be hidden.');
+  assert.equal(engine.trackerImportWarning({ assigned_aircraft: null, assigned_pilot: 1 }, { aircraft: [1], pilots: [] }),
+    settings.trackerImportWarning({ assigned_aircraft: null, assigned_pilot: 1 }, { aircraft: [1], pilots: [] }));
+  assert.equal(typeof engine.runTrackerImport, 'function');
 });

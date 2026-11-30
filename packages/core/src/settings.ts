@@ -4,7 +4,8 @@
  * (docs/mobile-app-plan.md, "Times and the operator's timezone"); the Account page's device
  * and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
  * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
- * page's rows, its forms' request bodies and what follows an edit. The modal itself,
+ * page's rows, its forms' request bodies, what follows an edit, and the history import's run
+ * and status lines. The modal itself,
  * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import { dutyDefaultOn, type DefaultDuty } from './duty';
@@ -271,3 +272,92 @@ export const TRACKER_CREDENTIALS_CLEARED = 'The feed moved to a different site, 
 /** The question before deleting a tracker. */
 export const trackerDeleteQuestion = (t: { name: string }): string =>
   'Delete ' + t.name + '? Historical data is preserved but the tracker will be hidden.';
+
+// ── Trackers: the history import ──
+
+/** What the import form says it does. */
+export const TRACKER_IMPORT_ABOUT = 'Fetches older positions from this tracker’s feed and builds flights from them. ' +
+  'Positions already stored are skipped, and no notifications are sent.';
+
+/**
+ * The import form's warning when the tracker has no aircraft or pilot for flights it imports
+ * (only one the operator has some of), or null.
+ */
+export function trackerImportWarning(
+  tracker: { assigned_aircraft: string | null; assigned_pilot: number | null },
+  have: { aircraft: unknown[]; pilots: unknown[] },
+): string | null {
+  const missing: string[] = [];
+  if (have.aircraft.length > 0 && !tracker.assigned_aircraft) missing.push('aircraft');
+  if (have.pilots.length > 0 && tracker.assigned_pilot == null) missing.push('pilot');
+  if (missing.length === 0) return null;
+  return 'This tracker has no ' + missing.join(' or ') + ' assigned, so imported flights will be saved without one. Assign it with Edit first.';
+}
+
+/** What an import's run does to the outside: its requests, the flight cache, the clock and its status line. */
+export interface TrackerImportSteps {
+  /** POST .../import for one window. */
+  importWindow: (w: ImportWindow) => Promise<{ inserted: number }>;
+  /** Drops the flight cache, so imported flights are downloaded (after an import that added positions). */
+  clearCache: () => Promise<void>;
+  /** POST .../geocode: labels a dozen flights, and answers how many are left. */
+  geocode: () => Promise<{ remaining: number }>;
+  wait: (ms: number) => Promise<void>;
+  /** True once the form is closed: the run stops, and its status line isn't set again. */
+  cancelled: () => boolean;
+  status: (text: string) => void;
+}
+
+/** The pause between geocode rounds, paced for the public Overpass API. */
+export const IMPORT_GEOCODE_PAUSE_MS = 20_000;
+/** Geocode rounds in a row without fewer flights left before labeling stops. */
+const IMPORT_GEOCODE_MAX_STALLS = 3;
+
+const positions = (n: number) => plural(n, 'position', 'positions');
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/**
+ * Imports a tracker's history in windows (importWindows), then labels its flights' origins and
+ * destinations until none are left, the lookup stops making progress, or the run is cancelled,
+ * keeping the status line up to date. Resolves with the d1 to run it again from when a window
+ * failed (the status line says so), else null.
+ */
+export async function runTrackerImport(windows: ImportWindow[], s: TrackerImportSteps): Promise<string | null> {
+  let total = 0;
+  for (const w of windows) {
+    if (s.cancelled()) return null;
+    s.status('Importing ' + w.label + '… ' + positions(total) + ' so far');
+    try {
+      total += (await s.importWindow(w)).inserted;
+    } catch (err) {
+      s.status('Import stopped at ' + w.label + ': ' + errorText(err) + '. ' + positions(total) + ' imported; run it again from that month to continue.');
+      return w.d1;
+    }
+  }
+  if (total > 0) await s.clearCache().catch(() => {});
+  await drainGeocoding(s, positions(total) + ' imported. ');
+  return null;
+}
+
+async function drainGeocoding(s: TrackerImportSteps, done: string): Promise<void> {
+  let last: number | null = null;
+  let stalls = 0;
+  while (!s.cancelled()) {
+    let remaining: number;
+    try {
+      remaining = (await s.geocode()).remaining;
+    } catch {
+      break;
+    }
+    if (s.cancelled()) return;
+    if (remaining === 0) { s.status(done + 'All flights are labeled.'); return; }
+    stalls = last !== null && remaining >= last ? stalls + 1 : 0;
+    last = remaining;
+    if (stalls >= IMPORT_GEOCODE_MAX_STALLS) break;
+    s.status(done + 'Labeling flight origins and destinations: ' + plural(remaining, 'flight', 'flights') + ' left. ' +
+      'This is paced for the public place-lookup service, so keep this open; closing it pauses labeling.');
+    await s.wait(IMPORT_GEOCODE_PAUSE_MS);
+  }
+  if (s.cancelled()) return;
+  s.status(done + (last ? plural(last, 'flight is', 'flights are') + ' still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.' : ''));
+}

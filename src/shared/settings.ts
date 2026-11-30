@@ -2603,7 +2603,8 @@ export function settingsModalScript(): string {
     // in one-month windows (oldest first; the feed returns everything after d1 otherwise),
     // then labels flight origins/destinations a dozen boundary points at a time, paced for
     // the public Overpass API. Both loops run in this tab and stop if the form is closed.
-    // The dates are operator days (trackerImportWindows, core settings).
+    // The dates are operator days (trackerImportWindows), and the run and its status lines are
+    // core's (runTrackerImport, core settings).
 
     function settingsToggleImportForm(row, tracker) {
       const close = (el) => _settingsCloseInlineForm(row, el);
@@ -2617,16 +2618,14 @@ export function settingsModalScript(): string {
 
       const desc = document.createElement('p');
       desc.className = 'settings-section-desc';
-      desc.textContent = 'Fetches older positions from this tracker\\'s feed and builds flights from them. Positions already stored are skipped, and no notifications are sent.';
+      desc.textContent = TRACKER_IMPORT_ABOUT;
       form.appendChild(desc);
 
-      const unassigned = [];
-      if (aircraftList.length > 0 && !tracker.assigned_aircraft) unassigned.push('aircraft');
-      if (pilotList.length > 0 && tracker.assigned_pilot == null) unassigned.push('pilot');
-      if (unassigned.length > 0) {
+      const warning = trackerImportWarning(tracker, { aircraft: aircraftList, pilots: pilotList });
+      if (warning) {
         const warn = document.createElement('p');
         warn.className = 'settings-section-desc settings-import-warning';
-        warn.textContent = 'This tracker has no ' + unassigned.join(' or ') + ' assigned, so imported flights will be saved without one. Assign it with Edit first.';
+        warn.textContent = warning;
         form.appendChild(warn);
       }
 
@@ -2660,52 +2659,20 @@ export function settingsModalScript(): string {
         if (!fromInput.value) return;
         startBtn.disabled = true;
         fromInput.disabled = true;
-        let total = 0;
-        for (const w of trackerImportWindows(fromInput.value)) {
-          if (cancelled || !form.isConnected) return;
-          status.textContent = 'Importing ' + w.label + '… ' + total.toLocaleString() + ' positions so far';
-          try {
-            const data = await importTrackerHistory(tracker.id, w.d1, w.d2);
-            total += data.inserted || 0;
-          } catch (err) {
-            status.textContent = 'Import stopped at ' + w.label + ': ' + err.message + '. ' + total.toLocaleString() + ' positions imported; run it again from that month to continue.';
-            startBtn.disabled = false;
-            fromInput.disabled = false;
-            fromInput.value = w.d1;
-            return;
-          }
-        }
-        if (total > 0) {
-          try { await settingsOnClearCache(); } catch (_) {}
-        }
-        await _importDrainGeocoding(tracker, status, total, () => cancelled || !form.isConnected);
+        const resumeFrom = await runTrackerImport(trackerImportWindows(fromInput.value), {
+          importWindow: (w) => importTrackerHistory(tracker.id, w.d1, w.d2),
+          clearCache: () => settingsOnClearCache(),
+          geocode: () => geocodeTracker(tracker.id),
+          wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+          cancelled: () => cancelled || !form.isConnected,
+          status: (text) => { status.textContent = text; },
+        });
+        if (resumeFrom) fromInput.value = resumeFrom;
         startBtn.disabled = false;
         fromInput.disabled = false;
       });
 
       row.appendChild(form);
-    }
-
-    async function _importDrainGeocoding(tracker, status, imported, isCancelled) {
-      const done = imported.toLocaleString() + ' positions imported. ';
-      const PAUSE_MS = 20000;
-      let last = null;
-      let stalled = 0;
-      while (!isCancelled()) {
-        let remaining;
-        try {
-          remaining = (await geocodeTracker(tracker.id)).remaining;
-        } catch (_) { break; }
-        if (remaining === 0) { status.textContent = done + 'All flights are labeled.'; return; }
-        stalled = last !== null && remaining >= last ? stalled + 1 : 0;
-        last = remaining;
-        if (stalled >= 3) break;
-        status.textContent = done + 'Labeling flight origins and destinations: ' + remaining.toLocaleString() + ' flights left. This is paced for the public place-lookup service, so keep this open; closing it pauses labeling.';
-        await new Promise((r) => setTimeout(r, PAUSE_MS));
-      }
-      if (!isCancelled()) {
-        status.textContent = done + (last ? last.toLocaleString() + ' flights are still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.' : '');
-      }
     }
 
     // Points and flights are stamped with the tracker's assignment when they're ingested,

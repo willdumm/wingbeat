@@ -241,6 +241,9 @@ Object.assign(globalThis, {
   //    Account page's device and email rows, the Pilots, Aircraft and Trackers pages' ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
+  trackerImportWarning: settings.trackerImportWarning,
+  runTrackerImport: settings.runTrackerImport,
+  TRACKER_IMPORT_ABOUT: settings.TRACKER_IMPORT_ABOUT,
   timezoneChangeWarning: settings.timezoneChangeWarning,
   deviceLabel: settings.deviceLabel,
   deviceDetail: (session: { last_seen_at: number }) => settings.deviceDetail(tz(), session),
