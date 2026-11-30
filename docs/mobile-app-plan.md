@@ -2525,25 +2525,40 @@ layers need no Android counterpart; only the chrome around the map does.
 | Region info popup | Phase 11 | the location sheet's pattern | same | `regions` |
 | The shared filter section | Phase 11 | the Flights filter `Form` | same | `filters` |
 
-**Settings**
+**Settings** (phase 11's layout, in "Phases" item 11: the web's groups, pages and order; a
+page the app hasn't built is hidden)
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
+| *Accounts (app only, at the top)* | | | | |
 | Accounts: switch, add, sign out | Done | a `Form`; a context menu instead of touch-and-hold | `ListItem`s, a long-press `DropdownMenu` | `api/me` |
-| Delete my account | Done | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
-| Theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
+| *This Device* | | | | |
+| Appearance: theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
+| Appearance: map colors (per basemap) | Phase 11 | `Form`, `ColorPicker` | `ListItem`s | `basemaps` |
+| Storage: clear the flight cache | Done ("Clear Flight Cache" in the active account's section, with a confirmation, then a full download; moves to Storage in step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
+| Push Notifications (this device's subscriptions) | Done (Settings → Notifications: per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; renamed and moved under This Device in step 2) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
+| *Your Account* | | | | |
+| Account → Devices (rename, sign out) | Phase 11, step 3 | a `List` with `SwipeActions` and a context menu; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
+| Account → Email addresses | Phase 11, step 3 | `Form` | same | `api/me` |
+| Account → Delete account | Done (in the active account's section; moves to Account in step 3) | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
+| Duty log | Done (Settings → Duty Log, for when the Duty tab is hidden); its place is decided in step 2 | a row pushing the Duty tab's screens | same | — |
+| *The instance (under its name)* | | | | |
+| Get Started\* (setup checklist; shown until it has nothing left) | Phase 11, step 4 | a `List` with checkmarks | same | — |
+| General\* (name, timezone with its warning, default map view) | Phase 11, step 4 | `Form`, `Picker`; the map view from a map | `ListItem`s, `ExposedDropdownMenuBox` | `settings` |
+| Aircraft (add, edit, hobbs and tach) | Phase 11, step 3 | a `List` of rows, each pushing a `Form` | `ListItem` screens | the settings request schemas |
+| Pilots | Phase 11, step 3 | same | same | the settings request schemas |
+| Trackers (add, edit, test a feed) | Phase 11, step 3 | same | same | the settings request schemas |
+| Users\* and invites (with the "Add phone" QR code) | Phase 11, step 4 | a `Form`; the QR code in a sheet, `ShareLink` | same | — |
+| Duty Limits\* (the §135.267 method, from a date) | Phase 11, step 4 | `Form`, `Picker`, `DatePicker` | `ListItem`s | `duty` |
+| Notifications\* (signal-gap alerts, Pushover, webhook targets) | Phase 11, step 4 | `Form`, `Stepper` | same | — |
+| Map Content\*: basemaps, overlays | Phase 11, step 5 | `Form` | same | `basemaps` |
+| Map Content\*: named points | Phase 11, step 5 | a list, and the map with `MapSheet` (pick a point on the map) | the same, with the Android sheet | `regions` |
+| Map Content\*: regions (the map editor) | Phase 11, step 5, last | drawing polygons on MapLibre with RN gestures: the hardest settings page | same | `regions` |
+| Export Flights | Phase 11 | a `Form`; the file to the share sheet (`Share.share`) | same | — |
 | Documentation link | Removed (v0.6.1): every docs page's logo leads to the home page and its pricing, which the app mustn't link to (guideline 3.1.1, see above). Return it with docs pages that can't reach pricing | — | — | `docs` (`docsHref`, the web's) |
-| Clear local cache | Done: "Clear Flight Cache" in the active account's section, with a confirmation, then a full download | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
-| My Devices (rename, sign out) | Phase 11 (first in Settings) | a `List` with `SwipeActions`; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
-| Notification subscriptions | Done (Settings → Notifications: per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
-| Aircraft, pilots, trackers (add, edit, test a feed) | Phase 11 | `Form`s pushed on the Settings stack | `ListItem` screens | the settings request schemas |
-| Users and invites (with the "Add phone" QR code) | Phase 11 | a `Form`; the QR code in a sheet, `ShareLink` | same | — |
-| General, duty limits, timezone (with its warning) | Phase 11 | `Form`, `Picker`, `Stepper` | `ListItem`s, `ExposedDropdownMenuBox` | `settings` |
-| Webhooks (notification targets) | Phase 11 | `Form` | same | — |
-| Named points | Phase 11 | a list, and the map with `MapSheet` (pick a point on the map) | the same, with the Android sheet | `regions` |
-| Regions (the map editor) | Phase 11, last | drawing polygons on MapLibre with RN gestures: the hardest settings page | same | `regions` |
-| Overlays, tile layers | Phase 11 | `Form` | same | `basemaps` |
-| Setup checklist | Phase 11 | a `List` with checkmarks | same | — |
+
+\* admin only. Rows push a page on the Settings stack; the web's ⋯ row menus are a context
+menu on touch-and-hold plus swipe actions, and a tap opens the row's edit page.
 
 **Decided 2026-11-13:**
 
@@ -2730,25 +2745,53 @@ phases 8–10 as needed):**
     (validation, defaults, conflict handling, what a form sends) moves to core first if it's
     still in a script string, the web switches to it in the same change, and the app's
     native UI calls the same functions and the same `api/<group>-requests.ts` schemas. Only
-    the UI is written twice. Proposed order:
-    - **Flight editing, full parity** (first): start and end times, origin and destination
-      labels (named points), Part 91, removing and restoring a flight, adding a manual
-      flight, the bulk edits the web's flight editor does, the edit history, and the 409
-      edit-conflict flow. Core already has `flight-edits` (`flightFormTimes`,
-      `flightTrackedTimes`, `applyFlightEdits`, …), `corrections` and `edit-history`; the
-      app needs native date and time pickers (`@expo/ui`) read in the operator's zone.
-    - **The Flights tab's remaining web features:** from/to dates (step 7's presets stay as
-      shortcuts), collapsing a day, and "Map all".
-    - **Settings, phone-first:** the user's own Devices list (rename, sign out), then users
-      and invites, aircraft (with hobbs and tach), pilots, and trackers.
-    - **Settings, the rest:** named points, regions, overlays and tile layers, webhooks, duty
-      methods, and the instance's settings (with the timezone-change warning).
-    - **The other pages:** maintenance, accounting, and analytics (heatmaps, the stream graph),
-      on core's `maintenance`, `accounting` and `analytics`.
+    the UI is written twice. The times, labels, Part 91, removal, a manual flight, from/to
+    dates and "Map all" landed during phase 5 (see the parity table). The order for the rest
+    (accepted 2026-11-29; all of it on one branch, `app-parity`):
+    1. **Flight edit conflicts:** the 409 flow (the edit sends `base_history_id`; a 409 opens
+       an `Alert` with Reload and Overwrite). Then restoring removed flights, which needs the
+       app to list them (the web's Show removed).
+    2. **The settings layout** (below): every section in the web's order, unbuilt pages
+       hidden, and push notifications moved under This device.
+    3. **Account** (Devices: rename and sign out; emails; delete), then **Aircraft**,
+       **Pilots** and **Trackers**.
+    4. **Users** and invites (with the "Add phone" QR code), **General** (with the
+       timezone-change warning), **Duty limits**, **Notifications** (webhooks) and **Get
+       started**.
+    5. **Map content:** basemaps, overlays and named points first, regions (drawing polygons)
+       last.
+    6. **The other pages:** maintenance, then accounting and analytics (heatmaps, the stream
+       graph), on core's `maintenance`, `accounting` and `analytics`. Also left: edit history,
+       bulk edit, collapsing a day, and default duty with the duty methods history.
+
+    **The settings layout.** The app's Settings tab mirrors the web's v0.10.0 settings
+    (`settingsPages()` in `src/shared/settings.ts`): the same groups, pages, names and order.
+    It's an iOS grouped `Form` whose rows push each page on the Settings stack, and a page is
+    a `Form` too.
+
+    | Section | Pages (web order) |
+    |---|---|
+    | Accounts (app only, at the top) | the account switcher and Add Account, as today |
+    | This Device (the web's "This browser") | Appearance, Storage (clear the flight cache), Push Notifications |
+    | Your Account | Account (Devices: rename and sign out; emails; delete the account) |
+    | The instance, under its name | Get Started\*, General\*, Aircraft, Pilots, Trackers, Users\*, Duty Limits\*, Notifications\* (webhooks), Map Content\*, Export Flights |
+
+    \* admin only, mixed into the order as on the web (no Admin subheading).
+
+    Where it differs from the web:
+    - Push settings are per device since #23, so they're under This Device as "Push
+      Notifications". The web's admin Notifications page (webhooks) stays under the instance.
+    - The web's ⋯ row menus become a context menu on touch-and-hold, plus swipe actions.
+      Tapping a row opens its edit page.
+    - The duty log is a tab already. Its Settings row (for when the tab is hidden) and the
+      "Show Duty in Tab Bar" toggle are decided while building step 2.
+    - Map content builds regions last; named points, overlays and basemaps come first.
+    - Export Flights hands the file to the share sheet.
+    - A page the app hasn't built yet is hidden, not a link to the web: each phone that opens
+      the web adds a browser session to Devices.
     The inventory, with each feature's native element on iOS and Android, is "Feature parity
-    with the web" (taken 2026-11-13). Check it against the web again at the start of the
-    phase, since the web keeps growing; anything new on the web after that is planned with its
-    app version.
+    with the web" (taken 2026-11-13, its Settings rows rewritten for this layout 2026-11-29).
+    Anything new on the web after that is planned with its app version.
 
 ## Open questions
 
