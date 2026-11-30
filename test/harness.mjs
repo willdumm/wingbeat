@@ -78,7 +78,7 @@ const EXPORTS = [
   // the core bundle (@wingbeat/core/live, maintenance, alerts)
   'isInFlight', 'isGpsFresh', 'nextLivePoll', 'nearestPointIdx', 'pickedPointDetails', '_maintenanceStatus', '_estimatedMeter', 'computeAlertsFor',
   'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionFactorRequest', 'correctionProposal',
-  // the core bundle (@wingbeat/core/regions, accounting, analytics)
+  // the core bundle (@wingbeat/core/regions, accounting, streamgraph, map-features)
   'haversineKm', 'accountingOverallIn', 'accountingMonthsIn', 'accountingRegionRowsIn', 'accountingHoursLabel', 'accountingMonthLabel',
   'streamGraphIn', 'streamHomeBaseLabel', 'streamBandPaths', 'streamYTicks', 'streamXTicks', 'streamBucketAt', 'streamBucketValues',
   'endpointHeatFeatures', 'routeHeatFeature', 'flightLineFeatures', 'regionBoundFeatures',

@@ -113,8 +113,9 @@ describe('geometry', () => {
     assert.deepEqual(sg.streamXTicks(month, RECT).map((t) => t.label), ['Nov 2', 'Nov 12', 'Nov 22']);
   });
 
-  test('the bucket under x, and its values largest first', () => {
+  test('the bucket under x, its column, and its values largest first', () => {
     assert.deepEqual([-1, 0, 99, 120, 200, 201].map((x) => sg.streamBucketAt(model, RECT, x)), [null, 0, 0, 1, 1, null]);
+    assert.deepEqual(sg.streamBucketSpan(model, RECT, 1), { left: 100, width: 100 });
     assert.deepEqual(sg.streamBucketValues(model, 0, TIME),
       { label: 'Nov 2', values: [{ name: 'Katmai', color: sg.STREAM_PALETTE[0], value: '2.0 h' }] });
     assert.deepEqual(sg.streamBucketValues(model, 1, { ...TIME, normalized: true }).values.map((v) => v.value), ['50.0%', '50.0%']);

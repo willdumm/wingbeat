@@ -70,6 +70,8 @@ export interface StreamModel {
   maxTotal: number;
 }
 
+const NO_DATA_IN_SELECTION = 'No data in selected range';
+
 /** No graph to draw, and why (the text shown in its place). */
 export interface StreamEmpty {
   empty: string;
@@ -84,13 +86,12 @@ export function streamGraph(
   tz: string, regions: Regions, flights: AccountingFlight[], now: number, opts: StreamOptions,
 ): StreamModel | StreamEmpty {
   if (!flights.length) return { empty: 'No flight data' };
-  const s = flights.reduce((a, f) => Math.min(a, f.start_time), Infinity);
-  const e = now;
-  if (s >= e) return { empty: 'Invalid date range' };
+  const start = flights.reduce((a, f) => Math.min(a, f.start_time), Infinity);
+  if (start >= now) return { empty: 'Invalid date range' };
 
-  const buckets = sgGenerateBuckets(tz, s, e, sgResolveInterval(opts.interval, s, e));
+  const buckets = sgGenerateBuckets(tz, start, now, sgResolveInterval(opts.interval, start, now));
   if (!buckets.length) return { empty: 'No data in range' };
-  const data = sgComputeData(regions, buckets, s, e, flights, opts.mode);
+  const data = sgComputeData(regions, buckets, start, now, flights, opts.mode);
 
   const totals: Record<string, number> = {};
   const homeBases = new Set(homeBaseNames(regions));
@@ -102,19 +103,19 @@ export function streamGraph(
     }
   }
   const names = Object.keys(totals).sort((a, b) => totals[b] - totals[a]);
-  if (!names.length) return { empty: 'No data in selected range' };
+  if (!names.length) return { empty: NO_DATA_IN_SELECTION };
 
   const colors = streamColors(regions);
   const series = names.map(name => ({ name, color: colors[name] ?? STREAM_FALLBACK_COLOR }));
   const stacks = data.map(d => {
-    let cum = 0;
+    let running = 0;
     const items = names.map(r => {
-      const v = d[r] || 0; const lo = cum; cum += v; return { lo, hi: cum, v };
+      const v = d[r] || 0; const lo = running; running += v; return { lo, hi: running, v };
     });
-    return { items, total: cum };
+    return { items, total: running };
   });
   const maxTotal = stacks.reduce((m, st) => Math.max(m, st.total), 0);
-  if (maxTotal === 0) return { empty: 'No data in selected range' };
+  if (maxTotal === 0) return { empty: NO_DATA_IN_SELECTION };
   return { buckets, series, stacks, maxTotal };
 }
 
@@ -182,6 +183,25 @@ const bucketWidth = (model: StreamModel, rect: PlotRect) => rect.width / model.b
 const bucketCenter = (model: StreamModel, rect: PlotRect, j: number) => rect.left + (j + 0.5) * bucketWidth(model, rect);
 const plotY = (rect: PlotRect, frac: number) => rect.top + rect.height * (1 - Math.max(0, Math.min(1, frac)));
 
+/** Bucket j's column in the plot (the app's highlight of a tapped bucket). */
+export function streamBucketSpan(model: StreamModel, rect: PlotRect, j: number): { left: number; width: number } {
+  const width = bucketWidth(model, rect);
+  return { left: rect.left + j * width, width };
+}
+
+/** A run's band for series ri: its upper edge forward, its lower edge back, held flat to the run's edges. */
+function runPath(model: StreamModel, rect: PlotRect, normalized: boolean, ri: number, run: { start: number; end: number }): string {
+  const { stacks, maxTotal } = model;
+  const frac = (v: number, total: number) => normalized ? (total > 0 ? v / total : 0) : v / maxTotal;
+  const at = (key: 'lo' | 'hi', x: number, j: number) => ({ x, y: plotY(rect, frac(stacks[j].items[ri][key], stacks[j].total)) });
+  const edge = (key: 'lo' | 'hi') => [
+    at(key, streamBucketSpan(model, rect, run.start).left, run.start),
+    ...stacks.slice(run.start, run.end + 1).map((_, k) => at(key, bucketCenter(model, rect, run.start + k), run.start + k)),
+    at(key, streamBucketSpan(model, rect, run.end + 1).left, run.end),
+  ];
+  return crPath(edge('hi')) + crReverseSuffix(edge('lo')) + ' Z';
+}
+
 /**
  * Each series' band as closed SVG paths, in the series' order: one path per run of buckets
  * (normalized, the graph splits at empty buckets so it has vertical edges rather than a
@@ -190,20 +210,8 @@ const plotY = (rect: PlotRect, frac: number) => rect.top + rect.height * (1 - Ma
  * stacked bands meet without gaps; the first and last values are held flat to the run's edges.
  */
 export function streamBandPaths(model: StreamModel, normalized: boolean, rect: PlotRect): string[][] {
-  const { stacks, maxTotal } = model;
-  const bw = bucketWidth(model, rect);
-  const frac = (v: number, total: number) => normalized ? (total > 0 ? v / total : 0) : v / maxTotal;
-  const runs = normalized ? nonEmptyRuns(stacks) : [{ start: 0, end: stacks.length - 1 }];
-  return model.series.map((_, ri) => runs.map(run => {
-    const edge = (key: 'lo' | 'hi') => {
-      const at = (x: number, j: number) => ({ x, y: plotY(rect, frac(stacks[j].items[ri][key], stacks[j].total)) });
-      const pts = [at(rect.left + run.start * bw, run.start)];
-      for (let j = run.start; j <= run.end; j++) pts.push(at(bucketCenter(model, rect, j), j));
-      pts.push(at(rect.left + (run.end + 1) * bw, run.end));
-      return pts;
-    };
-    return crPath(edge('hi')) + crReverseSuffix(edge('lo')) + ' Z';
-  }));
+  const runs = normalized ? nonEmptyRuns(model.stacks) : [{ start: 0, end: model.stacks.length - 1 }];
+  return model.series.map((_, ri) => runs.map(run => runPath(model, rect, normalized, ri, run)));
 }
 
 /** An axis tick: its position along the axis (y for the value axis, x for the time axis) and label. */
@@ -212,7 +220,10 @@ export interface StreamTick {
   label: string;
 }
 
-/** The value axis' gridlines, bottom up: up to 5 steps, at least 35 apart; %, hours ("1.5h", "12h") or stops. */
+/** Hours to one decimal under 10, whole from 10. */
+const hoursText = (v: number) => v < 10 ? v.toFixed(1) : String(Math.round(v));
+
+/** The value axis' gridlines, bottom up: up to 5 steps, 35 apart or more (one in a shorter plot); %, hours ("1.5h", "12h") or stops. */
 export function streamYTicks(model: StreamModel, opts: StreamOptions, rect: PlotRect): StreamTick[] {
   const steps = Math.max(1, Math.min(5, Math.floor(rect.height / 35)));
   const ticks = [];
@@ -223,14 +234,14 @@ export function streamYTicks(model: StreamModel, opts: StreamOptions, rect: Plot
       label = Math.round(frac * 100) + '%';
     } else {
       const v = frac * model.maxTotal;
-      label = opts.mode === 'time' ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) + 'h' : String(Math.round(v));
+      label = opts.mode === 'time' ? hoursText(v) + 'h' : String(Math.round(v));
     }
     ticks.push({ at: plotY(rect, frac), label });
   }
   return ticks;
 }
 
-/** The time axis' labeled buckets: every nth, so the labels are at least 55 apart (at least 2 of them). */
+/** The time axis' labeled buckets: every nth, so the labels are about 55 apart or more. */
 export function streamXTicks(model: StreamModel, rect: PlotRect): StreamTick[] {
   const maxTicks = Math.max(2, Math.floor(rect.width / 55));
   const step = Math.max(1, Math.ceil(model.buckets.length / maxTicks));
@@ -245,18 +256,20 @@ export function streamBucketAt(model: StreamModel, rect: PlotRect, x: number): n
   return Math.max(0, Math.min(model.buckets.length - 1, Math.floor((x - rect.left) / bucketWidth(model, rect))));
 }
 
-/** A value as the bucket's readout shows it: its share ("12.5%"), hours ("1.5 h", "12 h") or stops. */
+/** A value as the bucket's readout shows it: its share of total ("12.5%"; total above 0), hours ("1.5 h", "12 h") or stops. */
 export function streamValueLabel(v: number, total: number, opts: StreamOptions): string {
   if (opts.normalized) return (v / total * 100).toFixed(1) + '%';
-  if (opts.mode === 'time') return (v < 10 ? v.toFixed(1) : String(Math.round(v))) + ' h';
+  if (opts.mode === 'time') return hoursText(v) + ' h';
   return String(Math.round(v));
 }
 
-/** A bucket's label and its non-zero series, largest first (none for an empty bucket). */
-export function streamBucketValues(model: StreamModel, j: number, opts: StreamOptions): {
+/** A bucket's label and its non-zero series with their value labels, largest first (none for an empty bucket). */
+export interface StreamBucketValues {
   label: string;
   values: (StreamSeries & { value: string })[];
-} {
+}
+
+export function streamBucketValues(model: StreamModel, j: number, opts: StreamOptions): StreamBucketValues {
   const st = model.stacks[j];
   const values = model.series
     .map((s, ri) => ({ ...s, v: st.items[ri].v }))
