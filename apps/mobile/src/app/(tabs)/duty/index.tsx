@@ -93,7 +93,7 @@ export default function DutyScreen() {
     const at = nowSeconds();
     const { source, name } = dutyPdfOf(tab.tz, at, completedFlights(store), store.getUnmatched(), pilot,
       o.from, o.to, log, tab.bootstrap.instance?.app_name ?? 'Wingbeat');
-    pdf.exportPdf(source, name);
+    void pdf.exportPdf(source, name); // It alerts its own failure.
   };
   return (
     <>

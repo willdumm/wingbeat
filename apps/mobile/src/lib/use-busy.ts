@@ -3,7 +3,8 @@
  * while the action runs, and shows an Alert titled `failure` with the error if it fails;
  * confirmDestructive asks first, with askConfirm. `close` dismisses the screen after an
  * action has gone through (back, or `go`'s navigation), and keeps it busy while it goes: a
- * second Save in the dismissal would write again.
+ * second Save in the dismissal would write again. With nowhere to go back to (a modal opened
+ * on its own), `close()` leaves the screen up: after a delete, it shows its placeholder.
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';

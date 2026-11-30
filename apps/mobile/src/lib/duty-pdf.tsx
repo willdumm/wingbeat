@@ -89,9 +89,9 @@ window.compileDutyPdf = async (source) => {
 
 /**
  * exportPdf(source, name) compiles source (dutyLogTypstSource's) and shares it as name. It
- * resolves once the share sheet closes, with whether it got that far: a failure is shown
- * in an Alert. status is
- * what it's doing (null when it isn't). Render compiler anywhere on the screen.
+ * resolves once the share sheet closes, with whether it got that far: a failure is shown in
+ * an Alert. status is what it's doing (null when it isn't). Render compiler anywhere on the
+ * screen.
  */
 export function useDutyPdf(): {
   status: string | null;
@@ -118,35 +118,32 @@ export function useDutyPdf(): {
     else fail(m?.type === 'error' && typeof m.message === 'string' ? m.message : 'The PDF compiler sent something unexpected.');
   };
 
-  const share = useCallback(async (source: string, name: string) => {
-    // The page compiles one at a time; a second job would orphan the first's promise.
-    if (job.current) throw new Error('An export is already running.');
-    setStatus('Preparing the PDF…');
-    try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        job.current = { resolve, reject };
-        const call = `compileDutyPdf(${JSON.stringify(source)}); true;`;
-        if (loaded.current) web.current?.injectJavaScript(call);
-        else { queued.current = call; setMounted(true); }
-      });
-      const file = new File(Paths.cache, name);
-      file.create({ overwrite: true });
-      await file.write(base64, { encoding: 'base64' });
-      setStatus(null);
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name });
-    } finally {
-      setStatus(null);
-    }
-  }, []);
   const exportPdf = useCallback(async (source: string, name: string) => {
     try {
-      await share(source, name);
+      // The page compiles one at a time; a second job would orphan the first's promise.
+      if (job.current) throw new Error('An export is already running.');
+      setStatus('Preparing the PDF…');
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          job.current = { resolve, reject };
+          const call = `compileDutyPdf(${JSON.stringify(source)}); true;`;
+          if (loaded.current) web.current?.injectJavaScript(call);
+          else { queued.current = call; setMounted(true); }
+        });
+        const file = new File(Paths.cache, name);
+        file.create({ overwrite: true });
+        await file.write(base64, { encoding: 'base64' });
+        setStatus(null);
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name });
+      } finally {
+        setStatus(null);
+      }
       return true;
     } catch (e) {
       Alert.alert('PDF export failed', errorText(e));
       return false;
     }
-  }, [share]);
+  }, []);
 
   // The WebView's own container is flex: 1 (containerStyle, not style): a 1 px box that
   // takes no touches.
