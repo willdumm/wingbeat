@@ -84,6 +84,7 @@ const EXPORTS = [
   'latLngToTilePixel', 'decodeTerrarium',
   // the core bundle (@wingbeat/core/settings, time's date formats)
   'trackerImportWindows', 'trackerImportDefaultFrom', 'timezoneChangeWarning', 'fmtTzDate', 'fmtTzDateTime',
+  'deviceLabel', 'deviceDetail', 'deviceRenameRequest', 'pendingEmailDetail', 'emailAddRequest',
 ];
 
 /**

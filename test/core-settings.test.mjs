@@ -1,7 +1,8 @@
 // @wingbeat/core/settings, imported directly: the tracker history import's month windows
-// and default start in operator days, and the warning Settings > General shows before a
-// timezone change moves the duty log's records. The modal and its requests stay on the page
-// (checked through the shipped bundle at the end).
+// and default start in operator days; the warning Settings > General shows before a
+// timezone change moves the duty log's records; and the Account page's device and email
+// rows and request bodies. The modal and its requests stay on the page (checked through the
+// shipped bundle at the end).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -63,6 +64,29 @@ describe('timezoneChangeWarning', () => {
   });
 });
 
+describe('the Account page’s devices and email addresses', () => {
+  test('a device: its name, or Unnamed device; when it was last seen, in the operator’s timezone', () => {
+    assert.equal(settings.deviceLabel({ device_name: 'Sam’s iPhone' }), 'Sam’s iPhone');
+    assert.equal(settings.deviceLabel({ device_name: null }), 'Unnamed device');
+    assert.equal(settings.deviceDetail(TZ, { last_seen_at: at('2026-11-03', '23:30') }), 'Last seen Nov 3, 2026');
+    assert.equal(settings.deviceDetail('UTC', { last_seen_at: at('2026-11-03', '23:30') }), 'Last seen Nov 4, 2026');
+  });
+
+  test('renaming sends the name trimmed, and an empty one clears it', () => {
+    assert.deepEqual(settings.deviceRenameRequest('  Hangar iPad '), { device_name: 'Hangar iPad' });
+    assert.deepEqual(settings.deviceRenameRequest('   '), { device_name: '' });
+  });
+
+  test('an address sent a link says when the link expires', () => {
+    assert.equal(settings.pendingEmailDetail(TZ, { expires_at: at('2026-11-05') }), 'Verification link sent · Expires Nov 5, 2026');
+  });
+
+  test('adding an address sends it trimmed; a blank field sends nothing', () => {
+    assert.deepEqual(settings.emailAddRequest(' sam@example.com '), { email: 'sam@example.com' });
+    assert.equal(settings.emailAddRequest('  '), null);
+  });
+});
+
 test('reads the clock only from now, and the page’s globals bind the operator timezone and the clock', () => {
   const now = at('2026-11-03');
   const realNow = Date.now;
@@ -81,4 +105,9 @@ test('reads the clock only from now, and the page’s globals bind the operator 
     settings.timezoneChangeWarning(TZ, 'UTC', { duty_days: 2, default_duties: 0 }));
   assert.equal(engine.fmtTzDateTime(now), 'Nov 3, 2026, 12:00 AKST');
   assert.equal(engine.fmtTzDate(now), 'Nov 3, 2026');
+  assert.equal(engine.deviceLabel({ device_name: null }), 'Unnamed device');
+  assert.equal(engine.deviceDetail({ last_seen_at: now }), 'Last seen Nov 3, 2026');
+  assert.deepEqual(plain(engine.deviceRenameRequest(' iPad ')), { device_name: 'iPad' });
+  assert.equal(engine.pendingEmailDetail({ expires_at: now }), 'Verification link sent · Expires Nov 3, 2026');
+  assert.deepEqual(plain(engine.emailAddRequest(' a@b.c ')), { email: 'a@b.c' });
 });

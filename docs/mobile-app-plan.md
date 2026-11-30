@@ -2539,8 +2539,8 @@ page the app hasn't built is hidden)
 | Storage: clear the flight cache | Done ("Clear Flight Cache", with a confirmation, then a full download; on the Storage page since step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
 | Push Notifications (this device's subscriptions) | Done (per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; was Settings → Notifications, renamed and moved under This Device in step 2, route `settings/push`) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
 | *Your Account* | | | | |
-| Account → Devices (rename, sign out) | Phase 11, step 3 | a `List` with `SwipeActions` and a context menu; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
-| Account → Email addresses | Phase 11, step 3 | `Form` | same | `api/me` |
+| Account → Devices (rename, sign out) | Done (step 3: tap or swipe right to rename in an `Alert.prompt`; touch and hold, or swipe left, to sign out; this phone's own row signs the account out of the phone; rows from core's `deviceLabel` / `deviceDetail` / `deviceRenameRequest`, which the web uses too) | a `List` with `SwipeActions` and a context menu; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
+| Account → Email addresses | Done (step 3, when the instance sends email: remove by context menu or swipe, pending links with their expiry, a field and Verify Email; core's `emailAddRequest` / `pendingEmailDetail`, shared with the web) | `Form` | same | `api/me` |
 | Account → Sign out, Delete account | Done (on the Account page since step 2, with the web's wording of what stays; Sign Out is also the Accounts list's context menu) | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
 | Duty log | Done (Settings → Duty Log under Your Account, shown only while the Duty tab is hidden: the tab is its home otherwise) | a row pushing the Duty tab's screens | same | — |
 | *The instance (under its name)* | | | | |

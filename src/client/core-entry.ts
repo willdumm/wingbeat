@@ -233,10 +233,16 @@ Object.assign(globalThis, {
   editorDotLayer: mapLayers.editorDotLayer,
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
-  // ── settings: the tracker history import's windows, the timezone-change warning ──
+  // ── settings: the tracker history import's windows, the timezone-change warning, the
+  //    Account page's device and email rows ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   timezoneChangeWarning: settings.timezoneChangeWarning,
+  deviceLabel: settings.deviceLabel,
+  deviceDetail: (session: { last_seen_at: number }) => settings.deviceDetail(tz(), session),
+  deviceRenameRequest: settings.deviceRenameRequest,
+  pendingEmailDetail: (pending: { expires_at: number }) => settings.pendingEmailDetail(tz(), pending),
+  emailAddRequest: settings.emailAddRequest,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──

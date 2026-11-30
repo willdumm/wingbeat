@@ -3204,11 +3204,11 @@ export function settingsModalScript(): string {
         container.appendChild(acctHeader);
 
         for (const session of data.sessions) {
-          const row = _settingsRow(session.device_name ?? 'Unnamed device', 'Last seen ' + fmtTzDate(session.last_seen_at));
+          const row = _settingsRow(deviceLabel(session), deviceDetail(session));
           const current = session.id === _settingsUser?.session_id;
           _settingsFinishRow(row, {
             chip: current ? 'thisDevice' : null,
-            label: session.device_name ?? 'Unnamed device',
+            label: deviceLabel(session),
             open: () => settingsToggleDeviceRename(row, session),
             items: [
               { label: 'Rename', onSelect: () => settingsToggleDeviceRename(row, session) },
@@ -3255,10 +3255,8 @@ export function settingsModalScript(): string {
           '<button class="settings-action-btn settings-cancel-btn">Cancel</button>' +
         '</div>';
       form.querySelector('.save-edit-btn').addEventListener('click', async () => {
-        const name = form.querySelector('.edit-device-name').value.trim();
         try {
-          await renameSession(session.id, { device_name: name });
-          session.device_name = name || null;
+          await renameSession(session.id, deviceRenameRequest(form.querySelector('.edit-device-name').value));
           renderSettingsDevicesList();
         } catch (_) {}
       });
@@ -3269,7 +3267,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsRevokeDevice(session, btn) {
-      if (!confirm('Revoke access for "' + (session.device_name ?? 'this device') + '"? It will be signed out.')) return;
+      if (!confirm('Revoke access for "' + deviceLabel(session) + '"? It will be signed out.')) return;
       btn.disabled = true;
       try {
         await deleteSession(session.id);
@@ -3300,8 +3298,8 @@ export function settingsModalScript(): string {
     // ── Email addresses (the user's own; an admin's editing of anyone's) ────────
 
     // Fills container with a user's addresses (any of them signs in at /login), those sent a
-    // link that hasn't been opened yet, and a field that sends a new one its link. ops: add(email)
-    // and remove(emailId), each followed by reload().
+    // link that hasn't been opened yet, and a field that sends a new one its link. ops:
+    // add(body), with emailAddRequest's body, and remove(emailId), each followed by reload().
     function settingsRenderEmails(container, data, ops) {
       container.innerHTML = '';
       const addRow = (text, sub, inactive, items, chip) => {
@@ -3324,7 +3322,7 @@ export function settingsModalScript(): string {
         addRow(e.email, 'Verified', false, [{ label: 'Remove', danger: true, onSelect: remove }], null);
       }
       for (const pending of data.pending_emails) {
-        addRow(pending.email, 'Verification link sent · Expires ' + fmtTzDate(pending.expires_at), true, [], 'unverified');
+        addRow(pending.email, pendingEmailDetail(pending), true, [], 'unverified');
       }
       if (data.emails.length === 0 && data.pending_emails.length === 0) {
         const none = document.createElement('p');
@@ -3353,11 +3351,11 @@ export function settingsModalScript(): string {
       actionsDiv.appendChild(sendBtn);
       form.appendChild(actionsDiv);
       sendBtn.addEventListener('click', async () => {
-        const email = input.value.trim();
-        if (!email) return;
+        const body = emailAddRequest(input.value);
+        if (!body) return;
         sendBtn.disabled = true;
         try {
-          await ops.add(email);
+          await ops.add(body);
           ops.reload();
         } catch (err) {
           alert(apiErrorMessage(err, 'Failed to send the verification email.'));
@@ -3376,7 +3374,7 @@ export function settingsModalScript(): string {
       container.innerHTML = '<p class="settings-msg">Loading&hellip;</p>';
       try {
         settingsRenderEmails(container, await fetchMyEmails(), {
-          add: (email) => addMyEmail({ email }),
+          add: (body) => addMyEmail(body),
           remove: (id) => removeMyEmail(id),
           reload: renderSettingsEmails,
         });
@@ -3518,7 +3516,7 @@ export function settingsModalScript(): string {
       const list = document.createElement('div');
       panel.appendChild(list);
       settingsRenderEmails(list, { emails: user.emails ?? [], pending_emails: user.pending_emails ?? [] }, {
-        add: (email) => addUserEmail(user.id, { email }),
+        add: (body) => addUserEmail(user.id, body),
         remove: (id) => removeUserEmail(user.id, id),
         reload: renderSettingsUsersList,
       });

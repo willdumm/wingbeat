@@ -1,10 +1,13 @@
 /**
  * The settings page's logic: the tracker history import's month windows and default start
- * date, in operator days, and the warning before a timezone change moves the duty log's
- * records (docs/mobile-app-plan.md, "Times and the operator's timezone"). The modal itself,
- * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
+ * date, in operator days; the warning before a timezone change moves the duty log's records
+ * (docs/mobile-app-plan.md, "Times and the operator's timezone"); and the Account page's
+ * device and email rows and request bodies. The modal itself, and its requests
+ * (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
-import { tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
+import { fmtTzDate, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
+import type { SessionRenameRequest } from './api/me-requests';
+import type { EmailAddRequest } from './api/users-requests';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
 export interface ImportWindow {
@@ -63,4 +66,26 @@ export function timezoneChangeWarning(from: string, to: string, counts: DutyReco
     'After the change they’re read in ' + to + ': a duty start of 08:00 stays 08:00, now in ' + to +
     ', and flights near midnight can move to a different day, which changes that day’s flight time and rest. ' +
     'Change the timezone to ' + to + ' anyway?';
+}
+
+// ── Account: the user's devices and email addresses ──
+
+/** A device's name in its row, and in the sign-out confirmation. */
+export const deviceLabel = (session: { device_name: string | null }): string => session.device_name ?? 'Unnamed device';
+
+/** Under a device's name: when it was last used (its session's last_seen_at). */
+export const deviceDetail = (tz: string, session: { last_seen_at: number }): string =>
+  'Last seen ' + fmtTzDate(tz, session.last_seen_at);
+
+/** The rename's PATCH body: the name trimmed, where an empty one clears it. */
+export const deviceRenameRequest = (name: string): SessionRenameRequest => ({ device_name: name.trim() });
+
+/** Under an address sent a link that hasn't been opened yet. */
+export const pendingEmailDetail = (tz: string, pending: { expires_at: number }): string =>
+  'Verification link sent · Expires ' + fmtTzDate(tz, pending.expires_at);
+
+/** The POST body that sends an address its link, or null for a blank field (nothing to send). */
+export function emailAddRequest(input: string): EmailAddRequest | null {
+  const email = input.trim();
+  return email ? { email } : null;
 }
