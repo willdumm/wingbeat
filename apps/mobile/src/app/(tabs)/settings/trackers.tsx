@@ -2,11 +2,11 @@
  * Settings → Trackers (under the instance), the web's Trackers page: every tracker not
  * deleted, with its type, aircraft and pilot (core's trackerDetail) and a Paused tag on a
  * paused one. They're bootstrap's, which the rest of the app shows trackers from, so a change
- * reloads it. An admin's tap opens the tracker's page (tracker.tsx); touch and hold, or a
- * swipe, pauses, resumes or deletes one. Everyone else sees the list only, as on the web.
+ * reloads it. An admin's tap opens the tracker's page (tracker.tsx) and + adds one; touch and
+ * hold, or a swipe, pauses, resumes or deletes one. Everyone else sees the list only, as on the web.
  */
 import { Fragment } from 'react';
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { Tracker } from '@wingbeat/core/api/trackers';
@@ -53,19 +53,32 @@ export default function TrackersScreen() {
     );
   };
 
+  const add = isAdmin && (
+    <Stack.Toolbar placement="right">
+      <Stack.Toolbar.Button icon="plus" accessibilityLabel="Add Tracker" onPress={() => router.push('/settings/tracker')} />
+    </Stack.Toolbar>
+  );
   if (trackers.length === 0) {
-    return <EmptyState title="No Trackers" systemImage="antenna.radiowaves.left.and.right"
-      description={isAdmin ? 'Add one on the web for now. Add aircraft and pilots first, so new flights are assigned automatically.' : 'An admin adds them.'} />;
+    return (
+      <>
+        {add}
+        <EmptyState title="No Trackers" systemImage="antenna.radiowaves.left.and.right"
+          description={isAdmin ? 'Tap + to add one. Add aircraft and pilots first, so new flights are assigned automatically.' : 'An admin adds them.'} />
+      </>
+    );
   }
   return (
-    <Host style={{ flex: 1 }}>
-      <Form modifiers={[disabled(busy)]}>
-        <Section footer={<Text>{isAdmin
-          ? 'Tap a tracker to edit it. Touch and hold or swipe to pause it (its feed isn’t fetched until it’s resumed) or delete it (its flights are kept).'
-          : 'Each tracker’s feed is fetched for new positions, and its flights are given its aircraft and pilot. An admin changes them.'}</Text>}>
-          {trackers.map(row)}
-        </Section>
-      </Form>
-    </Host>
+    <>
+      {add}
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          <Section footer={<Text>{isAdmin
+            ? 'Tap a tracker to edit it. Touch and hold or swipe to pause it (its feed isn’t fetched until it’s resumed) or delete it (its flights are kept).'
+            : 'Each tracker’s feed is fetched for new positions, and its flights are given its aircraft and pilot. An admin changes them.'}</Text>}>
+            {trackers.map(row)}
+          </Section>
+        </Form>
+      </Host>
+    </>
   );
 }
