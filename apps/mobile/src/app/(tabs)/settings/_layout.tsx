@@ -29,6 +29,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="basemap" options={{ presentation: 'modal', title: 'Basemap' }} />
       <Stack.Screen name="overlay" options={{ presentation: 'modal', title: 'Overlay' }} />
       <Stack.Screen name="named-points" options={{ title: 'Named Points' }} />
+      <Stack.Screen name="regions" options={{ title: 'Regions' }} />
       <Stack.Screen name="link" options={{ presentation: 'modal', title: 'Sign-in Link' }} />
       {/* The duty log, as in the Duty tab's stack (duty/_layout.tsx), for when that tab is hidden. */}
       <Stack.Screen name="duty/index" options={{ title: 'Duty' }} />

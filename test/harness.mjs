@@ -97,6 +97,7 @@ const EXPORTS = [
   'overlayDetail', 'OVERLAY_BASEMAP_CHOICES', 'overlayBasemapChoice', 'overlayBasemapDefaults', 'overlayRequest',
   'TILE_LOOKUP_NO_URL', 'TILE_LOOKUP_BUSY', 'tileLookupResult', 'tileLookupError',
   'namedPointsList', 'namedPointFields', 'namedPointRequest', 'namedPointCreateRequest', 'namedPointDeleteQuestion',
+  'RegionTopology', 'regionDeleteQuestion',
 ];
 
 /**

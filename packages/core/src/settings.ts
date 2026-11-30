@@ -871,6 +871,12 @@ export function tileLookupResult(f: TileLayerFields, meta: TileMetadataResponse[
 export const tileLookupError = (err: unknown): string =>
   err instanceof ApiHttpError ? 'Lookup failed: ' + err.message + '.' : 'Couldn’t reach the server.';
 
+// ── Map content: regions (the editor's model and wording are region-editor.ts) ──
+
+/** What the regions are, above their list. */
+export const REGIONS_ABOUT = 'Areas that analytics adds up flight time and stops by. End a region’s name with “(Base)”, as in ' +
+  '“Kodiak (Base)”, to make it a home base: analytics leaves out time spent flying to and from it, and lists its stops separately.';
+
 // ── Map content: named points ──
 
 /** What the named points are, above their list. */

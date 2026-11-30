@@ -5,6 +5,8 @@ import {
   tileOverlayLegendButtonMarkup,
   tileOverlayLegendPanelMarkup,
 } from './map-controls';
+import { escapeHtml } from './html';
+import { REGION_SHARED_HINT } from '@wingbeat/core/region-editor';
 
 export function regionsEditorMarkup(): string {
   return `
@@ -28,9 +30,7 @@ export function regionsEditorMarkup(): string {
                 <div class="settings-form-label">Name</div>
                 <input type="text" id="rg-panel-name" autocomplete="off" />
               </div>
-              <p id="rg-panel-shared-hint" class="settings-msg" style="display:none">
-                Orange vertices are shared with adjacent regions and will move together.
-              </p>
+              <p id="rg-panel-shared-hint" class="settings-msg" style="display:none">${escapeHtml(REGION_SHARED_HINT)}</p>
               <div class="settings-add-actions">
                 <button id="rg-panel-save" class="btn-primary">Save</button>
                 <button id="rg-panel-delete" class="btn-danger">Delete region</button>
@@ -45,27 +45,22 @@ export function regionsEditorMarkup(): string {
 export function regionsEditorScript(): string {
   return `
     // ── Regions map editor ────────────────────────────────────────────────────
+    // The regions and their shared vertices are core's RegionTopology; this draws them, and
+    // turns clicks, drags and the panel into its changes.
 
     let _rgMap = null;
     let _rgPolygons = null;             // the regions (addMapShape)
     let _rgHints = null;                // the vertex highlights and the new ring's edges (addMapShape)
     let _rgMode = 'select';
 
-    // Topology state
-    let _rgPoints = new Map();      // pointId → { id, lat, lon }
-    let _rgRegions = [];            // { dbId, name, ring, lid, multiPoly? }[]
-    let _rgPointUsers = new Map();  // pointId → Set<regionLid>
+    let _rgTopo = new RegionTopology([]);
 
     // The selected region's draggable markers.
     let _rgVertexHandles = new Map();   // pointId → maplibregl.Marker
     let _rgMidMarkers = [];             // maplibregl.Marker[], one per edge of the ring
 
-    let _rgSelectedIdx = null;
-    let _rgDirtyLids = new Set();       // Set<regionLid>
-
-    let _rgNewRing = [];
-    let _rgPtCounter = 0;
-    let _rgRidCounter = 0;
+    let _rgSelected = null;             // the selected region's lid
+    let _rgNewRing = [];                // the point ids of the region being drawn
 
     // Snap/hover state
     let _rgSnapHoverPid = null;
@@ -74,6 +69,12 @@ export function regionsEditorScript(): string {
 
     // Context menu element (created once, reused)
     let _rgCtxMenu = null;
+
+    // A status line that clears itself after ms.
+    function _rgFlashStatus(msg, isError, ms) {
+      _setEditorStatus('rg-editor-status', msg, isError);
+      setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, ms);
+    }
 
     // ── Context menu ──────────────────────────────────────────────────────────
 
@@ -90,7 +91,6 @@ export function regionsEditorScript(): string {
     function _rgShowCtxMenu(x, y, pid) {
       const menu = _rgEnsureCtxMenu();
       menu.innerHTML = '';
-      const shared = (_rgPointUsers.get(pid)?.size ?? 0) > 1;
 
       function addItem(label, handler) {
         const item = document.createElement('div');
@@ -104,7 +104,7 @@ export function regionsEditorScript(): string {
         menu.appendChild(item);
       }
 
-      if (shared) {
+      if (_rgTopo.isShared(pid)) {
         addItem('Remove from this region', () => _rgDeleteVertex(pid));
         addItem('Delete from all regions', () => _rgDeleteVertexFromAll(pid));
       } else {
@@ -116,87 +116,48 @@ export function regionsEditorScript(): string {
       menu.classList.add('visible');
     }
 
-    function _rgDeleteVertex(pid) {
-      if (_rgSelectedIdx === null) return;
-      const region = _rgRegions[_rgSelectedIdx];
-      if (region.ring.length <= 3) {
-        _setEditorStatus('rg-editor-status', 'Need at least 3 vertices.', true);
-        setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, 2500);
-        return;
-      }
-      const idx = region.ring.indexOf(pid);
-      if (idx === -1) return;
-      region.ring.splice(idx, 1);
-      const users = _rgPointUsers.get(pid);
-      users.delete(region.lid);
-      if (users.size === 0) { _rgPoints.delete(pid); _rgPointUsers.delete(pid); }
-      _rgDirtyLids.add(region.lid);
+    // Redraws the regions, and the selected one's markers, after a change to its vertices.
+    function _rgRedraw() {
       _rgRenderPolygons();
-      _rgRenderVertices(_rgSelectedIdx);
-      _rgRenderMidpoints(_rgSelectedIdx);
+      if (_rgSelected !== null) {
+        _rgRenderVertices(_rgSelected);
+        _rgRenderMidpoints(_rgSelected);
+      }
       _rgUpdateDirtyIndicator();
     }
 
+    function _rgDeleteVertex(pid) {
+      if (_rgSelected === null) return;
+      const problem = _rgTopo.deleteVertex(_rgSelected, pid);
+      if (problem) { _rgFlashStatus(problem, true, 2500); return; }
+      _rgRedraw();
+    }
+
     function _rgDeleteVertexFromAll(pid) {
-      const users = _rgPointUsers.get(pid);
-      if (!users) return;
-      let skipped = 0;
-      for (const lid of [...users]) {
-        const region = _rgRegions.find(r => r.lid === lid);
-        if (!region || region.multiPoly) continue;
-        if (region.ring.length <= 3) { skipped++; continue; }
-        const idx = region.ring.indexOf(pid);
-        if (idx === -1) continue;
-        region.ring.splice(idx, 1);
-        users.delete(lid);
-        _rgDirtyLids.add(lid);
-      }
-      _rgRenderPolygons();
-      if (users.size === 0) { _rgPoints.delete(pid); _rgPointUsers.delete(pid); }
-      if (_rgSelectedIdx !== null) {
-        _rgRenderVertices(_rgSelectedIdx);
-        _rgRenderMidpoints(_rgSelectedIdx);
-      }
-      if (skipped > 0) {
-        _setEditorStatus('rg-editor-status', skipped + ' region(s) skipped — need at least 3 vertices.', true);
-        setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, 3000);
-      }
-      _rgUpdateDirtyIndicator();
+      const problem = _rgTopo.deleteVertexEverywhere(pid);
+      _rgRedraw();
+      if (problem) _rgFlashStatus(problem, true, 3000);
     }
 
     // ── Dirty indicator ───────────────────────────────────────────────────────
 
     function _rgUpdateDirtyIndicator() {
       const el = document.getElementById('rg-editor-dirty');
-      if (el) el.style.display = _rgDirtyLids.size > 0 ? '' : 'none';
+      if (el) el.style.display = _rgTopo.dirty.size > 0 ? '' : 'none';
     }
 
     // ── Point merge helpers ───────────────────────────────────────────────────
 
-    function _rgDedupeRing(ring) {
-      const result = [];
-      for (let i = 0; i < ring.length; i++) {
-        if (result.length === 0 || ring[i] !== result[result.length - 1]) result.push(ring[i]);
-      }
-      if (result.length > 1 && result[result.length - 1] === result[0]) result.pop();
-      return result;
-    }
-
     // The vertex nearest a map position within px on screen (other than exceptPid), or null.
     function _rgNearestPoint(lngLat, px, exceptPid) {
-      let best = null;
-      let bestDist = px;
       const at = _rgMap.project(lngLat);
-      for (const [pid, pt] of _rgPoints.entries()) {
-        if (pid === exceptPid) continue;
+      return _rgTopo.nearestPoint((pt) => {
         const p = _rgMap.project([pt.lon, pt.lat]);
-        const d = Math.hypot(at.x - p.x, at.y - p.y);
-        if (d < bestDist) { best = pid; bestDist = d; }
-      }
-      return best;
+        return Math.hypot(at.x - p.x, at.y - p.y);
+      }, px, exceptPid ?? null);
     }
 
-    function _rgFindMergeTarget(draggedPid, lngLat) { return _rgNearestPoint(lngLat, 14, draggedPid); }
+    function _rgFindMergeTarget(draggedPid, lngLat) { return _rgNearestPoint(lngLat, REGION_MERGE_REACH, draggedPid); }
 
     function _rgUpdateMergeHover(draggedPid, lngLat) {
       const target = _rgFindMergeTarget(draggedPid, lngLat);
@@ -205,29 +166,14 @@ export function regionsEditorScript(): string {
       _rgDrawHints();
     }
 
-    function _rgMergePoints(draggedPid, targetPid) {
-      for (const region of _rgRegions) {
-        if (!region.ring || !region.ring.includes(draggedPid)) continue;
-        const testRing = region.ring.map(p => p === draggedPid ? targetPid : p);
-        const deduped = _rgDedupeRing(testRing);
-        if (deduped.length < 3) continue; // skip: merge would destroy this ring
-        region.ring = deduped;
-        if (!_rgPointUsers.has(targetPid)) _rgPointUsers.set(targetPid, new Set());
-        _rgPointUsers.get(targetPid).add(region.lid);
-        _rgDirtyLids.add(region.lid);
-      }
-      _rgPoints.delete(draggedPid);
-      _rgPointUsers.delete(draggedPid);
-      _rgRenderPolygons();
-      if (_rgSelectedIdx !== null) { _rgRenderVertices(_rgSelectedIdx); _rgRenderMidpoints(_rgSelectedIdx); }
-      _rgUpdateDirtyIndicator();
-    }
-
     function _rgOnVertexDragEnd(pid, lngLat) {
       const target = _rgFindMergeTarget(pid, lngLat);
       _rgMergeTargetPid = null;
       _rgDrawHints();
-      if (target) _rgMergePoints(pid, target);
+      if (target) {
+        _rgTopo.mergeInto(pid, target);
+        _rgRedraw();
+      }
     }
 
     // ── Highlights ────────────────────────────────────────────────────────────
@@ -240,13 +186,13 @@ export function regionsEditorScript(): string {
       const features = [];
       const green = MAP_EDITOR_ADDING;
       function dot(pid, color, radius, opacity, width) {
-        const pt = _rgPoints.get(pid);
+        const pt = pid === null ? null : _rgTopo.points.get(pid);
         if (pt) features.push(pointFeature(pt, { color, radius, opacity, width }));
       }
       if (_rgMode === 'add-region') {
-        for (const pid of _rgPoints.keys()) dot(pid, green, 7, 0.25, 2);
+        for (const pid of _rgTopo.points.keys()) dot(pid, green, 7, 0.25, 2);
         if (_rgNewRing.length > 1) {
-          features.push(lineFeature(_rgNewRing.map(pid => _rgPoints.get(pid)), { color: green }));
+          features.push(lineFeature(_rgNewRing.map(pid => _rgTopo.points.get(pid)), { color: green }));
         }
         dot(_rgSnapHoverPid, green, 11, 0.4, 2.5);
       }
@@ -271,91 +217,29 @@ export function regionsEditorScript(): string {
       }, 500);
     }
 
-    // ── Topology ──────────────────────────────────────────────────────────────
-
-    function _rgBuildTopology(features) {
-      _rgPoints.clear();
-      _rgRegions = [];
-      _rgPointUsers.clear();
-      _rgPtCounter = 0;
-      _rgRidCounter = 0;
-
-      const coordKey = (lon, lat) => lon.toFixed(7) + ',' + lat.toFixed(7);
-      const keyToId = new Map();
-
-      for (const f of features) {
-        const lid = 'r' + (_rgRidCounter++);
-        if (f.geometry.type !== 'Polygon') {
-          _rgRegions.push({ dbId: f.properties.id ?? null, name: f.properties.Name, ring: null, multiPoly: true, lid });
-          continue;
-        }
-        const coords = f.geometry.coordinates[0];
-        const ring = [];
-        for (const [lon, lat] of coords.slice(0, -1)) {
-          const k = coordKey(lon, lat);
-          if (!keyToId.has(k)) {
-            const id = 'p' + (_rgPtCounter++);
-            keyToId.set(k, id);
-            _rgPoints.set(id, { id, lat, lon });
-          }
-          const pid = keyToId.get(k);
-          ring.push(pid);
-          if (!_rgPointUsers.has(pid)) _rgPointUsers.set(pid, new Set());
-          _rgPointUsers.get(pid).add(lid);
-        }
-        _rgRegions.push({ dbId: f.properties.id ?? null, name: f.properties.Name, ring, lid });
-      }
-    }
-
-    function _rgRegionToGeojson(ri) {
-      const ring = _rgRegions[ri].ring.map(pid => {
-        const { lon, lat } = _rgPoints.get(pid);
-        return [lon, lat];
-      });
-      ring.push(ring[0]);
-      return { type: 'Polygon', coordinates: [ring] };
-    }
-
+    // Saves the changed regions, or throws why it couldn't.
     async function _rgSaveDirty() {
-      const saves = [..._rgDirtyLids].map(async lid => {
-        const region = _rgRegions.find(r => r.lid === lid);
-        if (!region || region.multiPoly) return;
-        const ri = _rgRegions.indexOf(region);
-        const geojson = _rgRegionToGeojson(ri);
-        try {
-          if (region.dbId === null) region.dbId = (await createRegion({ name: region.name, geojson })).id;
-          else await updateRegion(region.dbId, { name: region.name, geojson });
-        } catch (err) {
-          throw new Error(apiErrorMessage(err, 'Save failed'));
-        }
-      });
-      await Promise.all(saves);
-      _rgDirtyLids.clear();
-      _rgUpdateDirtyIndicator();
+      const problem = _rgTopo.saveProblem();
+      if (problem) throw new Error(problem);
+      try {
+        await _rgTopo.save({ create: createRegion, update: updateRegion });
+      } catch (err) {
+        throw new Error(apiErrorMessage(err, 'Save failed'));
+      } finally {
+        _rgUpdateDirtyIndicator();
+      }
     }
 
     // ── Render ────────────────────────────────────────────────────────────────
 
     function _rgRenderPolygons() {
-      if (!_rgPolygons) return;
-      const features = [];
-      _rgRegions.forEach((region, ri) => {
-        if (region.multiPoly) return;
-        const selected = _rgSelectedIdx === ri;
-        features.push({
-          type: 'Feature',
-          properties: { lid: region.lid, color: selected ? MAP_EDITOR_SELECTED : getAccentColor(), width: selected ? 2.5 : 1.5 },
-          geometry: _rgRegionToGeojson(ri),
-        });
-      });
-      features.sort((a, b) => a.properties.width - b.properties.width); // the selected one on top
-      _rgPolygons.setFeatures(features);
+      if (_rgPolygons) _rgPolygons.setFeatures(_rgTopo.shapes(_rgSelected, getAccentColor()));
     }
 
-    // The index of the region at a screen point, or -1.
+    // The lid of the region at a screen point, or null.
     function _rgRegionAt(point) {
       const hit = _ftFeatureAt(_rgMap, _rgPolygons.id + '-region-fill', point);
-      return hit ? _rgRegions.findIndex(r => r.lid === hit.properties.lid) : -1;
+      return hit ? hit.properties.lid : null;
     }
 
     function _rgClearVertexMarkers() {
@@ -376,11 +260,11 @@ export function regionsEditorScript(): string {
       return new maplibregl.Marker({ element: el, draggable: true }).setLngLat([lon, lat]).addTo(_rgMap);
     }
 
-    function _rgRenderVertices(ri) {
+    function _rgRenderVertices(lid) {
       _rgClearVertexMarkers();
-      for (const pid of new Set(_rgRegions[ri].ring)) {
-        const { lat, lon } = _rgPoints.get(pid);
-        _rgWireVertex(pid, _rgAddHandle(lat, lon, _rgPointUsers.get(pid).size > 1 ? 'rg-shared' : 'rg-own'));
+      for (const pid of new Set(_rgTopo.region(lid).ring)) {
+        const { lat, lon } = _rgTopo.points.get(pid);
+        _rgWireVertex(pid, _rgAddHandle(lat, lon, _rgTopo.isShared(pid) ? 'rg-shared' : 'rg-own'));
       }
     }
 
@@ -424,17 +308,11 @@ export function regionsEditorScript(): string {
       _rgVertexHandles.set(pid, handle);
     }
 
-    function _rgMidpoint(ring, i) {
-      const p0 = _rgPoints.get(ring[i]);
-      const p1 = _rgPoints.get(ring[(i + 1) % ring.length]);
-      return { lat: (p0.lat + p1.lat) / 2, lon: (p0.lon + p1.lon) / 2 };
-    }
-
-    function _rgRenderMidpoints(ri) {
+    function _rgRenderMidpoints(lid) {
       _rgClearMidMarkers();
-      const ring = _rgRegions[ri].ring;
+      const ring = _rgTopo.region(lid).ring;
       for (let i = 0; i < ring.length; i++) {
-        const mid = _rgMidpoint(ring, i);
+        const mid = _rgTopo.edgeMidpoint(lid, i);
         const m = _rgAddHandle(mid.lat, mid.lon, 'rg-mid');
         // Dragging (or clicking) a midpoint inserts a vertex there, and the midpoint's own
         // marker becomes the vertex's, so a drag carries on with it.
@@ -443,11 +321,13 @@ export function regionsEditorScript(): string {
           if (inserted) return;
           inserted = true;
           _rgMidMarkers.splice(_rgMidMarkers.indexOf(m), 1);
-          const { pid, shared } = _rgInsertVertex(ri, i, mid.lat, mid.lon);
+          const pid = _rgTopo.insertVertex(lid, i, mid.lat, mid.lon);
+          _rgRenderPolygons();
+          _rgUpdateDirtyIndicator();
           m.getElement().classList.remove('rg-mid');
-          m.getElement().classList.add(shared ? 'rg-shared' : 'rg-own');
+          m.getElement().classList.add(_rgTopo.isShared(pid) ? 'rg-shared' : 'rg-own');
           _rgWireVertex(pid, m);
-          _rgRenderMidpoints(ri);
+          _rgRenderMidpoints(lid);
         }
         m.on('dragstart', insert);
         m.getElement().addEventListener('click', insert);
@@ -456,86 +336,32 @@ export function regionsEditorScript(): string {
     }
 
     function _rgOnVertexDrag(pid, lngLat) {
-      const pt = _rgPoints.get(pid);
-      pt.lat = lngLat.lat;
-      pt.lon = lngLat.lng;
-      for (const lid of _rgPointUsers.get(pid)) _rgDirtyLids.add(lid);
+      _rgTopo.moveVertex(pid, lngLat.lat, lngLat.lng);
       _rgRenderPolygons();
-      if (_rgSelectedIdx !== null) {
-        const ring = _rgRegions[_rgSelectedIdx].ring;
+      if (_rgSelected !== null) {
+        const ring = _rgTopo.region(_rgSelected).ring;
         _rgMidMarkers.forEach((m, i) => {
           if (ring[i] !== pid && ring[(i + 1) % ring.length] !== pid) return;
-          const mid = _rgMidpoint(ring, i);
+          const mid = _rgTopo.edgeMidpoint(_rgSelected, i);
           m.setLngLat([mid.lon, mid.lat]);
         });
       }
       _rgUpdateDirtyIndicator();
     }
 
-    // Inserts a vertex on an edge of a region, and of any region sharing the edge.
-    function _rgInsertVertex(ri, edgeIdx, lat, lon) {
-      const newId = 'p' + (_rgPtCounter++);
-      _rgPoints.set(newId, { id: newId, lat, lon });
-      const newLid = _rgRegions[ri].lid;
-      _rgPointUsers.set(newId, new Set([newLid]));
-
-      const ring = _rgRegions[ri].ring;
-      const pid0 = ring[edgeIdx];
-      const pid1 = ring[(edgeIdx + 1) % ring.length];
-
-      // Insert into the selected region's ring
-      ring.splice(edgeIdx + 1, 0, newId);
-
-      const users0 = _rgPointUsers.get(pid0);
-      const users1 = _rgPointUsers.get(pid1);
-      for (const lid of users0) {
-        if (lid === newLid) continue;
-        if (!users1.has(lid)) continue;
-        const rj = _rgRegions.findIndex(r => r.lid === lid);
-        if (rj === -1 || _rgRegions[rj].multiPoly) continue;
-        const otherRing = _rgRegions[rj].ring;
-        for (let k = 0; k < otherRing.length; k++) {
-          const a = otherRing[k];
-          const b = otherRing[(k + 1) % otherRing.length];
-          if ((a === pid0 && b === pid1) || (a === pid1 && b === pid0)) {
-            otherRing.splice(k + 1, 0, newId);
-            _rgPointUsers.get(newId).add(lid);
-            _rgDirtyLids.add(lid);
-            break;
-          }
-        }
-      }
-
-      _rgRenderPolygons();
-      _rgDirtyLids.add(newLid);
-      _rgUpdateDirtyIndicator();
-      return { pid: newId, shared: _rgPointUsers.get(newId).size > 1 };
-    }
-
     function _rgFindSnapPoint(lngLat) { return _rgNearestPoint(lngLat, 10); }
 
     function _rgCancelNewRing() {
-      // Remove any temporary points created only for the new ring (no region users yet)
-      for (const pid of _rgNewRing) {
-        const users = _rgPointUsers.get(pid);
-        if (users && users.size === 0) { _rgPoints.delete(pid); _rgPointUsers.delete(pid); }
-      }
+      _rgTopo.discardDraft(_rgNewRing);
       _rgNewRing = [];
       _rgDrawHints();
     }
 
     function _rgCommitNewRegion() {
-      const ri = _rgRegions.length;
-      const lid = 'r' + (_rgRidCounter++);
-      _rgRegions.push({ dbId: null, name: '', ring: [..._rgNewRing], lid });
-      for (const pid of _rgNewRing) {
-        if (!_rgPointUsers.has(pid)) _rgPointUsers.set(pid, new Set());
-        _rgPointUsers.get(pid).add(lid);
-      }
-      _rgDirtyLids.add(lid);
-      _rgCancelNewRing();
+      const lid = _rgTopo.addRegion(_rgNewRing);
+      _rgNewRing = [];
       _rgSetMode('select');
-      _rgSelectRegion(ri);
+      _rgSelectRegion(lid);
       _rgUpdateDirtyIndicator();
     }
 
@@ -546,9 +372,7 @@ export function regionsEditorScript(): string {
         pid = snapPid;
         _rgFlashVertex(pid);
       } else {
-        pid = 'p' + (_rgPtCounter++);
-        _rgPoints.set(pid, { id: pid, lat: lngLat.lat, lon: lngLat.lng });
-        _rgPointUsers.set(pid, new Set());
+        pid = _rgTopo.addPoint(lngLat.lat, lngLat.lng);
       }
       if (_rgNewRing.length >= 3 && pid === _rgNewRing[0]) {
         _rgCommitNewRegion();
@@ -560,11 +384,10 @@ export function regionsEditorScript(): string {
 
     // ── Panel ─────────────────────────────────────────────────────────────────
 
-    function _rgShowPanel(ri) {
-      const region = _rgRegions[ri];
+    function _rgShowPanel(lid) {
+      const region = _rgTopo.region(lid);
       document.getElementById('rg-panel-name').value = region.name;
-      const hasShared = region.ring.some(pid => _rgPointUsers.get(pid)?.size > 1);
-      document.getElementById('rg-panel-shared-hint').style.display = hasShared ? '' : 'none';
+      document.getElementById('rg-panel-shared-hint').style.display = _rgTopo.hasShared(lid) ? '' : 'none';
       document.getElementById('rg-panel-status').style.display = 'none';
       document.getElementById('rg-panel-save').disabled = false;
       document.getElementById('rg-panel-delete').disabled = false;
@@ -572,40 +395,35 @@ export function regionsEditorScript(): string {
       if (!region.name) document.getElementById('rg-panel-name').focus();
     }
 
+    // The panel's name into the selected region, so it isn't lost on deselect.
+    function _rgTakeName() {
+      if (_rgSelected !== null) _rgTopo.rename(_rgSelected, document.getElementById('rg-panel-name').value);
+    }
+
     function _rgHidePanel() {
-      // Auto-commit the current panel name to in-memory state so it isn't lost on deselect
-      if (_rgSelectedIdx !== null) {
-        const nameVal = document.getElementById('rg-panel-name').value.trim();
-        const region = _rgRegions[_rgSelectedIdx];
-        if (nameVal && nameVal !== region.name) {
-          region.name = nameVal;
-          _rgDirtyLids.add(region.lid);
-        }
-      }
+      _rgTakeName();
       document.getElementById('rg-panel').classList.remove('visible');
       _rgClearVertexMarkers();
       _rgClearMidMarkers();
       _rgMergeTargetPid = null;
-      _rgSelectedIdx = null;
+      _rgSelected = null;
       _rgDrawHints();
       _rgRenderPolygons();
       _rgUpdateDirtyIndicator();
     }
 
-    function _rgSelectRegion(ri) {
+    function _rgSelectRegion(lid) {
       if (_rgMode !== 'select') return;
-      const region = _rgRegions[ri];
-      if (region.multiPoly) {
-        _setEditorStatus('rg-editor-status', 'MultiPolygon regions cannot be edited here; use import/export.', true);
-        setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, 4000);
+      if (!_rgTopo.region(lid).ring) {
+        _rgFlashStatus(REGION_MULTIPOLYGON, true, 4000);
         return;
       }
       _rgHidePanel();
-      _rgSelectedIdx = ri;
+      _rgSelected = lid;
       _rgRenderPolygons();
-      _rgRenderVertices(ri);
-      _rgRenderMidpoints(ri);
-      _rgShowPanel(ri);
+      _rgRenderVertices(lid);
+      _rgRenderMidpoints(lid);
+      _rgShowPanel(lid);
     }
 
     function _rgSetMode(mode) {
@@ -621,7 +439,7 @@ export function regionsEditorScript(): string {
       } else {
         _rgMap.getCanvas().style.cursor = 'crosshair';
         _rgHidePanel();
-        _setEditorStatus('rg-editor-status', 'Click near an existing vertex to snap. Close ring by clicking first vertex.', false);
+        _setEditorStatus('rg-editor-status', REGION_DRAW_HINT, false);
       }
     }
 
@@ -632,7 +450,7 @@ export function regionsEditorScript(): string {
       _rgHidePanel();
       try {
         const geojson = await fetchRegions();
-        _rgBuildTopology(geojson.features);
+        _rgTopo = new RegionTopology(geojson.features);
         _rgRenderPolygons();
         _setEditorStatus('rg-editor-status', '', false);
         _rgUpdateDirtyIndicator();
@@ -641,21 +459,14 @@ export function regionsEditorScript(): string {
       }
     }
 
-    async function _rgDeleteRegion(ri) {
-      const region = _rgRegions[ri];
-      const lid = region.lid;
-      for (const pid of region.ring) {
-        const users = _rgPointUsers.get(pid);
-        users.delete(lid);
-        if (users.size === 0) { _rgPoints.delete(pid); _rgPointUsers.delete(pid); }
-      }
-      _rgRegions.splice(ri, 1);
-      _rgDirtyLids.delete(lid);
-      _rgSelectedIdx = null;
+    async function _rgDeleteRegion(lid) {
+      const { dbId } = _rgTopo.region(lid);
+      _rgSelected = null;
+      _rgTopo.removeRegion(lid);
       _rgHidePanel();
-      if (region.dbId !== null) {
+      if (dbId !== null) {
         // A refused delete is ignored, as it always was, unless the session has gone.
-        await deleteRegion(region.dbId).catch((err) => {
+        await deleteRegion(dbId).catch((err) => {
           if (!err.status || err.status === 401) alert(apiErrorMessage(err, 'Failed to delete region.'));
         });
       }
@@ -669,21 +480,14 @@ export function regionsEditorScript(): string {
 
       // Auto-save dirty regions when the user navigates back or closes
       _settingsBeforeBack = async () => {
-        if (_rgSelectedIdx !== null) {
-          const nameVal = document.getElementById('rg-panel-name').value.trim();
-          const region = _rgRegions[_rgSelectedIdx];
-          if (nameVal && nameVal !== region.name) {
-            region.name = nameVal;
-            _rgDirtyLids.add(region.lid);
-          }
-        }
-        if (_rgDirtyLids.size === 0) return;
+        _rgTakeName();
+        if (_rgTopo.dirty.size === 0) return;
         _setEditorStatus('rg-editor-status', 'Saving…', false);
         try {
           await _rgSaveDirty();
           _setEditorStatus('rg-editor-status', 'Saved.', false);
-        } catch (_) {
-          _setEditorStatus('rg-editor-status', 'Save failed.', true);
+        } catch (err) {
+          _setEditorStatus('rg-editor-status', err.message, true);
         }
       };
 
@@ -699,16 +503,18 @@ export function regionsEditorScript(): string {
           // A click on a marker is the map's too.
           if (e.originalEvent.target.closest('.rg-handle')) return;
           if (_rgMode === 'add-region') { _rgOnMapClickAddMode(e.lngLat); return; }
-          const ri = _rgRegionAt(e.point);
-          if (ri !== -1) _rgSelectRegion(ri);
+          const lid = _rgRegionAt(e.point);
+          if (lid !== null) _rgSelectRegion(lid);
         });
         _rgMap.on('mousemove', e => {
           if (_rgMode === 'add-region') _rgOnMouseMoveAddMode(e);
-          else _rgMap.getCanvas().style.cursor = _rgRegionAt(e.point) !== -1 ? 'pointer' : '';
+          else _rgMap.getCanvas().style.cursor = _rgRegionAt(e.point) !== null ? 'pointer' : '';
         });
       }
       _rgMap.resize();
-      _rgDirtyLids.clear();
+      // What the last visit left selected goes with its regions.
+      _rgHidePanel();
+      _rgTopo = new RegionTopology([]);
       _rgSetMode('select');
       _rgLoadRegions();
     }
@@ -720,42 +526,31 @@ export function regionsEditorScript(): string {
     document.getElementById('rg-panel-cancel').addEventListener('click', _rgHidePanel);
 
     document.getElementById('rg-panel-save').addEventListener('click', async () => {
-      if (_rgSelectedIdx === null) return;
-      const name = document.getElementById('rg-panel-name').value.trim();
+      if (_rgSelected === null) return;
+      _rgTakeName();
       const statusEl = document.getElementById('rg-panel-status');
-      if (!name) { statusEl.textContent = 'Name is required.'; statusEl.style.display = ''; return; }
-      const region = _rgRegions[_rgSelectedIdx];
-      if (region.ring && region.ring.length < 3) {
-        statusEl.textContent = 'Region must have at least 3 vertices.';
-        statusEl.style.display = '';
-        return;
-      }
-      region.name = name;
-      _rgDirtyLids.add(region.lid);
       const saveBtn = document.getElementById('rg-panel-save');
       saveBtn.disabled = true;
       statusEl.style.display = 'none';
       try {
         await _rgSaveDirty();
-        _setEditorStatus('rg-editor-status', 'Saved.', false);
-        setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, 2000);
+        _rgFlashStatus('Saved.', false, 2000);
         _rgHidePanel();
       } catch (err) {
-        statusEl.textContent = err.message ?? 'Save failed.';
+        statusEl.textContent = err.message;
         statusEl.style.display = '';
       }
       saveBtn.disabled = false;
     });
 
     document.getElementById('rg-panel-delete').addEventListener('click', async () => {
-      if (_rgSelectedIdx === null) return;
-      if (!confirm('Delete this region?')) return;
+      if (_rgSelected === null) return;
+      if (!confirm(regionDeleteQuestion(_rgTopo.region(_rgSelected)))) return;
       const deleteBtn = document.getElementById('rg-panel-delete');
       deleteBtn.disabled = true;
       try {
-        await _rgDeleteRegion(_rgSelectedIdx);
-        _setEditorStatus('rg-editor-status', 'Deleted.', false);
-        setTimeout(() => { _setEditorStatus('rg-editor-status', '', false); _rgUpdateDirtyIndicator(); }, 2000);
+        await _rgDeleteRegion(_rgSelected);
+        _rgFlashStatus('Deleted.', false, 2000);
       } catch (_) {
         document.getElementById('rg-panel-status').textContent = 'Delete failed.';
         document.getElementById('rg-panel-status').style.display = '';

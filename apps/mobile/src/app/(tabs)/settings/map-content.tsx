@@ -4,7 +4,8 @@
  * overlays (GET /api/overlays; overlayDetail), each list loaded again when the page is shown
  * after its form (basemap.tsx, overlay.tsx). A tap edits a row; touch and hold a basemap to
  * move it up or down, hide or show it, or delete it, and an overlay to delete it; a swipe
- * deletes either. Every change reloads the bootstrap too, so the maps redraw at once.
+ * deletes either. Every change reloads the bootstrap too, so the maps redraw at once. Places
+ * opens the named-points and regions map editors (named-points.tsx, regions.tsx).
  */
 import type { ReactNode } from 'react';
 import { useRouter } from 'expo-router';
@@ -15,7 +16,7 @@ import {
 } from '@wingbeat/core/api/basemaps';
 import { deleteOverlay, getOverlays, type TileOverlay } from '@wingbeat/core/api/overlays';
 import {
-  BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, NAMED_POINTS_ABOUT, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
+  BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
@@ -93,9 +94,9 @@ export default function MapContentScreen() {
           </LoadedRows>
           <Button label="Add Overlay" systemImage="plus" onPress={() => router.push('/settings/overlay')} />
         </Section>
-        <Section title="Places" footer={<Text>{NAMED_POINTS_ABOUT}</Text>}>
+        <Section title="Places">
           <SettingsLink title="Named Points" systemImage="mappin.and.ellipse" onPress={() => router.push('/settings/named-points')} />
-          <DetailRow title="Regions" detail="On the web for now" />
+          <SettingsLink title="Regions" systemImage="square.dashed" onPress={() => router.push('/settings/regions')} />
         </Section>
       </Form>
     </Host>

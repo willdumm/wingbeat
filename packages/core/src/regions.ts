@@ -84,8 +84,13 @@ export function computeCentroid(coords: Ring): { lat: number; lon: number } {
 // name is shown (except the regions editor, which edits the stored name).
 const HOME_BASE_MARKER = /\s*\(base\)\s*$/i;
 
+/** Whether a region's name (as stored) makes it a home base. */
+export function isHomeBaseName(name: string | null | undefined): boolean {
+  return HOME_BASE_MARKER.test(name || '');
+}
+
 export function isHomeBaseRegion(feature: RegionFeature): boolean {
-  return HOME_BASE_MARKER.test(feature.properties.Name || '');
+  return isHomeBaseName(feature.properties.Name);
 }
 
 export function regionDisplayName(name: string | null | undefined): string {

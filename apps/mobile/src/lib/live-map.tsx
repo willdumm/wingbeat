@@ -31,7 +31,9 @@ import { EndMarkers, endMarkerGroups, groupsKey, type EndMarker } from './end-ma
 import { followWait, type TrackPick } from './live';
 import { MapTools, type MapTool } from './map-tools';
 import { chosenBasemap, defaultOverlayIds, mapStyle as buildMapStyle, type MapBasemap } from '@wingbeat/core/map-style';
-import { MAP_IMAGE_IDS, arrowLayer, planeLayer, positionLayer, trackLayer, trailLayer } from '@wingbeat/core/map-layers';
+import {
+  MAP_IMAGE_IDS, arrowLayer, editorDotLayer, editorDraftLineLayer, planeLayer, positionLayer, regionFillLayer, regionOutlineLayer, trackLayer, trailLayer,
+} from '@wingbeat/core/map-layers';
 import { accountPrefKey, parseMapChoice } from './prefs';
 import { useStoredState } from './stored-state';
 import { px, useTokens } from './theme';
@@ -70,6 +72,10 @@ interface LiveMapProps {
   initialView: InitialViewState;
   positions: GeoJSON.FeatureCollection;
   tracks: GeoJSON.FeatureCollection;
+  /** Polygons under the tracks (Settings' regions), in each one's `color` and `width` (core's RegionShape). */
+  regions?: GeoJSON.FeatureCollection;
+  /** A map editor's marks over everything: dots (editorDotLayer's properties) and a dashed line being drawn. */
+  editorMarks?: GeoJSON.FeatureCollection;
   /** Tools after Layers. */
   tools?: MapTool[];
   /** Shown at the top right, below the status bar or the header (clear of a back button). */
@@ -104,7 +110,7 @@ interface LiveMapProps {
   ref?: Ref<LiveMapRef>;
 }
 
-export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
+export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
   const t = useTokens();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
@@ -282,6 +288,12 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
         <Camera ref={camera} initialViewState={initialView} />
         <Images images={IMAGES} />
         <ElevationLayers tool={elevation} />
+        {regions && (
+          <GeoJSONSource id="regions" data={regions}>
+            <Layer {...regionFillLayer()} />
+            <Layer {...regionOutlineLayer()} />
+          </GeoJSONSource>
+        )}
         <GeoJSONSource id="tracks" data={tracks}>
           <Layer {...trackLayer()} />
           <Layer {...trailLayer()} />
@@ -292,6 +304,12 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
           {/* A tapped track point: the web's direction arrow, turned to its recorded heading. */}
           <Layer {...arrowLayer(t['surface-1'])} />
         </GeoJSONSource>
+        {editorMarks && (
+          <GeoJSONSource id="editor" data={editorMarks}>
+            <Layer {...editorDraftLineLayer()} />
+            <Layer {...editorDotLayer()} />
+          </GeoJSONSource>
+        )}
         <EndMarkers ends={ends} groups={groups} />
       </Map>
       {topBar ? (

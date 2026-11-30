@@ -10,7 +10,7 @@ import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layer
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import {
   BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
-  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -431,8 +431,8 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-regions-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">GeoJSON FeatureCollection with Polygon or MultiPolygon features. Each feature requires a <code>Name</code> property. Import replaces all existing regions.</p>
-                <p class="settings-section-desc">End a region&rsquo;s name with <code>(Base)</code>, e.g. <code>Kodiak (Base)</code>, to make it a home base: analytics leaves out time spent flying to and from it, and lists its stops separately.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(REGIONS_ABOUT)}</p>` +
+                  '<p class="settings-section-desc">GeoJSON FeatureCollection with Polygon or MultiPolygon features. Each feature requires a <code>Name</code> property. Import replaces all existing regions.</p>',
               })}
               ${settingsGroup('Named points', `
                 <div class="settings-card settings-card-form">

@@ -17,7 +17,6 @@ import { Button, LabeledContent, Section, Text, TextField, useNativeState } from
 import { buttonStyle, disabled, keyboardType, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { createNamedPoint, deleteNamedPoint, getNamedPoints, updateNamedPoint } from '@wingbeat/core/api/named-points';
-import { mercatorPixel } from '@wingbeat/core/live';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import { circleRing } from '@wingbeat/core/regions';
@@ -32,14 +31,12 @@ import { DetailRow } from '@/lib/detail-row';
 import { initialView } from '@/lib/live';
 import { LiveMap, type LiveMapRef } from '@/lib/live-map';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { nearestIndex } from '@/lib/map-hit';
 import { MapSheet, sheetDetentHeight } from '@/lib/map-sheet';
 import { Placeholder } from '@/lib/placeholder';
 import { useTokens } from '@/lib/theme';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useLoaded } from '@/lib/use-loaded';
-
-/** How near a tap must be to a dot (screen points) to select it, for a fingertip. */
-const TAP_REACH = 22;
 
 const NO_POINTS: NamedPoint[] = [];
 const BLANK = namedPointFields();
@@ -205,7 +202,7 @@ export default function NamedPointsScreen() {
         // A dot selects its point. Elsewhere: back to the list from a saved point, else a new point there.
         onPress={(lngLat, zoom) => {
           if (busy) return;
-          const hit = pointAt(list, lngLat, zoom);
+          const hit = list[nearestIndex(list, lngLat, zoom)];
           select(hit ? { kind: 'point', id: hit.id } : selected ? null : { kind: 'new', lngLat });
         }}
       />
@@ -240,20 +237,4 @@ function PointFields({ fields, onChange, problem, busy }: {
       </LabeledContent>
     </Section>
   );
-}
-
-/** The point whose dot is nearest a tap at lngLat, within TAP_REACH, or null. */
-function pointAt(points: NamedPoint[], [lon, lat]: [number, number], zoom: number): NamedPoint | null {
-  // Screen distances at the zoom: the map's bearing turns the plane but keeps them. Across
-  // the antimeridian (the Aleutians), the short way round.
-  const world = mercatorPixel(0, 180, zoom).x;
-  const tap = mercatorPixel(lat, lon, zoom);
-  let best: { p: NamedPoint; d: number } | null = null;
-  for (const p of points) {
-    const pt = mercatorPixel(p.lat, p.lon, zoom);
-    const dx = Math.abs(pt.x - tap.x);
-    const d = Math.hypot(Math.min(dx, world - dx), pt.y - tap.y);
-    if (d <= TAP_REACH && (!best || d < best.d)) best = { p, d };
-  }
-  return best?.p ?? null;
 }

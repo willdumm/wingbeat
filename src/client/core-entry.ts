@@ -39,6 +39,7 @@ import * as elevation from '@wingbeat/core/elevation';
 import * as mapStyle from '@wingbeat/core/map-style';
 import * as mapFeatures from '@wingbeat/core/map-features';
 import * as mapLayers from '@wingbeat/core/map-layers';
+import * as regionEditor from '@wingbeat/core/region-editor';
 import * as settings from '@wingbeat/core/settings';
 import { apiErrorMessage, createApiClient } from '@wingbeat/core/api/client';
 import * as dutyApi from '@wingbeat/core/api/duty';
@@ -315,6 +316,13 @@ Object.assign(globalThis, {
   namedPointRequest: settings.namedPointRequest,
   namedPointCreateRequest: settings.namedPointCreateRequest,
   namedPointDeleteQuestion: settings.namedPointDeleteQuestion,
+  // The regions editor's model (shared vertices) and wording.
+  RegionTopology: regionEditor.RegionTopology,
+  REGION_DRAW_HINT: regionEditor.REGION_DRAW_HINT,
+  REGION_SHARED_HINT: regionEditor.REGION_SHARED_HINT,
+  REGION_MULTIPOLYGON: regionEditor.REGION_MULTIPOLYGON,
+  REGION_MERGE_REACH: regionEditor.REGION_MERGE_REACH,
+  regionDeleteQuestion: regionEditor.regionDeleteQuestion,
   setupSteps: settings.setupSteps,
   setupDismissRequest: settings.setupDismissRequest,
   TRACKER_CREDENTIALS_CLEARED: settings.TRACKER_CREDENTIALS_CLEARED,
