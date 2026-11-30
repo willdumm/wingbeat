@@ -243,7 +243,7 @@ Object.assign(globalThis, {
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
   // ── settings: the tracker history import's windows; the General page's timezones, Save
   //    and timezone-change warning; the Account page's device and email rows; the Pilots,
-  //    Aircraft, Trackers and Users pages' ──
+  //    Aircraft, Trackers, Users and Notifications pages' ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   trackerImportWarning: settings.trackerImportWarning,
@@ -288,6 +288,13 @@ Object.assign(globalThis, {
   trackerAssignmentsAdded: settings.trackerAssignmentsAdded,
   applyAssignmentOffer: settings.applyAssignmentOffer,
   trackerDeleteQuestion: settings.trackerDeleteQuestion,
+  gapAlertRequest: settings.gapAlertRequest,
+  pushoverTokenRequest: settings.pushoverTokenRequest,
+  webhookTitle: settings.webhookTitle,
+  webhookDetail: (hook: Parameters<typeof settings.webhookDetail>[1]) => settings.webhookDetail(tz(), hook),
+  webhookCreateRequest: settings.webhookCreateRequest,
+  webhookToggleRequest: settings.webhookToggleRequest,
+  webhookDeleteQuestion: settings.webhookDeleteQuestion,
   TRACKER_CREDENTIALS_CLEARED: settings.TRACKER_CREDENTIALS_CLEARED,
   testFeedRequest: settings.testFeedRequest,
   testFeedResult: (r: trackersApi.TestFeedResponse) => settings.testFeedResult(tz(), r),

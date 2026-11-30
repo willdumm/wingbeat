@@ -6,7 +6,8 @@
  * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
  * page's rows, its forms' request bodies, what follows an edit, and the history import's run
  * and status lines; and the Users page's rows, a user's pilot choices, and the invite form's
- * body. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
+ * body; and the Notifications page's signal-gap and Pushover bodies, and its targets' rows and
+ * add form. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
  * stay with the page.
  */
 import {
@@ -22,6 +23,7 @@ import type { PilotCreateRequest } from './api/pilots-requests';
 import type { AircraftCreateRequest } from './api/aircraft-requests';
 import type { ApplyAssignmentRequest, TestFeedRequest, TrackerCreateRequest, TrackerUpdateRequest } from './api/trackers-requests';
 import type { TestFeedResponse } from './api/trackers';
+import type { WebhookCreateRequest, WebhookUpdateRequest } from './api/webhooks-requests';
 import { ApiHttpError } from './api/client';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
@@ -580,3 +582,112 @@ export function inviteRequest(f: { name: string; role: Role; email: string }, se
 /** Over an invite's link: where a new one was emailed, or whom it's for (an open invite's: `{ name: invited_name }`, false). */
 export const inviteLinkTitle = (body: { name: string; email?: string | null }, emailed: boolean | undefined): string =>
   emailed ? 'Invite emailed to ' + body.email + '. Its link, to share another way:' : 'Invite link for ' + body.name;
+
+// ── Notifications: signal-gap alerts, Pushover's token and the notification targets ──
+
+/** What the signal-gap alerts do, under their fields. */
+export const GAP_ALERTS_ABOUT = 'A flight in the air whose tracker goes quiet this long raises a signal-gap alert, repeated about ' +
+  'once a minute until updates resume (a final “signal restored”). If the silence outlasts the stop time, the flight is ' +
+  'treated as ended and a final “gap alerts stopped” ends the repeats.';
+
+/** The server's stop time when none is saved (src/settings.ts), which the field shows as its placeholder. */
+export const GAP_ALERT_STOP_DEFAULT = 60;
+
+/** The signal-gap fields as typed: the minutes before an alert, and before alerts stop (blank: the default). */
+export interface GapAlertFields { after: string; stopAfter: string }
+
+export type GapAlertRequest = { gap_alert_minutes: number; gap_alert_stop_minutes?: number };
+
+/**
+ * The signal-gap Save's PATCH /api/settings body, or why it can't be sent. A blank stop time
+ * isn't sent, which leaves the server's default (it's unset until first saved).
+ */
+export function gapAlertRequest(f: GapAlertFields): GapAlertRequest | string {
+  const minutes = (input: string, key: 'gap_alert_minutes' | 'gap_alert_stop_minutes', label: string): number | string => {
+    const n = fieldNumber(input);
+    const [min, max] = SETTING_NUMBER_RANGES[key];
+    return Number.isInteger(n) && n >= min && n <= max
+      ? n
+      : label + ' must be a whole number of minutes from ' + min + ' to ' + max.toLocaleString('en-US') + '.';
+  };
+  const after = minutes(f.after, 'gap_alert_minutes', 'The alert time');
+  if (typeof after === 'string') return after;
+  if (f.stopAfter.trim() === '') return { gap_alert_minutes: after };
+  const stop = minutes(f.stopAfter, 'gap_alert_stop_minutes', 'The stop time');
+  return typeof stop === 'string' ? stop : { gap_alert_minutes: after, gap_alert_stop_minutes: stop };
+}
+
+/** The Pushover token's PATCH /api/settings body (blank clears it). */
+export const pushoverTokenRequest = (token: string): { pushover_api_token: string } => ({ pushover_api_token: token.trim() });
+
+export type WebhookType = 'webhook' | 'pushover';
+export type WebhookEvent = 'takeoff' | 'landing' | 'gap';
+
+/** A target's kinds, as the add form offers them. */
+export const WEBHOOK_TYPE_CHOICES: { value: WebhookType; label: string }[] = [
+  { value: 'webhook', label: 'Webhook' },
+  { value: 'pushover', label: 'Pushover' },
+];
+
+/** The events a target can get (src/index.ts, NOTIFICATION_EVENT_TYPES), as the add form offers them. */
+export const WEBHOOK_EVENT_CHOICES: { value: WebhookEvent; label: string }[] = [
+  { value: 'takeoff', label: 'Takeoff' },
+  { value: 'landing', label: 'Landing' },
+  { value: 'gap', label: 'Signal gap' },
+];
+
+/** What the targets get, above their list. */
+export const NOTIFICATION_TARGETS_ABOUT = 'Each target gets takeoff, landing and signal-gap events, as a JSON webhook POST or a Pushover notification.';
+
+/** A target as GET /api/webhooks lists it. */
+interface WebhookRowFields {
+  type: WebhookType;
+  url: string;
+  label: string | null;
+  events: string;
+  last_triggered_at: number | null;
+  last_status: number | null;
+}
+
+/** A target's name: its label, else its URL (a webhook) or "Pushover". */
+export const webhookTitle = (hook: Pick<WebhookRowFields, 'type' | 'url' | 'label'>): string =>
+  hook.label || (hook.type === 'pushover' ? 'Pushover' : hook.url);
+
+/** Under a target's name: its kind, its events, and its last delivery. */
+export function webhookDetail(tz: string, hook: WebhookRowFields): string {
+  let events: string[] = [];
+  try { events = JSON.parse(hook.events); } catch { /* listed as none */ }
+  const eventsText = events.map((e) => WEBHOOK_EVENT_CHOICES.find((c) => c.value === e)?.label ?? e).join(', ');
+  const typeText = WEBHOOK_TYPE_CHOICES.find((c) => c.value === hook.type)?.label ?? hook.type;
+  const statusText = hook.last_triggered_at
+    ? 'Last: ' + (hook.last_status != null ? 'HTTP ' + hook.last_status : 'failed') + ' at ' + fmtTzDateTime(tz, hook.last_triggered_at)
+    : 'Never triggered';
+  return typeText + ' · ' + eventsText + ' · ' + statusText;
+}
+
+/** The add form's fields as typed; only the type's own target (url or user key) is sent. */
+export interface WebhookFields {
+  type: WebhookType;
+  url: string;
+  pushoverUserKey: string;
+  label: string;
+  events: WebhookEvent[];
+}
+
+/** The add form's POST /api/webhooks body, or null with no events or no target to send it to. */
+export function webhookCreateRequest(f: WebhookFields): WebhookCreateRequest | null {
+  const url = f.url.trim();
+  const key = f.pushoverUserKey.trim();
+  if (f.events.length === 0 || !(f.type === 'pushover' ? key : url)) return null;
+  const label = f.label.trim() || null;
+  return f.type === 'pushover'
+    ? { type: f.type, pushover_user_key: key, label, events: f.events }
+    : { type: f.type, url, label, events: f.events };
+}
+
+/** The PUT /api/webhooks/:id body that pauses an active target or resumes a paused one. */
+export const webhookToggleRequest = (hook: { active: number | boolean }): WebhookUpdateRequest => ({ active: !hook.active });
+
+/** The question before deleting a target. */
+export const webhookDeleteQuestion = (hook: Pick<WebhookRowFields, 'type' | 'url' | 'label'>): string =>
+  'Delete ' + webhookTitle(hook) + '? It gets no more notifications.';

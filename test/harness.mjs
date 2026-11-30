@@ -91,6 +91,7 @@ const EXPORTS = [
   'pilotDetail', 'pilotNameRequest', 'aircraftLabel', 'aircraftNameInput', 'aircraftAddRequest',
   'trackerDetail', 'trackerAssignable', 'trackerUpdateRequest', 'trackerCreateRequest', 'trackerCreateQuestion',
   'trackerAssignmentsAdded', 'applyAssignmentOffer', 'trackerDeleteQuestion', 'testFeedRequest', 'testFeedResult', 'testFeedError',
+  'gapAlertRequest', 'pushoverTokenRequest', 'webhookTitle', 'webhookDetail', 'webhookCreateRequest', 'webhookToggleRequest', 'webhookDeleteQuestion',
 ];
 
 /**

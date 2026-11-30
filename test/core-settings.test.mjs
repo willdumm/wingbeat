@@ -4,7 +4,7 @@
 // rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
 // request bodies and questions, and the history import's run and status lines. The modal and its requests
 // stay on the page (checked through the shipped bundle at the end). Also the Duty limits page's
-// dated list, form, body and questions.
+// dated list, form, body and questions; and the Notifications page's bodies and target rows.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { loadEngine } from './harness.mjs';
 
 const settings = await importCore('settings');
 const duty = await importCore('duty');
-const { tzLocalToEpoch } = await importCore('time');
+const { fmtTzDateTime, tzLocalToEpoch } = await importCore('time');
 const at = (date, hhmm = '12:00') => tzLocalToEpoch(TZ, date, hhmm);
 
 describe('importWindows', () => {
@@ -440,5 +440,45 @@ describe('Duty limits', () => {
     assert.equal(settings.dutyMethodReplaceQuestion(methods, null, '2026-04-01'), null);
     assert.equal(settings.dutyMethodRemoveQuestion(newest, newest[1]),
       'Remove the duty method entry “Before Mar 1, 2026: (b) Flight time in any 24 hours”? The days it covered then follow the other entries.');
+  });
+});
+
+describe('Notifications', () => {
+  test('the signal-gap body: whole minutes in the server’s range, a blank stop time not sent', () => {
+    assert.deepEqual(plain(settings.gapAlertRequest({ after: ' 5 ', stopAfter: '90' })), { gap_alert_minutes: 5, gap_alert_stop_minutes: 90 });
+    assert.deepEqual(plain(settings.gapAlertRequest({ after: '5', stopAfter: ' ' })), { gap_alert_minutes: 5 });
+    assert.equal(settings.gapAlertRequest({ after: '', stopAfter: '90' }), 'The alert time must be a whole number of minutes from 0 to 1,000,000.');
+    assert.equal(settings.gapAlertRequest({ after: '5,5', stopAfter: '' }), 'The alert time must be a whole number of minutes from 0 to 1,000,000.');
+    assert.equal(settings.gapAlertRequest({ after: '5', stopAfter: '-1' }), 'The stop time must be a whole number of minutes from 0 to 1,000,000.');
+    assert.deepEqual(plain(settings.pushoverTokenRequest(' abc ')), { pushover_api_token: 'abc' });
+  });
+
+  const hook = { type: 'webhook', url: 'https://example.com/hook', label: null, events: '["takeoff","gap"]', active: 1, last_triggered_at: null, last_status: null };
+
+  test('a target’s row: its label or target, kind, events and last delivery', () => {
+    assert.equal(settings.webhookTitle(hook), 'https://example.com/hook');
+    assert.equal(settings.webhookTitle({ ...hook, type: 'pushover', url: '' }), 'Pushover');
+    assert.equal(settings.webhookTitle({ ...hook, label: 'Ops' }), 'Ops');
+    assert.equal(settings.webhookDetail(TZ, hook), 'Webhook · Takeoff, Signal gap · Never triggered');
+    const sent = at('2026-11-03', '09:30');
+    assert.equal(settings.webhookDetail(TZ, { ...hook, type: 'pushover', events: '["landing"]', last_triggered_at: sent, last_status: 200 }),
+      'Pushover · Landing · Last: HTTP 200 at ' + fmtTzDateTime(TZ, sent));
+    assert.equal(settings.webhookDetail(TZ, { ...hook, last_triggered_at: sent }), 'Webhook · Takeoff, Signal gap · Last: failed at ' + fmtTzDateTime(TZ, sent));
+  });
+
+  test('the add form’s body: only the type’s own target, trimmed; nothing without events or a target', () => {
+    const fields = { type: 'webhook', url: ' https://example.com/hook ', pushoverUserKey: 'key', label: ' ', events: ['landing'] };
+    assert.deepEqual(plain(settings.webhookCreateRequest(fields)), { type: 'webhook', url: 'https://example.com/hook', label: null, events: ['landing'] });
+    assert.deepEqual(plain(settings.webhookCreateRequest({ ...fields, type: 'pushover', label: 'Jo' })),
+      { type: 'pushover', pushover_user_key: 'key', label: 'Jo', events: ['landing'] });
+    assert.equal(settings.webhookCreateRequest({ ...fields, events: [] }), null);
+    assert.equal(settings.webhookCreateRequest({ ...fields, url: '  ' }), null);
+    assert.equal(settings.webhookCreateRequest({ ...fields, type: 'pushover', pushoverUserKey: '' }), null);
+  });
+
+  test('pausing, resuming and deleting a target', () => {
+    assert.deepEqual(plain(settings.webhookToggleRequest(hook)), { active: false });
+    assert.deepEqual(plain(settings.webhookToggleRequest({ active: 0 })), { active: true });
+    assert.equal(settings.webhookDeleteQuestion({ ...hook, label: 'Ops' }), 'Delete Ops? It gets no more notifications.');
   });
 });

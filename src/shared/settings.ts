@@ -7,7 +7,10 @@ import { escapeHtml } from './html';
 import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
-import { DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES } from '@wingbeat/core/settings';
+import {
+  DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, NOTIFICATION_TARGETS_ABOUT,
+  WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+} from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
 import { flightEditorMarkup } from './flight-editor';
@@ -336,7 +339,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-gap-stop-minutes">Stop alerts after (minutes)</label>
-                      <input type="number" id="settings-tenant-gap-stop-minutes" min="1" step="1" placeholder="60" autocomplete="off" />
+                      <input type="number" id="settings-tenant-gap-stop-minutes" min="1" step="1" placeholder="${GAP_ALERT_STOP_DEFAULT}" autocomplete="off" />
                     </div>
                   </div>
                   <div class="settings-add-actions">
@@ -344,7 +347,7 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-gap-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">A flight in the air whose tracker goes quiet this long raises a signal-gap alert, repeated about once a minute until updates resume (a final &ldquo;signal restored&rdquo;). If the silence outlasts the stop time, the flight is treated as ended and a final &ldquo;gap alerts stopped&rdquo; ends the repeats.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(GAP_ALERTS_ABOUT)}</p>`,
               })}
               ${settingsGroup('Pushover', `
                 <div class="settings-card settings-card-form">
@@ -366,16 +369,13 @@ function settingsPages(): SettingsPage[] {
                     <summary>${icon('plus', { size: 16 })}Add notification target</summary>
                     <div class="settings-add-inner">
                       <div class="settings-webhook-events" id="settings-add-webhook-type">
-                        <label><input type="radio" name="settings-add-webhook-type-radio" value="webhook" checked /> Webhook</label>
-                        <label><input type="radio" name="settings-add-webhook-type-radio" value="pushover" /> Pushover</label>
+                        ${WEBHOOK_TYPE_CHOICES.map((c, i) => `<label><input type="radio" name="settings-add-webhook-type-radio" value="${c.value}"${i === 0 ? ' checked' : ''} /> ${c.label}</label>`).join('')}
                       </div>
                       <input type="text" id="settings-add-webhook-url" placeholder="https://example.com/hook" autocomplete="off" />
                       <input type="text" id="settings-add-webhook-pushover-key" placeholder="Recipient's Pushover user key (not the app token)" autocomplete="off" style="display:none" />
                       <input type="text" id="settings-add-webhook-label" placeholder="Label (optional)" autocomplete="off" />
                       <div class="settings-webhook-events" id="settings-add-webhook-events">
-                        <label><input type="checkbox" value="takeoff" checked /> Takeoff</label>
-                        <label><input type="checkbox" value="landing" checked /> Landing</label>
-                        <label><input type="checkbox" value="gap" checked /> Signal gap</label>
+                        ${WEBHOOK_EVENT_CHOICES.map((c) => `<label><input type="checkbox" value="${c.value}" checked /> ${c.label}</label>`).join('')}
                       </div>
                       <div class="settings-add-actions">
                         <button id="settings-add-webhook-submit" class="btn-primary">Add</button>
@@ -385,7 +385,7 @@ function settingsPages(): SettingsPage[] {
                   </details>
                 </div>
                 <p id="settings-webhooks-status" class="settings-msg" style="display:none"></p>`, {
-                desc: '<p class="settings-section-desc">Each target gets takeoff, landing and signal-gap events, as a JSON webhook POST or a Pushover notification.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(NOTIFICATION_TARGETS_ABOUT)}</p>`,
               })}`,
     },
     {
@@ -3608,14 +3608,11 @@ export function settingsModalScript(): string {
     // The Notifications page's signal-gap thresholds.
     document.getElementById('settings-gap-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-gap-status');
-      const body = {
-        gap_alert_minutes: parseInt(document.getElementById('settings-tenant-gap-minutes').value, 10),
-        gap_alert_stop_minutes: parseInt(document.getElementById('settings-tenant-gap-stop-minutes').value, 10),
-      };
-      if (Number.isNaN(body.gap_alert_minutes)) return;
-      // Not seeded by the initial migration, so it's blank until first saved — leave the
-      // server default (shown as the placeholder) in place rather than sending null.
-      if (Number.isNaN(body.gap_alert_stop_minutes)) delete body.gap_alert_stop_minutes;
+      const body = gapAlertRequest({
+        after: document.getElementById('settings-tenant-gap-minutes').value,
+        stopAfter: document.getElementById('settings-tenant-gap-stop-minutes').value,
+      });
+      if (typeof body === 'string') { _settingsFlashStatus(statusEl, body); return; }
       try {
         await patchSettings(body);
         _settingsFlashStatus(statusEl, 'Saved.');
@@ -3706,15 +3703,13 @@ export function settingsModalScript(): string {
 
     document.getElementById('settings-pushover-token-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-pushover-token-status');
-      const value = document.getElementById('settings-tenant-pushover-token').value.trim();
+      const body = pushoverTokenRequest(document.getElementById('settings-tenant-pushover-token').value);
       let saved = true;
-      try { await patchSettings({ pushover_api_token: value }); } catch (_) { saved = false; }
+      try { await patchSettings(body); } catch (_) { saved = false; }
       _settingsFlashStatus(statusEl, saved ? 'Saved.' : 'Failed to save.');
     });
 
     // ── Webhooks (admin only) ─────────────────────────────────────────────────
-
-    const WEBHOOK_EVENT_LABELS = { takeoff: 'Takeoff', landing: 'Landing', gap: 'Gap' };
 
     document.querySelectorAll('#settings-add-webhook-type input[type="radio"]').forEach((radio) => {
       radio.addEventListener('change', () => {
@@ -3736,15 +3731,8 @@ export function settingsModalScript(): string {
           return;
         }
         for (const hook of data.webhooks) {
-          let events = [];
-          try { events = JSON.parse(hook.events); } catch (_) {}
-          const eventsText = events.map((e) => WEBHOOK_EVENT_LABELS[e] || e).join(', ');
-          const typeText = hook.type === 'pushover' ? 'Pushover' : 'Webhook';
-          let statusText = hook.last_triggered_at
-            ? 'Last: ' + (hook.last_status != null ? 'HTTP ' + hook.last_status : 'failed') + ' at ' + fmtTzDateTime(hook.last_triggered_at)
-            : 'Never triggered';
-          const name = hook.label || (hook.type === 'pushover' ? 'Pushover' : hook.url);
-          const row = _settingsRow(name, typeText + ' · ' + eventsText + ' · ' + statusText, { inactive: !hook.active });
+          const name = webhookTitle(hook);
+          const row = _settingsRow(name, webhookDetail(hook), { inactive: !hook.active });
           if (hook.last_error) row.querySelector('.settings-aircraft-sub').title = hook.last_error;
           _settingsFinishRow(row, {
             chip: hook.active ? null : 'disabled',
@@ -3764,13 +3752,13 @@ export function settingsModalScript(): string {
     async function settingsToggleWebhook(hook, btn) {
       btn.disabled = true;
       try {
-        await updateWebhook(hook.id, { active: !hook.active });
+        await updateWebhook(hook.id, webhookToggleRequest(hook));
         await renderSettingsWebhooksList();
       } catch (_) { btn.disabled = false; }
     }
 
     async function settingsDeleteWebhook(hook, btn) {
-      if (!confirm('Delete this webhook?')) return;
+      if (!confirm(webhookDeleteQuestion(hook))) return;
       btn.disabled = true;
       try {
         await deleteWebhook(hook.id);
@@ -3781,19 +3769,14 @@ export function settingsModalScript(): string {
     document.getElementById('settings-add-webhook-submit').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-webhooks-status');
       const type = document.querySelector('#settings-add-webhook-type input:checked').value;
-      const url = document.getElementById('settings-add-webhook-url').value.trim();
-      const pushoverUserKey = document.getElementById('settings-add-webhook-pushover-key').value.trim();
-      const label = document.getElementById('settings-add-webhook-label').value.trim();
-      const events = Array.from(
-        document.querySelectorAll('#settings-add-webhook-events input:checked')
-      ).map((el) => el.value);
-      if (events.length === 0) return;
-      if (type === 'webhook' && !url) return;
-      if (type === 'pushover' && !pushoverUserKey) return;
-
-      const body = type === 'pushover'
-        ? { type, pushover_user_key: pushoverUserKey, label: label || null, events }
-        : { type, url, label: label || null, events };
+      const body = webhookCreateRequest({
+        type,
+        url: document.getElementById('settings-add-webhook-url').value,
+        pushoverUserKey: document.getElementById('settings-add-webhook-pushover-key').value,
+        label: document.getElementById('settings-add-webhook-label').value,
+        events: Array.from(document.querySelectorAll('#settings-add-webhook-events input:checked')).map((el) => el.value),
+      });
+      if (!body) return;
 
       try {
         await createWebhook(body);
