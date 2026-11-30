@@ -9,8 +9,8 @@ import { icon } from './icons';
  * to the view everyone should land on, then confirms to copy the center and zoom into
  * the lat / lng / zoom fields of settings' General page. Saving still goes through that
  * form's Save button, so the numeric fields stay the source of truth. Where it starts, its
- * readout and the fields it fills are core's (settings: mapViewPickerStart, mapViewReadout,
- * mapViewFields), as in the app.
+ * readout and the fields it fills are core's (settings/general: mapViewPickerStart,
+ * mapViewReadout, mapViewFields), as in the app.
  *
  * Include mapViewPickerMarkup() inside `.settings-views`, mapViewPickerStyles() with the
  * settings styles, and mapViewPickerScript() inside settingsModalScript() (it uses
