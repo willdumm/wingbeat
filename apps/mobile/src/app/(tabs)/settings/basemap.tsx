@@ -12,7 +12,7 @@ import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { createBasemap, getBasemaps, updateBasemap, type BasemapRow } from '@wingbeat/core/api/basemaps';
 import {
-  BASEMAP_KIND_CHOICES, basemapRequest, basemapUrlLabel, basemapUrlPlaceholder, tileLayerFields, type BasemapKind,
+  BASEMAP_KIND_CHOICES, basemapRequest, basemapUrlLabel, tileUrlPlaceholder, tileLayerFields, type BasemapKind,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
@@ -82,8 +82,8 @@ function BasemapForm({ client, editing }: { client: ApiClient; editing: BasemapR
               <ChoicePicker label="Type" value={kind} onChange={setKind} choices={BASEMAP_KIND_CHOICES} style="segmented" />
             </Section>
           )}
-          <TileLayerSections client={client} initial={initial} fields={fields} onChange={setFields}
-            urlLabel={basemapUrlLabel(kind)} urlPlaceholder={basemapUrlPlaceholder(kind)} lookup={kind === 'raster'}
+          <TileLayerSections client={client} initial={initial} editing={!!editing} fields={fields} onChange={setFields}
+            urlLabel={basemapUrlLabel(kind)} urlPlaceholder={tileUrlPlaceholder(kind)} lookup={kind === 'raster'}
             problem={typeof body === 'string' ? body : null} />
         </Form>
       </Host>

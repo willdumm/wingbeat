@@ -566,7 +566,7 @@ describe('Map content: basemaps and overlays', () => {
     assert.equal(settings.basemapRequest('vector', { ...fields, url: '' }, true), 'Enter the PMTiles URL.');
     assert.match(settings.basemapRequest('raster', { ...fields, url: 'https://t.example.com/tiles.json' }, true), /must include \{z\}/);
     assert.match(settings.basemapRequest('vector', fields, true), /\.pmtiles archive/);
-    for (const maxZoom of ['0', '23', '5.5', 'x']) {
+    for (const maxZoom of ['0', '23', '5.5', '3.0', '1e1', 'x']) {
       assert.equal(settings.basemapRequest('raster', { ...fields, maxZoom }, false), 'The max native zoom must be a whole number from 1 to 22.');
     }
     assert.equal(settings.overlayRequest({ ...fields, url: '' }, false, null), 'Enter the tile URL.');
@@ -583,6 +583,7 @@ describe('Map content: basemaps and overlays', () => {
   test('rows, fields and the delete question', () => {
     assert.equal(settings.basemapKindName({ kind: 'vector' }), 'Vector');
     assert.equal(settings.basemapUrlLabel('raster'), 'Tile URL');
+    assert.equal(settings.tileUrlHint('vector'), 'PMTiles URL, e.g. https://example.com/alaska.pmtiles');
     assert.deepEqual(settings.tileLayerFields({ label: 'A', url: 'u', attribution: null, max_zoom: 12 }),
       { label: 'A', url: 'u', attribution: '', maxZoom: '12' });
     assert.deepEqual(settings.tileLayerFields(), { label: '', url: '', attribution: '', maxZoom: '' });

@@ -6,8 +6,8 @@
  * shown after the add form (notification-target.tsx, from +). Touch and hold a target to
  * disable, enable or delete it; a swipe deletes it.
  */
-import { useEffect, useRef, useState } from 'react';
-import { Stack, useIsFocused, useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Stack, useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, LabeledContent, Section, SwipeActions, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
@@ -23,7 +23,7 @@ import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
 import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
-import { useLoaded } from '@/lib/use-loaded';
+import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 // The web's Pushover description, as plain text.
 const PUSHOVER_ABOUT = 'Pushover setup is two steps. First, register one free application at pushover.net/apps/build ' +
@@ -39,14 +39,7 @@ export default function NotificationsScreen() {
   const settings = useLoaded(admin ? getSettings : null);
   const webhooks = useLoaded(admin ? getWebhooks : null);
 
-  // useLoaded loads the targets when the page opens (and for another account); this is for
-  // coming back to it from the add form.
-  const focused = useIsFocused();
-  const wasFocused = useRef(focused);
-  useEffect(() => {
-    if (focused && !wasFocused.current) webhooks.reload();
-    wasFocused.current = focused;
-  }, [focused]);
+  useReloadOnFocus(webhooks);
 
   if (!bootstrap?.instance || !client) return <Placeholder />;
   if (!admin) return <Placeholder text="Only an admin can change the notifications." />;

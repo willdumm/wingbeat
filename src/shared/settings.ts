@@ -8,8 +8,8 @@ import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import {
-  basemapUrlPlaceholder, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
-  MAX_NATIVE_ZOOM_RANGE, NOTIFICATION_TARGETS_ABOUT, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
+  MAX_NATIVE_ZOOM_RANGE, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -392,7 +392,7 @@ function settingsPages(): SettingsPage[] {
       id: 'map-content', title: 'Map content', icon: 'map', scope: 'instance', admin: true,
       body: `
               ${settingsGroup('Basemaps', `<div class="settings-card">${basemapSettingsMarkup()}</div>`, {
-                desc: '<p class="settings-section-desc">The base layers in the map&rsquo;s style switcher. Hidden basemaps stay configured. A vector basemap is a Protomaps basemap PMTiles archive, with Protomaps&rsquo; basemaps-assets (fonts and sprites) copied to <code>basemaps-assets/</code> beside it.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(BASEMAPS_ABOUT).replace('basemaps-assets/', '<code>basemaps-assets/</code>')}</p>`,
               })}
               ${settingsGroup('Overlays', `
                 <div class="settings-card">
@@ -401,7 +401,7 @@ function settingsPages(): SettingsPage[] {
                     <summary>${icon('plus', { size: 16 })}Add overlay</summary>
                     <div class="settings-add-inner">
                       <input type="text" id="settings-add-overlay-label" placeholder="Label (e.g. Sectional chart)" autocomplete="off" />
-                      <input type="text" id="settings-add-overlay-url" placeholder="Tile URL, e.g. ${escapeHtml(basemapUrlPlaceholder('raster'))}" autocomplete="off" />
+                      <input type="text" id="settings-add-overlay-url" placeholder="${escapeHtml(tileUrlHint('raster'))}" autocomplete="off" />
                       <input type="text" id="settings-add-overlay-attribution" placeholder="Attribution (optional)" autocomplete="off" />
                       <input type="number" id="settings-add-overlay-maxzoom" placeholder="Max native zoom (optional)" min="${MAX_NATIVE_ZOOM_RANGE[0]}" max="${MAX_NATIVE_ZOOM_RANGE[1]}" step="1" autocomplete="off" />
                       <label class="settings-check"><input type="checkbox" id="settings-add-overlay-default" /> On by default (fallback for basemaps not set below)</label>
@@ -416,7 +416,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                   </details>
                 </div>`, {
-                desc: '<p class="settings-section-desc">Extra tile layers (e.g. a sectional chart or custom imagery) shown on top of the basemap. Listed for everyone in the map&rsquo;s overlay legend; each has a default on/off state a viewer can override there.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(OVERLAYS_ABOUT)}</p>`,
               })}
               ${settingsGroup('Regions', `
                 <div class="settings-card settings-card-form">

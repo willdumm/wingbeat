@@ -414,12 +414,14 @@ export function mapLayersSettingsScript(): string {
     // fields are still empty (core's tileLookupResult). \`inputs\` maps
     // url/label/attribution/maxZoom to the form's inputs.
     async function _ftLookupTileMetadata(btn, status, inputs) {
-      var fields = _tileLayerFieldsOf(inputs);
-      if (!fields.url.trim()) { status.textContent = TILE_LOOKUP_NO_URL; return; }
+      var url = inputs.url.value.trim();
+      if (!url) { status.textContent = TILE_LOOKUP_NO_URL; return; }
       btn.disabled = true;
       status.textContent = TILE_LOOKUP_BUSY;
       try {
-        var result = tileLookupResult(fields, (await fetchTileMetadata(fields.url.trim())).metadata);
+        var meta = (await fetchTileMetadata(url)).metadata;
+        // Read again: what was typed while the lookup ran is kept.
+        var result = tileLookupResult(_tileLayerFieldsOf(inputs), meta);
         for (var key of ['label', 'url', 'attribution', 'maxZoom']) inputs[key].value = result.fields[key];
         status.textContent = result.status;
       } catch (err) {

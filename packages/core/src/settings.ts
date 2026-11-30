@@ -715,9 +715,20 @@ export const basemapKindName = (b: { kind: BasemapKind }): string => (b.kind ===
 /** What a basemap's URL field is called. */
 export const basemapUrlLabel = (kind: BasemapKind): string => (kind === 'vector' ? 'PMTiles URL' : 'Tile URL');
 
-/** The URL field's example, as its placeholder. */
-export const basemapUrlPlaceholder = (kind: BasemapKind): string =>
+/** A basemap's or overlay's URL example, as its field's placeholder (an overlay's is a raster one). */
+export const tileUrlPlaceholder = (kind: BasemapKind): string =>
   kind === 'vector' ? 'https://example.com/alaska.pmtiles' : 'https://example.com/{z}/{x}/{y}.png';
+
+/** The URL field's name and example, as the web's unlabeled add forms' placeholder. */
+export const tileUrlHint = (kind: BasemapKind): string => basemapUrlLabel(kind) + ', e.g. ' + tileUrlPlaceholder(kind);
+
+/** What the basemaps are, above their list. */
+export const BASEMAPS_ABOUT = 'The base layers in the map’s style switcher. Hidden basemaps stay configured. A vector basemap ' +
+  'is a Protomaps basemap PMTiles archive, with Protomaps’ basemaps-assets (fonts and sprites) copied to basemaps-assets/ beside it.';
+
+/** What the overlays are, above their list. */
+export const OVERLAYS_ABOUT = 'Extra tile layers (e.g. a sectional chart or custom imagery) shown on top of the basemap. Listed for ' +
+  'everyone in the map’s overlay legend; each has a default on/off state a viewer can override there.';
 
 /** The range of a basemap's or overlay's max native zoom (the zoom its tiles stop at, scaled beyond). */
 export const MAX_NATIVE_ZOOM_RANGE = [1, 22] as const;
@@ -735,7 +746,7 @@ export const tileLayerFields = (row?: { label: string; url: string; attribution:
 
 type TileLayerBody = { label: string; url: string; attribution: string | null; max_zoom: number | null };
 
-/** The fields' shared body, or why it can't be sent (the server's own URL checks, said first). */
+/** The fields' shared body, or why it can't be sent (the URL checked as the server checks it). */
 function tileLayerBody(kind: BasemapKind, f: TileLayerFields): TileLayerBody | string {
   const label = f.label.trim();
   const url = f.url.trim();
@@ -815,7 +826,7 @@ export function overlayRequest(
   f: TileLayerFields,
   defaultEnabled: boolean,
   byBasemap: Record<string, boolean> | null,
-): (OverlayRequest & TileLayerBody) | string {
+): OverlayRequest | string {
   const body = tileLayerBody('raster', f);
   return typeof body === 'string' ? body : { ...body, default_enabled: defaultEnabled, default_enabled_by_basemap: byBasemap };
 }

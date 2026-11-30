@@ -6,8 +6,7 @@
  * list's history id, so a change another admin made since it loaded is refused and the page
  * offers to reload, as the history does when it shows a newer change on opening.
  */
-import { useEffect, useRef } from 'react';
-import { Stack, useIsFocused, useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { ApiHttpError } from '@wingbeat/core/api/client';
@@ -22,7 +21,7 @@ import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
-import { useLoaded } from '@/lib/use-loaded';
+import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 export default function DutyLimitsScreen() {
   const router = useRouter();
@@ -36,14 +35,7 @@ export default function DutyLimitsScreen() {
   const lastEdit = useLastEdit(tz, methods.data ? DUTY_METHOD_HISTORY_REF : null, base,
     (h) => alertEditConflict(tz, h, methods.reload));
 
-  // useLoaded loads them when the page opens (and for another account); this is for coming
-  // back to it from the method form.
-  const focused = useIsFocused();
-  const wasFocused = useRef(focused);
-  useEffect(() => {
-    if (focused && !wasFocused.current) methods.reload();
-    wasFocused.current = focused;
-  }, [focused]);
+  useReloadOnFocus(methods);
 
   if (!bootstrap?.instance || !client) return <Placeholder />;
   if (!admin) return <Placeholder text="Only an admin can change the duty limits." />;

@@ -5,6 +5,7 @@
  * the last load's error text, for the page to show in place of the rows.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useIsFocused } from 'expo-router';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { useAccounts } from './accounts-context';
 import { errorText } from './api';
@@ -43,4 +44,19 @@ export function useLoaded<T>(load: ((client: ApiClient) => Promise<T>) | null): 
   }, [reload]);
 
   return { data, failed, reload };
+}
+
+/**
+ * Reloads `loaded` when the page is shown again (coming back to it from a form it pushed);
+ * useLoaded loads it when the page opens, and for another account.
+ */
+export function useReloadOnFocus(...loaded: Pick<Loaded<unknown>, 'reload'>[]) {
+  const focused = useIsFocused();
+  const wasFocused = useRef(focused);
+  const latest = useRef(loaded);
+  latest.current = loaded;
+  useEffect(() => {
+    if (focused && !wasFocused.current) for (const l of latest.current) l.reload();
+    wasFocused.current = focused;
+  }, [focused]);
 }

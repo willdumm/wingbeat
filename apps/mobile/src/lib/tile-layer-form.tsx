@@ -3,10 +3,11 @@
  * the label, the URL, the attribution and the max native zoom, as core's TileLayerFields, and,
  * for a raster layer, the web's Look up details (GET /api/tile-metadata; core's
  * tileLookupResult fills only the empty fields), whose status line is the last section's footer.
- * `problem` (why the form can't be saved, from core's basemapRequest or overlayRequest) takes
- * the footer's place once the fields have changed.
+ * `problem` (why the form can't be saved, from core's basemapRequest or overlayRequest) is shown
+ * there too, for a layer being edited or once the fields have changed. The text fields wait
+ * while a lookup runs, so nothing typed meanwhile is overwritten.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Button, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
@@ -15,10 +16,12 @@ import { TILE_LOOKUP_BUSY, TILE_LOOKUP_NO_URL, tileLookupError, tileLookupResult
 
 const NO_CAPS = [textInputAutocapitalization('never'), autocorrectionDisabled()];
 
-export function TileLayerSections({ client, initial, fields, onChange, urlLabel, urlPlaceholder, lookup, problem }: {
+export function TileLayerSections({ client, initial, editing, fields, onChange, urlLabel, urlPlaceholder, lookup, problem }: {
   client: ApiClient;
   /** The fields as the form opened (the text fields start from them). */
   initial: TileLayerFields;
+  /** Whether it's a saved layer (whose problem is shown before anything changes). */
+  editing: boolean;
   fields: TileLayerFields;
   onChange: (f: TileLayerFields) => void;
   urlLabel: string;
@@ -34,6 +37,8 @@ export function TileLayerSections({ client, initial, fields, onChange, urlLabel,
   const [status, setStatus] = useState('');
   const [looking, setLooking] = useState(false);
   const changed = (Object.keys(initial) as (keyof TileLayerFields)[]).some((k) => fields[k].trim() !== initial[k].trim());
+  // A vector basemap has no lookup, so no status from one.
+  useEffect(() => { if (!lookup) setStatus(''); }, [lookup]);
   const set = (key: keyof TileLayerFields) => (value: string) => onChange({ ...fields, [key]: value });
 
   const lookUp = async () => {
@@ -55,23 +60,24 @@ export function TileLayerSections({ client, initial, fields, onChange, urlLabel,
     }
   };
 
-  const footer = (changed && problem) || status;
+  const footer = [(editing || changed) && problem, status].filter(Boolean).join('\n');
+  const field = [disabled(looking)];
   return (
     <>
       <Section title="Label">
-        <TextField text={labelField} placeholder="Label" onTextChange={set('label')} />
+        <TextField text={labelField} placeholder="Label" onTextChange={set('label')} modifiers={field} />
       </Section>
       <Section title={urlLabel}>
         <TextField text={urlField} placeholder={urlPlaceholder} onTextChange={set('url')}
-          modifiers={[keyboardType('url'), textContentType('URL'), ...NO_CAPS]} />
+          modifiers={[keyboardType('url'), textContentType('URL'), ...NO_CAPS, ...field]} />
       </Section>
       <Section footer={footer ? <Text>{footer}</Text> : undefined}>
         <LabeledContent label="Attribution">
-          <TextField text={attributionField} placeholder="Optional" onTextChange={set('attribution')} modifiers={NO_CAPS} />
+          <TextField text={attributionField} placeholder="Optional" onTextChange={set('attribution')} modifiers={[...NO_CAPS, ...field]} />
         </LabeledContent>
         <LabeledContent label="Max Native Zoom">
           <TextField text={zoomField} placeholder="Optional" onTextChange={set('maxZoom')}
-            modifiers={[keyboardType('ascii-capable-number-pad')]} />
+            modifiers={[keyboardType('ascii-capable-number-pad'), ...field]} />
         </LabeledContent>
         {lookup && <Button label="Look Up Details" systemImage="magnifyingglass" modifiers={[disabled(looking)]} onPress={lookUp} />}
       </Section>

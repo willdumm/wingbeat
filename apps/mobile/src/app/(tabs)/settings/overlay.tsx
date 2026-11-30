@@ -15,7 +15,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { getBasemaps } from '@wingbeat/core/api/basemaps';
 import { createOverlay, getOverlays, updateOverlay, type TileOverlay } from '@wingbeat/core/api/overlays';
 import {
-  basemapUrlPlaceholder, OVERLAY_BASEMAP_CHOICES, overlayBasemapChoice, overlayBasemapDefaults, overlayRequest,
+  tileUrlPlaceholder, OVERLAY_BASEMAP_CHOICES, overlayBasemapChoice, overlayBasemapDefaults, overlayRequest,
   tileLayerFields, type OverlayBasemapChoice,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
@@ -86,8 +86,8 @@ function OverlayForm({ client, editing }: { client: ApiClient; editing: TileOver
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
-          <TileLayerSections client={client} initial={initial} fields={fields} onChange={setFields}
-            urlLabel="Tile URL" urlPlaceholder={basemapUrlPlaceholder('raster')} lookup
+          <TileLayerSections client={client} initial={initial} editing={!!editing} fields={fields} onChange={setFields}
+            urlLabel="Tile URL" urlPlaceholder={tileUrlPlaceholder('raster')} lookup
             problem={typeof body === 'string' ? body : null} />
           <Section title="Default per Basemap"
             footer={<Text>Whether the overlay starts on over each basemap. Default follows On by Default.</Text>}>

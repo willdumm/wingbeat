@@ -1,9 +1,6 @@
-import { BASEMAP_KIND_CHOICES, basemapUrlLabel, basemapUrlPlaceholder, MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings';
+import { BASEMAP_KIND_CHOICES, MAX_NATIVE_ZOOM_RANGE, tileUrlHint } from '@wingbeat/core/settings';
 import { escapeHtml } from './html';
 import { icon } from './icons';
-
-// The add form's URL placeholder for each kind.
-const urlPlaceholder = (kind: 'raster' | 'vector') => basemapUrlLabel(kind) + ', e.g. ' + basemapUrlPlaceholder(kind);
 
 /**
  * Settings' "Basemaps" section: the tenant's basemaps (the map's base layers, tenant data in
@@ -27,7 +24,7 @@ export function basemapSettingsMarkup(): string {
         <select id="settings-add-basemap-kind" aria-label="Basemap type">
           ${BASEMAP_KIND_CHOICES.map((c) => `<option value="${c.value}">${escapeHtml(c.label)}</option>`).join('')}
         </select>
-        <input type="text" id="settings-add-basemap-url" placeholder="${escapeHtml(urlPlaceholder('raster'))}" autocomplete="off" />
+        <input type="text" id="settings-add-basemap-url" placeholder="${escapeHtml(tileUrlHint('raster'))}" autocomplete="off" />
         <input type="text" id="settings-add-basemap-attribution" placeholder="Attribution (optional)" autocomplete="off" />
         <input type="number" id="settings-add-basemap-maxzoom" placeholder="Max native zoom (optional)" min="${MAX_NATIVE_ZOOM_RANGE[0]}" max="${MAX_NATIVE_ZOOM_RANGE[1]}" step="1" autocomplete="off" />
         <p id="settings-add-basemap-lookup-status" class="settings-msg" aria-live="polite"></p>
@@ -183,8 +180,8 @@ export function basemapSettingsScript(): string {
       _addBasemapKind.addEventListener('change', () => {
         const vector = _addBasemapKind.value === 'vector';
         document.getElementById('settings-add-basemap-url').placeholder = vector
-          ? ${JSON.stringify(urlPlaceholder('vector'))}
-          : ${JSON.stringify(urlPlaceholder('raster'))};
+          ? ${JSON.stringify(tileUrlHint('vector'))}
+          : ${JSON.stringify(tileUrlHint('raster'))};
         document.getElementById('settings-add-basemap-lookup').style.display = vector ? 'none' : '';
       });
     }
