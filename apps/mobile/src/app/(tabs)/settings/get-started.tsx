@@ -2,8 +2,7 @@
  * Settings → Get Started (admin only), the web's first-run setup checklist: core's steps in the
  * order that matters, each tagged Done, To Do or Optional, all of them shown here (Settings
  * lists the page only while a required one is left and it isn't hidden). A tap opens the page
- * that does the step's work, its add form when there's nothing there yet; regions and named
- * points have no page in the app yet. Hide Checklist saves core's setupDismissRequest; the
+ * that does the step's work, its add form when there's nothing there yet. Hide Checklist saves core's setupDismissRequest; the
  * General page's Show Setup Checklist brings it back.
  */
 import { useRouter, type Href } from 'expo-router';
@@ -21,8 +20,8 @@ import { useSetupSteps } from '@/lib/use-setup-steps';
 
 const STATE_TAGS: Record<SetupStepState, string> = { done: 'Done', todo: 'To Do', optional: 'Optional' };
 
-/** The app's page for a step, or its add form; null for one the app has no page for. */
-function stepRoute(step: SetupStep): Href | null {
+/** The app's page for a step, or its add form. */
+function stepRoute(step: SetupStep): Href {
   switch (step.page) {
     case 'general': return '/settings/general';
     case 'aircraft': return step.add ? '/settings/aircraft-info' : '/settings/aircraft';
@@ -30,7 +29,7 @@ function stepRoute(step: SetupStep): Href | null {
     case 'trackers': return step.add ? '/settings/tracker' : '/settings/trackers';
     case 'users': return step.add ? '/settings/invite' : '/settings/users';
     case 'notifications': return '/settings/notifications';
-    case 'map-content': return null;
+    case 'map-content': return '/settings/map-content';
   }
 }
 
@@ -49,19 +48,17 @@ export default function GetStartedScreen() {
     router.back();
   });
 
-  const stepRow = (step: SetupStep, i: number) => {
-    const route = stepRoute(step);
-    const row = (
-      <DetailRow key={step.title} title={`${i + 1}. ${step.title}`} detail={step.desc + (route ? '' : ' On the web for now.')}
+  const stepRow = (step: SetupStep, i: number) => (
+    <Button key={step.title} onPress={() => router.push(stepRoute(step))}>
+      <DetailRow title={`${i + 1}. ${step.title}`} detail={step.desc}
         trailing={(
           <HStack spacing={8}>
             <RowTag text={STATE_TAGS[step.state]} />
-            {route && <Image systemName="chevron.right" size={13} color={t['text-faint']} />}
+            <Image systemName="chevron.right" size={13} color={t['text-faint']} />
           </HStack>
         )} />
-    );
-    return route ? <Button key={step.title} onPress={() => router.push(route)}>{row}</Button> : row;
-  };
+    </Button>
+  );
 
   return (
     <Host style={{ flex: 1 }}>

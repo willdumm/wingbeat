@@ -3,15 +3,11 @@
  * pages in its order (settingsPages() in src/shared/settings.ts; docs/mobile-app-plan.md,
  * phase 11, "The settings layout"): This Device, Your Account, and the active account's
  * instance under its name, led for an admin by Get Started while its checklist has a required
- * step left (use-setup-steps.ts). A page the app hasn't built yet is left out. Until the instance's
- * pages are built, "Open on the Web" opens it in the browser (not an in-app one, where the
- * session wouldn't last), signed in by a device link.
+ * step left (use-setup-steps.ts). A page the app hasn't built yet is left out.
  */
 import { useRouter } from 'expo-router';
-import { Linking } from 'react-native';
 import { Button, ContextMenu, Form, HStack, Host, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import { disabled, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
-import { createDeviceLink } from '@wingbeat/core/api/me';
 import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { useDutyTab } from '@/lib/duty-tab';
@@ -32,7 +28,7 @@ const accountDetail = (a: Account) =>
 export default function SettingsScreen() {
   const t = useTokens();
   const router = useRouter();
-  const { accounts, active, client, setActive } = useAccounts();
+  const { accounts, active, setActive } = useAccounts();
   const dutyTab = useDutyTab();
   const [busy, run] = useBusy();
   const { confirmSignOut } = useAccountActions(run);
@@ -85,7 +81,7 @@ export default function SettingsScreen() {
         )}
 
         {signedIn && (
-          <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes. Its other settings are on the web for now.</Text>}>
+          <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes.</Text>}>
             {setupSteps && (
               <SettingsLink title="Get Started" systemImage="checklist" onPress={() => router.push('/settings/get-started')} />
             )}
@@ -107,13 +103,6 @@ export default function SettingsScreen() {
             {active.user.role === 'admin' && (
               <SettingsLink title="Map Content" systemImage="map" onPress={() => router.push('/settings/map-content')} />
             )}
-            {/* A browser already signed in goes straight to the dashboard (/join/<token>); the
-                unused link expires in 15 minutes. */}
-            <Button label="Open on the Web" systemImage="safari" modifiers={[disabled(!client)]}
-              onPress={() => run('Couldn’t open the web', async () => {
-                const { url } = await createDeviceLink(client!);
-                await Linking.openURL(`https://${active.host}${url}?from=app`);
-              })} />
           </Section>
         )}
       </Form>
