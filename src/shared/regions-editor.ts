@@ -171,7 +171,8 @@ export function regionsEditorScript(): string {
       _rgMergeTargetPid = null;
       _rgDrawHints();
       if (target) {
-        _rgTopo.mergeInto(pid, target);
+        const problem = _rgTopo.mergeInto(pid, target);
+        if (problem) _rgFlashStatus(problem, true, 4000);
         _rgRedraw();
       }
     }
@@ -349,7 +350,7 @@ export function regionsEditorScript(): string {
       _rgUpdateDirtyIndicator();
     }
 
-    function _rgFindSnapPoint(lngLat) { return _rgNearestPoint(lngLat, 10); }
+    function _rgFindSnapPoint(lngLat) { return _rgNearestPoint(lngLat, REGION_SNAP_REACH); }
 
     function _rgCancelNewRing() {
       _rgTopo.discardDraft(_rgNewRing);

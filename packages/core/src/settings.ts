@@ -32,6 +32,7 @@ import type { TileMetadataResponse } from './api/overlays';
 import type { NamedPointsResponse } from './api/named-points';
 import type { NamedPointCreateRequest, NamedPointUpdateRequest } from './api/named-points-requests';
 import { validPmtilesUrl, validTileTemplate } from './basemaps';
+import { plural } from './format';
 import { NAMED_POINT_DEFAULT_KM } from './regions';
 import { ApiHttpError } from './api/client';
 
@@ -74,7 +75,6 @@ export interface DutyRecordCounts {
   default_duties: number;
 }
 
-const plural = (n: number, one: string, many: string) => n.toLocaleString('en-US') + ' ' + (n === 1 ? one : many);
 
 /**
  * What Settings > General asks before saving the timezone `to` in place of `from`, or null when

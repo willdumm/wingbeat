@@ -3,12 +3,14 @@
  * vertices, so a vertex two regions share moves with both, an edge they share gets a new
  * vertex in both, and a vertex dropped on another joins them. Each region is a ring of point
  * ids (a MultiPolygon is kept, but not editable here: its ring is null); `dirty` holds the
- * regions changed since they were loaded or saved, and `save` writes them.
+ * regions changed since they were loaded or saved, and `save` writes them. A region changed
+ * while its write is out stays changed, for the next save.
  *
  * The editor works on screen positions (which vertex a tap or a drag is near), so the
  * methods that look for one take the screen distance as a function.
  */
 import type { RegionRequest } from './api/regions-requests';
+import { plural } from './format';
 import { MAP_EDITOR_SELECTED } from './map-layers';
 import { isHomeBaseName, pointInPolygon, type Ring } from './regions';
 
@@ -53,10 +55,13 @@ export function regionDetail(r: EditorRegion): string {
 }
 
 /** How many regions there are ("3 regions"). */
-export const regionsCount = (n: number): string => (n === 1 ? '1 region' : n + ' regions');
+export const regionsCount = (n: number): string => plural(n, 'region', 'regions');
 
 /** How near (screen px) a dropped vertex must be to another to join it. */
 export const REGION_MERGE_REACH = 14;
+
+/** How near (screen px) a click placing a drawn region's corner must be to a vertex to reuse it. */
+export const REGION_SNAP_REACH = 10;
 
 /** A region's polygon on the map, with its `lid` and how it's drawn (regionFillLayer, regionOutlineLayer). */
 export interface RegionShape {
@@ -86,6 +91,9 @@ export class RegionTopology {
   readonly dirty = new Set<string>();
   /** Each vertex's regions, by lid. */
   private readonly users = new Map<string, Set<string>>();
+  /** How many times each region has changed, so a save clears only those unchanged since it read them. */
+  private readonly revisions = new Map<string, number>();
+  private saving: Promise<void> | null = null;
   private nextPoint = 0;
   private nextRegion = 0;
 
@@ -166,7 +174,7 @@ export class RegionTopology {
     return { lat: (a.lat + b.lat) / 2, lon: (a.lon + b.lon) / 2 };
   }
 
-  /** The vertex (among pids, by default all of them) nearest on screen within reach px, other than except, or null. */
+  /** The vertex (among pids, by default all of them) nearest on screen within reach px (inclusive), other than except, or null. */
   nearestPoint(distance: (p: RegionPoint) => number, reach: number, except: string | null = null,
     pids: Iterable<string> = this.points.keys()): string | null {
     let best: string | null = null;
@@ -174,7 +182,7 @@ export class RegionTopology {
     for (const pid of pids) {
       if (pid === except) continue;
       const d = distance(this.points.get(pid)!);
-      if (d < bestDistance) { best = pid; bestDistance = d; }
+      if (d <= bestDistance) { best = pid; bestDistance = d; }
     }
     return best;
   }
@@ -184,25 +192,28 @@ export class RegionTopology {
     const pt = this.points.get(pid)!;
     pt.lat = lat;
     pt.lon = lon;
-    for (const lid of this.users.get(pid)!) this.dirty.add(lid);
+    for (const lid of this.users.get(pid)!) this.touch(lid);
   }
 
   /**
    * Joins a vertex into another (one dropped on it): every region that had pid has target
-   * instead, except a ring that would drop below three, which keeps pid.
+   * instead, except a ring that would drop below three, which keeps pid; the answer then says
+   * how many did.
    */
-  mergeInto(pid: string, target: string): void {
+  mergeInto(pid: string, target: string): string | null {
     const users = this.users.get(pid)!;
+    let kept = 0;
     for (const lid of [...users]) {
       const region = this.region(lid)!;
       const ring = dedupeRing(region.ring!.map((p) => (p === pid ? target : p)));
-      if (ring.length < 3) continue;
+      if (ring.length < 3) { kept++; continue; }
       region.ring = ring;
       users.delete(lid);
       this.users.get(target)!.add(lid);
-      this.dirty.add(lid);
+      this.touch(lid);
     }
     this.dropIfUnused(pid);
+    return kept === 0 ? null : 'Not joined in ' + plural(kept, 'region, which', 'regions, which') + ' would have fewer than 3 corners.';
   }
 
   /**
@@ -216,7 +227,7 @@ export class RegionTopology {
     const pid = this.addPoint(lat, lon);
     ring.splice(edge + 1, 0, pid);
     this.users.get(pid)!.add(lid);
-    this.dirty.add(lid);
+    this.touch(lid);
     for (const other of this.users.get(a)!) {
       if (other === lid || !this.users.get(b)!.has(other)) continue;
       const otherRing = this.region(other)!.ring!;
@@ -227,7 +238,7 @@ export class RegionTopology {
       if (k === -1) continue;
       otherRing.splice(k + 1, 0, pid);
       this.users.get(pid)!.add(other);
-      this.dirty.add(other);
+      this.touch(other);
     }
     return pid;
   }
@@ -248,7 +259,7 @@ export class RegionTopology {
       if (region.ring!.length <= 3) kept++;
       else this.removeFromRing(region, pid);
     }
-    return kept === 0 ? null : kept === 1 ? 'Still in 1 region, which has only 3 corners.' : 'Still in ' + kept + ' regions, which have only 3 corners.';
+    return kept === 0 ? null : 'Still in ' + plural(kept, 'region, which has', 'regions, which have') + ' only 3 corners.';
   }
 
   /** A new vertex in no region yet (one of a region being drawn). Returns its id. */
@@ -269,16 +280,17 @@ export class RegionTopology {
     const lid = 'r' + this.nextRegion++;
     this.regions.push({ lid, dbId: null, name: '', ring: [...ring] });
     for (const pid of ring) this.users.get(pid)!.add(lid);
-    this.dirty.add(lid);
+    this.touch(lid);
     return lid;
   }
 
-  /** Changes a region's name (trimmed). */
+  /** Changes a region's name (trimmed); a blank one is ignored, so the region keeps its name. */
   rename(lid: string, name: string): void {
     const region = this.region(lid)!;
-    if (name.trim() === region.name) return;
-    region.name = name.trim();
-    this.dirty.add(lid);
+    const trimmed = name.trim();
+    if (!trimmed || trimmed === region.name) return;
+    region.name = trimmed;
+    this.touch(lid);
   }
 
   /** Takes a region out of the editor (once it's deleted on the server, or before it was ever saved). */
@@ -290,34 +302,52 @@ export class RegionTopology {
     }
     this.regions.splice(this.regions.indexOf(region), 1);
     this.dirty.delete(lid);
+    this.revisions.delete(lid);
   }
 
-  /** Why the changed regions can't be saved, or null. */
+  /** Why the changed regions can't be saved (a drawn region never named: the server's all have names), or null. */
   saveProblem(): string | null {
-    return [...this.dirty].some((lid) => !this.region(lid)!.name) ? 'Name every region before saving.' : null;
+    const unnamed = [...this.dirty].filter((lid) => !this.region(lid)!.name).length;
+    if (!unnamed) return null;
+    return unnamed === 1 ? 'Name the new region before saving.' : 'Name the ' + unnamed + ' new regions before saving.';
   }
 
   /**
    * Writes the changed regions (a new one is created, and takes its id). Each is no longer
-   * changed once its write succeeds; a failed one throws, after the others have finished.
+   * changed once its write succeeds, unless it changed again meanwhile; a failed one throws,
+   * after the others have finished. While a save is out, another returns it.
    */
-  async save(writes: RegionWrites): Promise<void> {
+  save(writes: RegionWrites): Promise<void> {
+    this.saving ??= this.writeDirty(writes).finally(() => { this.saving = null; });
+    return this.saving;
+  }
+
+  private async writeDirty(writes: RegionWrites): Promise<void> {
     const results = await Promise.allSettled([...this.dirty].map(async (lid) => {
       const region = this.region(lid)!;
+      const revision = this.revisions.get(lid);
       const body: RegionRequest = { name: region.name, geojson: this.polygon(lid) };
       if (region.dbId === null) region.dbId = (await writes.create(body)).id;
       else await writes.update(region.dbId, body);
-      this.dirty.delete(lid);
+      if (this.revisions.get(lid) === revision) this.dirty.delete(lid);
     }));
     const failed = results.find((r) => r.status === 'rejected');
     if (failed) throw failed.reason;
   }
 
+  /** Marks a region changed. */
+  private touch(lid: string): void {
+    this.dirty.add(lid);
+    this.revisions.set(lid, (this.revisions.get(lid) ?? 0) + 1);
+  }
+
   private removeFromRing(region: EditorRegion, pid: string): void {
-    region.ring!.splice(region.ring!.indexOf(pid), 1);
+    const i = region.ring!.indexOf(pid);
+    if (i === -1) throw new Error('Vertex ' + pid + ' isn’t in region ' + region.lid + '.');
+    region.ring!.splice(i, 1);
     this.users.get(pid)!.delete(region.lid);
     this.dropIfUnused(pid);
-    this.dirty.add(region.lid);
+    this.touch(region.lid);
   }
 
   private dropIfUnused(pid: string): void {

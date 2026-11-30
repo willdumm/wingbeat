@@ -82,6 +82,7 @@ describe('the map', () => {
     assert.equal(t.nearestPoint(from(-152.1, 57.1), 0.1), null);
     assert.notEqual(t.nearestPoint(from(-152, 57), 2, target), target);
     assert.equal(t.nearestPoint(from(-152, 57), 2, null, [pidAt(t, -153, 58)]), pidAt(t, -153, 58));
+    assert.equal(t.nearestPoint(from(-152, 56), 1), target, 'reach is inclusive');
   });
 
   test('edgeMidpoint', () => {
@@ -141,6 +142,15 @@ describe('editing', () => {
     assert.equal(t.points.has(shared), false, 'no region has it');
   });
 
+  test('deleteVertex refuses a vertex the region hasn’t', () => {
+    const t = load();
+    const { West } = lids(t);
+    const ring = [...t.region(West).ring];
+    assert.throws(() => t.deleteVertex(West, pidAt(t, -151, 57)), /isn’t in region/);
+    assert.deepEqual(t.region(West).ring, ring);
+    assert.equal(t.dirty.size, 0);
+  });
+
   test('deleteVertexEverywhere says how many regions kept it', () => {
     const t = load();
     const { West } = lids(t);
@@ -159,7 +169,7 @@ describe('editing', () => {
     const t = new RegionTopology([feature(1, 'A', box(0, 0, 1, 1)), feature(2, 'B', box(2, 0, 3, 1))]);
     const { B } = lids(t);
     const from = pidAt(t, 2, 0), to = pidAt(t, 1, 0);
-    t.mergeInto(from, to);
+    assert.equal(t.mergeInto(from, to), null);
     assert.equal(t.points.has(from), false);
     assert.ok(t.region(B).ring.includes(to));
     assert.equal(t.isShared(to), true);
@@ -167,14 +177,16 @@ describe('editing', () => {
     // A neighbour onto a triangle's: the triangle keeps it.
     const tri = new RegionTopology([feature(1, 'T', [[0, 0], [1, 0], [0, 1], [0, 0]])]);
     const a = pidAt(tri, 0, 0), b = pidAt(tri, 1, 0);
-    tri.mergeInto(a, b);
+    assert.equal(tri.mergeInto(a, b), 'Not joined in 1 region, which would have fewer than 3 corners.');
     assert.equal(tri.region(lids(tri).T).ring.length, 3);
     assert.ok(tri.points.has(a), 'still in its ring');
     assert.equal(tri.dirty.size, 0);
     // A neighbour in a square: it drops out.
     const sq = new RegionTopology([feature(1, 'S', box(0, 0, 1, 1))]);
-    sq.mergeInto(pidAt(sq, 0, 0), pidAt(sq, 1, 0));
+    const dropped = pidAt(sq, 0, 0);
+    assert.equal(sq.mergeInto(dropped, pidAt(sq, 1, 0)), null);
     assert.equal(sq.region(lids(sq).S).ring.length, 3);
+    assert.equal(sq.points.has(dropped), false);
   });
 
   test('rename trims, and changes only a different name', () => {
@@ -185,6 +197,15 @@ describe('editing', () => {
     t.rename(West, 'Western ');
     assert.equal(t.region(West).name, 'Western');
     assert.deepEqual([...t.dirty], [West]);
+  });
+
+  test('rename ignores a blank name', () => {
+    const t = load();
+    const { West } = lids(t);
+    t.rename(West, '  ');
+    assert.equal(t.region(West).name, 'West');
+    assert.equal(t.dirty.size, 0);
+    assert.equal(t.saveProblem(), null);
   });
 });
 
@@ -198,9 +219,11 @@ describe('drawing', () => {
     assert.equal(t.isShared(shared), true);
     assert.equal(t.isShared(draft[1]), false);
     assert.ok(t.dirty.has(lid));
-    assert.equal(t.saveProblem(), 'Name every region before saving.');
+    assert.equal(t.saveProblem(), 'Name the new region before saving.');
+    t.addRegion([t.addPoint(61, -151), t.addPoint(61, -150), t.addPoint(62, -150)]);
+    assert.equal(t.saveProblem(), 'Name the 2 new regions before saving.');
     t.rename(lid, 'North');
-    assert.equal(t.saveProblem(), null);
+    assert.equal(t.saveProblem(), 'Name the new region before saving.');
   });
 
   test('discardDraft drops only the drawing’s new vertices', () => {
@@ -230,12 +253,13 @@ describe('saving', () => {
     t.moveVertex(pidAt(t, -153, 57), 56.5, -153);
     const lid = t.addRegion([t.addPoint(60, 0), t.addPoint(60, 1), t.addPoint(61, 0)]);
     t.rename(lid, 'North');
-    const calls = [];
+    const created = [], updated = [];
     await t.save({
-      create: async (body) => { calls.push(['create', body.name]); return { id: 9 }; },
-      update: async (id, body) => { calls.push(['update', id, body.name, body.geojson.coordinates[0][0]]); },
+      create: async (body) => { created.push(body.name); return { id: 9 }; },
+      update: async (id, body) => { updated.push([id, body.name, body.geojson.coordinates[0][0]]); },
     });
-    assert.deepEqual(calls.sort(), [['create', 'North'], ['update', 1, 'West', [-153, 56.5]]]);
+    assert.deepEqual(created, ['North']);
+    assert.deepEqual(updated, [[1, 'West', [-153, 56.5]]]);
     assert.equal(t.region(lid).dbId, 9);
     assert.equal(t.dirty.size, 0);
   });
@@ -251,6 +275,46 @@ describe('saving', () => {
       update: async (id) => { if (id === 2) throw refused; },
     }), refused);
     assert.deepEqual([...t.dirty], [East]);
+  });
+
+  test('a save while one is out is that one: a new region is created once', async () => {
+    const t = load();
+    const lid = t.addRegion([t.addPoint(60, 0), t.addPoint(60, 1), t.addPoint(61, 0)]);
+    t.rename(lid, 'North');
+    let creates = 0;
+    let finish;
+    const writes = {
+      create: () => { creates++; return new Promise((resolve) => { finish = () => resolve({ id: 9 }); }); },
+      update: async () => {},
+    };
+    const first = t.save(writes);
+    const second = t.save(writes);
+    assert.equal(second, first);
+    finish();
+    await first;
+    assert.equal(creates, 1);
+    assert.equal(t.region(lid).dbId, 9);
+    assert.equal(t.dirty.size, 0);
+  });
+
+  test('a region changed while its write is out stays changed', async () => {
+    const t = load();
+    const { West } = lids(t);
+    t.rename(West, 'W');
+    let finish;
+    const saving = t.save({
+      create: async () => ({ id: 0 }),
+      update: () => new Promise((resolve) => { finish = resolve; }),
+    });
+    t.moveVertex(pidAt(t, -153, 58), 58.5, -153);
+    finish();
+    await saving;
+    assert.deepEqual([...t.dirty], [West]);
+    const bodies = [];
+    await t.save({ create: async () => ({ id: 0 }), update: async (id, body) => { bodies.push(body.geojson.coordinates[0]); } });
+    assert.equal(bodies.length, 1);
+    assert.ok(bodies[0].some(([lon, lat]) => lon === -153 && lat === 58.5));
+    assert.equal(t.dirty.size, 0);
   });
 });
 

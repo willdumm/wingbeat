@@ -12,8 +12,11 @@
  * moves with both and an edge they share gets the new corner in both. Changes stay on the
  * phone until Save (in the sheet's header), which writes every changed region, as the web's
  * does; leaving the page saves them too, as the web's back does.
+ *
+ * Every tap uses TAP_REACH, a fingertip's, where the web has a reach each for snapping a
+ * drawn corner and for joining a dragged one (a mouse is more precise than a finger).
  */
-import { useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from 'react';
 import { Alert, useWindowDimensions, View } from 'react-native';
 import { Stack, useIsFocused } from 'expo-router';
 import { usePreventRemove } from 'expo-router/react-navigation';
@@ -40,11 +43,12 @@ import { nearestIndex, screenDistance, TAP_REACH } from '@/lib/map-hit';
 import { MapSheet, sheetDetentHeight } from '@/lib/map-sheet';
 import { Placeholder } from '@/lib/placeholder';
 import { useTokens } from '@/lib/theme';
-import { confirmDestructive, useBusy } from '@/lib/use-busy';
-import { useLoaded } from '@/lib/use-loaded';
+import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
+import { useLoaded, type Loaded } from '@/lib/use-loaded';
 
 /** The list; a region selected (and one of its corners picked to move); or a new region's corners so far. */
 type Mode = { kind: 'list' } | { kind: 'region'; lid: string; corner: string | null } | { kind: 'draw'; ring: string[] };
+type RegionMode = Extract<Mode, { kind: 'region' }>;
 
 const LIST: Mode = { kind: 'list' };
 const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -56,6 +60,27 @@ const dot = (p: RegionPoint, color: string, radius: number, opacity: number, wid
   ({ type: 'Feature', properties: { color, radius, opacity, width }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
 
 const regionTitle = (r: EditorRegion) => regionDisplayName(r.name) || 'New Region';
+
+/** A tap on the map, and the screen distance from it to a place. */
+interface Tap { lngLat: [number, number]; zoom: number; distance: (p: RegionPoint) => number }
+
+/** What the sheet shows: MapSheet's header, and its Sections. */
+interface Sheet { title: string; summary?: string; leading?: ReactNode; actions?: ReactNode; content: ReactNode }
+
+/** What the sheets work with: the regions, the screen's mode and busy state, and its actions. */
+interface Editor {
+  topo: RegionTopology;
+  client: ApiClient;
+  busy: boolean;
+  run: RunAction;
+  setMode: (mode: Mode) => void;
+  /** Runs an edit of the topology, and draws again. */
+  change: (fn: () => void) => void;
+  select: (lid: string) => void;
+  finishDraw: (ring: string[]) => void;
+  /** Save, while there are changes. */
+  saveButton: ReactNode;
+}
 
 export default function RegionsScreen() {
   const t = useTokens();
@@ -103,18 +128,30 @@ export default function RegionsScreen() {
     };
   }, [topo, version, mode, region?.lid, t]);
 
-  // Leaving with changes saves them first (or, when they can't be, asks whether to drop them).
+  // Leaving with changes saves them first (busy meanwhile, so taps don't edit), or, when they
+  // can't be, asks whether to drop them. The leave itself can't be repeated from here, since
+  // the changes would block it again: `go` stores it, which stops blocking, and the effect
+  // repeats it once that has rendered.
   const [leave, setLeave] = useState<(() => void) | null>(null);
   usePreventRemove(dirty && !leave, ({ repeat }) => {
-    if (!topo || !client) return;
     const go = () => setLeave(() => repeat);
+    if (!topo || !client) { go(); return; }
     const ask = (title: string, message: string) => Alert.alert(title, message, [
       { text: 'Keep Editing', style: 'cancel' },
       { text: 'Discard Changes', style: 'destructive', onPress: go },
     ]);
     const problem = topo.saveProblem();
     if (problem) { ask('The Regions Aren’t Saved', problem); return; }
-    topo.save(writes(client)).then(go, (err) => { changed(); ask('Couldn’t Save the Regions', errorText(err)); });
+    void run('Couldn’t save the regions', async () => {
+      try {
+        await topo.save(writes(client));
+      } catch (err) {
+        changed();
+        ask('Couldn’t Save the Regions', errorText(err));
+        return;
+      }
+      go();
+    });
   });
   useEffect(() => { leave?.(); }, [leave]);
 
@@ -130,7 +167,6 @@ export default function RegionsScreen() {
     map.current?.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { bottom: sheetHeight });
   };
   const change = (fn: () => void) => { fn(); changed(); };
-  const problemAlert = (problem: string | null) => { if (problem) Alert.alert('Can’t Delete the Corner', problem); };
 
   const save = () => run('Couldn’t save the regions', async () => {
     try {
@@ -147,130 +183,20 @@ export default function RegionsScreen() {
     changed();
     setMode({ kind: 'region', lid, corner: null });
   };
+  const editor: Editor | null = topo && { topo, client, busy, run, setMode, change, select, finishDraw, saveButton };
 
-  // A tap: in a drawing, a corner (an existing one, if near); on a selected region, a corner
-  // picked, moved or added; elsewhere, the region there selected, or the list again.
+  // A tap: in a drawing, a corner; on a selected region, a corner picked, moved or added;
+  // elsewhere (or away from the selected region's corners and edges), the region there.
   const press = (lngLat: [number, number], zoom: number) => {
-    if (busy || !topo) return;
-    const [lon, lat] = lngLat;
-    const distance = (p: RegionPoint) => screenDistance(lngLat, p, zoom);
-    if (mode.kind === 'draw') {
-      const near = topo.nearestPoint(distance, TAP_REACH);
-      if (near && near === mode.ring[0] && mode.ring.length >= 3) { finishDraw(mode.ring); return; }
-      if (near && mode.ring.includes(near)) return;
-      setMode({ kind: 'draw', ring: [...mode.ring, near ?? topo.addPoint(lat, lon)] });
-      return;
-    }
-    if (mode.kind === 'region') {
-      const ring = topo.region(mode.lid)!.ring!;
-      if (mode.corner) {
-        const corner = mode.corner;
-        if (distance(topo.points.get(corner)!) > TAP_REACH) {
-          const onto = topo.nearestPoint(distance, TAP_REACH, corner);
-          change(() => (onto ? topo.mergeInto(corner, onto) : topo.moveVertex(corner, lat, lon)));
-        }
-        setMode({ ...mode, corner: null });
-        return;
-      }
-      const corner = topo.nearestPoint(distance, TAP_REACH, null, ring);
-      if (corner) { setMode({ ...mode, corner }); return; }
-      const edge = nearestIndex(ring.map((_, i) => topo.edgeMidpoint(mode.lid, i)), lngLat, zoom);
-      if (edge !== -1) {
-        const mid = topo.edgeMidpoint(mode.lid, edge);
-        let added = '';
-        change(() => { added = topo.insertVertex(mode.lid, edge, mid.lat, mid.lon); });
-        setMode({ ...mode, corner: added });
-        return;
-      }
-    }
-    const hit = topo.regionAt(lat, lon, region?.lid ?? null);
-    if (hit && hit !== region?.lid) select(hit);
-    else if (!hit) setMode(LIST);
+    if (busy || !editor) return;
+    const tap: Tap = { lngLat, zoom, distance: (p) => screenDistance(lngLat, p, zoom) };
+    if (mode.kind === 'draw') pressDraw(editor, mode.ring, tap);
+    else if (mode.kind !== 'region' || !pressRegion(editor, mode, tap)) pressElsewhere(editor, region?.lid ?? null, tap);
   };
 
-  const sheet = topo && mode.kind === 'draw' ? {
-    title: 'New Region',
-    summary: mode.ring.length === 1 ? '1 corner' : mode.ring.length + ' corners',
-    leading: (
-      <Button label="Cancel" systemImage="xmark" modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]}
-        onPress={() => { topo.discardDraft(mode.ring); setMode(LIST); }} />
-    ),
-    actions: (
-      <Button label="Done" onPress={() => finishDraw(mode.ring)}
-        modifiers={[buttonStyle('glassProminent'), disabled(mode.ring.length < 3)]} />
-    ),
-    content: (
-      <Section footer={<Text>{REGION_DRAW_HINT + ' Done closes it too.'}</Text>}>
-        <Button label="Undo Last Corner" modifiers={[disabled(!mode.ring.length)]} onPress={() => {
-          const ring = mode.ring.slice(0, -1);
-          topo.discardDraft(mode.ring.slice(-1));
-          setMode({ kind: 'draw', ring });
-        }} />
-      </Section>
-    ),
-  } : topo && region && mode.kind === 'region' ? {
-    title: regionTitle(region),
-    summary: regionDetail(region),
-    leading: (
-      <Button label="Back to the list" systemImage="chevron.left" onPress={() => setMode(LIST)}
-        modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]} />
-    ),
-    actions: saveButton,
-    content: (
-      <>
-        <NameField key={region.lid} name={region.name} busy={busy} problem={dirty ? topo.saveProblem() : null}
-          onChange={(name) => change(() => topo.rename(region.lid, name))} />
-        {mode.corner ? (
-          <Section title="Corner" footer={<Text>Tap the map to move this corner there, or onto another corner to join them.</Text>}>
-            {topo.isShared(mode.corner) ? (
-              <>
-                <Button role="destructive" label="Remove from This Region" modifiers={[disabled(busy)]}
-                  onPress={() => change(() => { problemAlert(topo.deleteVertex(region.lid, mode.corner!)); setMode({ ...mode, corner: null }); })} />
-                <Button role="destructive" label="Delete from Every Region" modifiers={[disabled(busy)]}
-                  onPress={() => change(() => { problemAlert(topo.deleteVertexEverywhere(mode.corner!)); setMode({ ...mode, corner: null }); })} />
-              </>
-            ) : (
-              <Button role="destructive" label="Delete Corner" modifiers={[disabled(busy)]}
-                onPress={() => change(() => { problemAlert(topo.deleteVertex(region.lid, mode.corner!)); setMode({ ...mode, corner: null }); })} />
-            )}
-          </Section>
-        ) : (
-          <Section footer={<Text>{'Tap a corner to move or delete it, or the middle of an edge to add one there.' + (topo.hasShared(region.lid) ? ' ' + REGION_SHARED_HINT : '')}</Text>}>
-            <Button role="destructive" label="Delete Region" modifiers={[disabled(busy)]} onPress={() =>
-              confirmDestructive(run, 'Delete Region?', regionDeleteQuestion(region), 'Delete', 'Couldn’t delete the region', async () => {
-                if (region.dbId !== null) await deleteRegion(client, region.dbId);
-                change(() => topo.removeRegion(region.lid));
-                setMode(LIST);
-              })} />
-          </Section>
-        )}
-      </>
-    ),
-  } : {
-    title: 'Regions',
-    summary: topo ? regionsCount(topo.regions.length) : undefined,
-    leading: undefined,
-    actions: saveButton,
-    content: (
-      <>
-        <Section footer={<Text>{REGIONS_ABOUT + ' Import and export GeoJSON on the web.'}</Text>}>
-          <LoadedRows loaded={loaded} what="the regions">
-            {(rs) => rs.regions.length ? [...rs.regions].sort((a, b) => a.name.localeCompare(b.name)).map((r) => (
-              <Button key={r.lid} onPress={() => select(r.lid)}>
-                <DetailRow title={regionTitle(r)} detail={regionDetail(r) + (rs.dirty.has(r.lid) ? ' · Not saved' : '')} />
-              </Button>
-            )) : <DetailRow title="No regions yet" />}
-          </LoadedRows>
-        </Section>
-        {topo && (
-          <Section>
-            <Button label="Draw Region" systemImage="pencil.and.outline" modifiers={[disabled(busy)]}
-              onPress={() => setMode({ kind: 'draw', ring: [] })} />
-          </Section>
-        )}
-      </>
-    ),
-  };
+  const sheet = editor && mode.kind === 'draw' ? drawSheet(editor, mode.ring)
+    : editor && region && mode.kind === 'region' ? regionSheet(editor, region, mode)
+    : listSheet(loaded, editor);
   // Where the sheet keeps the map: the picked corner, or the selected region's first.
   const at = mode.kind === 'region' && topo ? topo.points.get(mode.corner ?? topo.region(mode.lid)!.ring![0]) : null;
 
@@ -298,6 +224,157 @@ export default function RegionsScreen() {
       </MapSheet>
     </View>
   );
+}
+
+/** A tap while drawing: a corner there (an existing one, if near), or the first one again closing the region. */
+function pressDraw({ topo, setMode, finishDraw }: Editor, ring: string[], tap: Tap) {
+  const near = topo.nearestPoint(tap.distance, TAP_REACH);
+  if (near && near === ring[0] && ring.length >= 3) { finishDraw(ring); return; }
+  if (near && ring.includes(near)) return;
+  const [lon, lat] = tap.lngLat;
+  setMode({ kind: 'draw', ring: [...ring, near ?? topo.addPoint(lat, lon)] });
+}
+
+/**
+ * A tap on a selected region's map: the picked corner moved there (or joined onto the corner
+ * there), a corner picked, or one added on the edge whose middle it's on. Returns false when
+ * it's none of these, for pressElsewhere.
+ */
+function pressRegion({ topo, setMode, change }: Editor, mode: RegionMode, tap: Tap): boolean {
+  const { corner, lid } = mode;
+  if (corner) {
+    if (tap.distance(topo.points.get(corner)!) > TAP_REACH) {
+      const onto = topo.nearestPoint(tap.distance, TAP_REACH, corner);
+      const [lon, lat] = tap.lngLat;
+      change(() => {
+        if (!onto) { topo.moveVertex(corner, lat, lon); return; }
+        const problem = topo.mergeInto(corner, onto);
+        if (problem) Alert.alert('Can’t Join the Corners', problem);
+      });
+    }
+    setMode({ ...mode, corner: null });
+    return true;
+  }
+  const ring = topo.region(lid)!.ring!;
+  const picked = topo.nearestPoint(tap.distance, TAP_REACH, null, ring);
+  if (picked) { setMode({ ...mode, corner: picked }); return true; }
+  const edge = nearestIndex(ring.map((_, i) => topo.edgeMidpoint(lid, i)), tap.lngLat, tap.zoom);
+  if (edge === -1) return false;
+  const mid = topo.edgeMidpoint(lid, edge);
+  let added = '';
+  change(() => { added = topo.insertVertex(lid, edge, mid.lat, mid.lon); });
+  setMode({ ...mode, corner: added });
+  return true;
+}
+
+/** A tap away from a selected region's corners: the region there selected, or the list again. */
+function pressElsewhere({ topo, setMode, select }: Editor, selectedLid: string | null, tap: Tap) {
+  const [lon, lat] = tap.lngLat;
+  const hit = topo.regionAt(lat, lon, selectedLid);
+  if (hit && hit !== selectedLid) select(hit);
+  else if (!hit) setMode(LIST);
+}
+
+/** While a region is drawn: its corners so far, Cancel, Done and Undo. */
+function drawSheet({ topo, setMode, finishDraw }: Editor, ring: string[]): Sheet {
+  return {
+    title: 'New Region',
+    summary: ring.length === 1 ? '1 corner' : ring.length + ' corners',
+    leading: (
+      <Button label="Cancel" systemImage="xmark" modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]}
+        onPress={() => { topo.discardDraft(ring); setMode(LIST); }} />
+    ),
+    actions: (
+      <Button label="Done" onPress={() => finishDraw(ring)}
+        modifiers={[buttonStyle('glassProminent'), disabled(ring.length < 3)]} />
+    ),
+    content: (
+      <Section footer={<Text>{REGION_DRAW_HINT + ' Done closes it too.'}</Text>}>
+        <Button label="Undo Last Corner" modifiers={[disabled(!ring.length)]} onPress={() => {
+          topo.discardDraft(ring.slice(-1));
+          setMode({ kind: 'draw', ring: ring.slice(0, -1) });
+        }} />
+      </Section>
+    ),
+  };
+}
+
+/** A selected region: its name, and Delete Region, or (with a corner picked) that corner's deletes. */
+function regionSheet(editor: Editor, region: EditorRegion, mode: RegionMode): Sheet {
+  const { topo, client, busy, run, setMode, change, saveButton } = editor;
+  const { corner } = mode;
+  // A corner delete, and why it couldn't, if it couldn't.
+  const deleteCorner = (fn: () => string | null) => change(() => {
+    const problem = fn();
+    if (problem) Alert.alert('Can’t Delete the Corner', problem);
+    setMode({ ...mode, corner: null });
+  });
+  const cornerButton = (label: string, fn: () => string | null) => (
+    <Button role="destructive" label={label} modifiers={[disabled(busy)]} onPress={() => deleteCorner(fn)} />
+  );
+  return {
+    title: regionTitle(region),
+    summary: regionDetail(region),
+    leading: (
+      <Button label="Back to the list" systemImage="chevron.left" onPress={() => setMode(LIST)}
+        modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]} />
+    ),
+    actions: saveButton,
+    content: (
+      <>
+        <NameField key={region.lid} name={region.name} busy={busy} problem={topo.saveProblem()}
+          onChange={(name) => change(() => topo.rename(region.lid, name))} />
+        {corner ? (
+          <Section title="Corner" footer={<Text>Tap the map to move this corner there, or onto another corner to join them.</Text>}>
+            {topo.isShared(corner) ? (
+              <>
+                {cornerButton('Remove from This Region', () => topo.deleteVertex(region.lid, corner))}
+                {cornerButton('Delete from Every Region', () => topo.deleteVertexEverywhere(corner))}
+              </>
+            ) : cornerButton('Delete Corner', () => topo.deleteVertex(region.lid, corner))}
+          </Section>
+        ) : (
+          <Section footer={<Text>{'Tap a corner to move or delete it, or the middle of an edge to add one there.' + (topo.hasShared(region.lid) ? ' ' + REGION_SHARED_HINT : '')}</Text>}>
+            <Button role="destructive" label="Delete Region" modifiers={[disabled(busy)]} onPress={() =>
+              confirmDestructive(run, 'Delete Region?', regionDeleteQuestion(region), 'Delete', 'Couldn’t delete the region', async () => {
+                if (region.dbId !== null) await deleteRegion(client, region.dbId);
+                change(() => topo.removeRegion(region.lid));
+                setMode(LIST);
+              })} />
+          </Section>
+        )}
+      </>
+    ),
+  };
+}
+
+/** The regions, by name, with Draw Region (and why the changes can't be saved, if they can't). */
+function listSheet(loaded: Loaded<RegionTopology>, editor: Editor | null): Sheet {
+  const problem = editor?.topo.saveProblem();
+  return {
+    title: 'Regions',
+    summary: editor ? regionsCount(editor.topo.regions.length) : undefined,
+    actions: editor?.saveButton,
+    content: (
+      <>
+        <Section footer={<Text>{REGIONS_ABOUT + ' Import and export GeoJSON on the web.'}</Text>}>
+          <LoadedRows loaded={loaded} what="the regions">
+            {(rs) => rs.regions.length ? [...rs.regions].sort((a, b) => a.name.localeCompare(b.name)).map((r) => (
+              <Button key={r.lid} onPress={() => editor?.select(r.lid)}>
+                <DetailRow title={regionTitle(r)} detail={regionDetail(r) + (rs.dirty.has(r.lid) ? ' · Not saved' : '')} />
+              </Button>
+            )) : <DetailRow title="No regions yet" />}
+          </LoadedRows>
+        </Section>
+        {editor && (
+          <Section footer={problem ? <Text>{problem}</Text> : undefined}>
+            <Button label="Draw Region" systemImage="pencil.and.outline" modifiers={[disabled(editor.busy)]}
+              onPress={() => editor.setMode({ kind: 'draw', ring: [] })} />
+          </Section>
+        )}
+      </>
+    ),
+  };
 }
 
 /** Save's writes, through the account's client. */
