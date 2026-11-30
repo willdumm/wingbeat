@@ -18,7 +18,8 @@ export function useDutyLog(pilotId: number | null): {
   log: DutyLogResponse | null;
   /** The last fetch failed (the log shown, if any, is the stored copy). */
   failed: boolean;
-  reload: () => Promise<void>;
+  /** Resolves with whether a fresh log came back (false offline, or for a fetch that failed or was superseded). */
+  reload: () => Promise<boolean>;
 } {
   const { active, client } = useAccounts();
   const { handshake } = useBootstrap();
@@ -29,15 +30,17 @@ export function useDutyLog(pilotId: number | null): {
   current.current = key;
 
   const reload = useCallback(async () => {
-    if (!client || pilotId == null || handshake !== 'ok') return;
+    if (!client || pilotId == null || handshake !== 'ok') return false;
     const fetching = key;
     try {
       const fresh = await getDutyLog(client, pilotId);
-      if (current.current !== fetching) return;
+      if (current.current !== fetching) return false;
       setLog(fresh);
       setFailed(false);
+      return true;
     } catch {
       if (current.current === fetching) setFailed(true);
+      return false;
     }
   }, [client, pilotId, handshake, key, setLog]);
 

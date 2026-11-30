@@ -677,7 +677,7 @@ export function pilotDutyScript(): string {
       const pilotId = _dutyPilotId;
       const entries = dutyDatedNewestFirst(_dutyLog.default_duties);
       const baseHistoryId = _dutyLog.last_history_id;
-      const fields = defaultDutyFields(edit);
+      const fields = defaultDutyFields(entries, edit);
       const { modal, close, isDirty } = openFormModal({
         id: 'duty-default-modal',
         title: edit ? 'Edit default duty' : 'Default duty',

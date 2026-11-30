@@ -179,10 +179,14 @@ describe('the default duty form and the log’s line', () => {
     assert.equal(core.duty.defaultDutyTimes(def('2026-07-01', null, null)), 'No default');
   });
 
-  test('the form: an entry as it is, a new one from today with no times', () => {
-    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, at('2026-11-03 12:00'), entries[1])),
+  test('the form: an entry as it is, a new one from today with today’s default times', () => {
+    const now = at('2026-11-03 12:00');
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, entries, entries[1])),
       { from: '2026-05-01', start: '08:00', end: '17:00' });
-    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, at('2026-11-03 12:00'), null)), { from: '2026-11-03', start: null, end: null });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, entries, null)), { from: '2026-11-03', start: '07:00', end: '16:00' });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, [entries[1], def('2026-06-15', null, null)], null)),
+      { from: '2026-11-03', start: null, end: null });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, [], null)), { from: '2026-11-03', start: null, end: null });
   });
 
   test('the body: as of the history id, an edit replacing its date; what’s refused', () => {
@@ -226,7 +230,7 @@ describe('the default duty form and the log’s line', () => {
 
   test('the page binds the timezone and the clock', () => {
     const engine = loadEngine({ now: '2026-11-03 12:00' });
-    assert.deepEqual(plain(engine.defaultDutyFields(null)), { from: '2026-11-03', start: null, end: null });
+    assert.deepEqual(plain(engine.defaultDutyFields(entries, null)), { from: '2026-11-03', start: '07:00', end: '16:00' });
     assert.equal(engine.defaultDutyLine(entries, june, false), 'Default duty 07:00–16:00 from Jun 15');
   });
 });

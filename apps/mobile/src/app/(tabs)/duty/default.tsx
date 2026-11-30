@@ -9,7 +9,8 @@
  * A save or removal sends the log's history id the form was filled as of, so a change another
  * admin made since is refused, and shown as soon as the form opens, with Reload. The form is
  * filled again whenever the log is refetched while it's unchanged, after a removal too. The
- * Settings pilot list's line follows (bootstrap's pilots).
+ * Settings pilot list's line follows (bootstrap's pilots). When the log can't be refetched
+ * after a write, the form closes rather than send the next one as of the old log.
  */
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
@@ -53,8 +54,11 @@ export default function DefaultDutyScreen() {
 
   const fill = (entry: DefaultDuty | null) => {
     setEditing(entry);
-    setFields(defaultDutyFields(tz, Math.floor(Date.now() / 1000), entry));
+    setFields(defaultDutyFields(tz, Math.floor(Date.now() / 1000), log?.default_duties ?? [], entry));
   };
+  // Reads fields, changed and base as this render has them (the effect runs only for a new
+  // log or timezone): the first fill, and a refill for a refetched log the user hasn't
+  // changed the form since.
   useEffect(() => {
     if (!log || !tz || (fields && (changed || log.last_history_id === base))) return;
     fill(null);
@@ -86,29 +90,29 @@ export default function DefaultDutyScreen() {
     setChanged(true);
     fill(e);
   };
-  // Runs a write as of base; a 409 offers to reload. Resolves with whether it was saved, after
-  // the log (which fills the form again) and the pilot list are refetched.
-  const write = async (fn: () => Promise<unknown>): Promise<boolean> => {
+  // Runs a write as of base (a 409 offers to reload, from write itself), then refetches the
+  // log, which fills the form again, and the pilot list. The form closes unless stay (a
+  // removal), and after a write the log couldn't be refetched for.
+  const write = async (fn: () => Promise<unknown>, stay: boolean): Promise<void> => {
     try {
       await fn();
     } catch (err) {
       if (!(err instanceof ApiHttpError && err.conflict)) throw err;
       alertEditConflict(tz, err.conflict, reloadForm);
-      return false;
+      return;
     }
     setChanged(false);
-    await Promise.all([reload(), reloadBootstrap()]);
-    return true;
+    const [refetched] = await Promise.all([reload(), reloadBootstrap()]);
+    if (!refetched) Alert.alert('Saved', 'Couldn’t load the duty records again. Pull down on the duty log to refresh it.');
+    if (!stay || !refetched) router.back();
   };
 
   const remove = (e: DefaultDuty) => confirmDestructive(run, 'Remove Entry?', defaultDutyRemoveQuestion(entries, e), 'Remove',
-    'Couldn’t remove the entry', async () => { await write(() => deleteDefaultDuty(client, pilotId, e.effective_date, base)); });
+    'Couldn’t remove the entry', () => write(() => deleteDefaultDuty(client, pilotId, e.effective_date, base), true));
   const save = () => {
     const body = defaultDutyRequest(fields, editing, base);
     if (typeof body === 'string') { Alert.alert('Can’t Save', body); return; }
-    const send = () => run('Couldn’t save the default duty', async () => {
-      if (await write(() => putDefaultDuty(client, pilotId, body))) router.back();
-    });
+    const send = () => run('Couldn’t save the default duty', () => write(() => putDefaultDuty(client, pilotId, body), false));
     const ask = defaultDutyReplaceQuestion(entries, editing, fields.from);
     if (!ask) { send(); return; }
     Alert.alert('Replace the Entry?', ask, [

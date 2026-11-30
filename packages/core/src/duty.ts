@@ -824,10 +824,15 @@ export const defaultDutyTimes = (e: DefaultDuty): string => (e.duty_start ? e.du
 /** The default duty form's fields: the YYYY-MM-DD it applies from, and HH:MM times (null: no default). */
 export interface DefaultDutyFields { from: string; start: string | null; end: string | null }
 
-/** The form filled for editing (an entry), or for a new entry from today with no times. */
-export function defaultDutyFields(tz: string, now: number, editing: DefaultDuty | null): DefaultDutyFields {
+/**
+ * The form filled for editing (an entry), or for a new entry from today with today's default
+ * times (none when there's no default), so saving it unchanged doesn't clear the default.
+ */
+export function defaultDutyFields(tz: string, now: number, entries: DefaultDuty[], editing: DefaultDuty | null): DefaultDutyFields {
   if (editing) return { from: editing.effective_date, start: editing.duty_start, end: editing.duty_end };
-  return { from: unixToTzDateStr(tz, now), start: null, end: null };
+  const today = unixToTzDateStr(tz, now);
+  const def = dutyDefaultOn(entries, today);
+  return { from: today, start: def?.duty_start ?? null, end: def?.duty_end ?? null };
 }
 
 /**

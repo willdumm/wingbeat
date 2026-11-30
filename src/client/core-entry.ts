@@ -124,7 +124,7 @@ Object.assign(globalThis, {
   dutyDefaultHint: duty.dutyDefaultHint,
   DEFAULT_DUTY_ABOUT: duty.DEFAULT_DUTY_ABOUT,
   defaultDutyTimes: duty.defaultDutyTimes,
-  defaultDutyFields: (editing: DefaultDuty | null) => duty.defaultDutyFields(tz(), now(), editing),
+  defaultDutyFields: (entries: DefaultDuty[], editing: DefaultDuty | null) => duty.defaultDutyFields(tz(), now(), entries, editing),
   defaultDutyRequest: duty.defaultDutyRequest,
   defaultDutyReplaceQuestion: duty.defaultDutyReplaceQuestion,
   defaultDutyRemoveQuestion: duty.defaultDutyRemoveQuestion,
