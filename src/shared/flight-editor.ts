@@ -175,12 +175,12 @@ export function flightEditorScript(): string {
       document.getElementById('fe-pilot').innerHTML =
         '<option value="">All pilots</option><option value="__null__">Unknown pilot</option>' +
         pilotList.map(p => settingsPilotOptionHtml(p, pilotId)).join('');
-      document.getElementById('fe-set-aircraft').innerHTML =
-        '<option value="">Set aircraft…</option><option value="__null__">Unknown</option>' +
-        aircraftList.filter(a => a.active).map(a => settingsAircraftOptionHtml(a, null)).join('');
-      document.getElementById('fe-set-pilot').innerHTML =
-        '<option value="">Set pilot…</option><option value="__null__">Unknown</option>' +
-        pilotList.filter(p => p.active).map(p => settingsPilotOptionHtml(p, null)).join('');
+      // A choice's null (unknown) is '__null__' here.
+      const setOptions = (choices) => choices.map(c =>
+        '<option value="' + escHtml(c.value == null ? '__null__' : String(c.value)) + '">' + escHtml(c.label) + '</option>').join('');
+      const set = bulkAssignChoices(aircraftList, pilotList);
+      document.getElementById('fe-set-aircraft').innerHTML = '<option value="">Set aircraft…</option>' + setOptions(set.aircraft);
+      document.getElementById('fe-set-pilot').innerHTML = '<option value="">Set pilot…</option>' + setOptions(set.pilots);
     }
 
     // The toolbar as a filters.ts state, so the editor filters the way the flight list does.
@@ -289,9 +289,9 @@ export function flightEditorScript(): string {
       all.indeterminate = n > 0 && n < _feShown.length;
       document.getElementById('fe-selection').hidden = n === 0;
       document.getElementById('fe-selection-count').textContent = n + ' selected';
-      const sel = _feShown.filter(f => _feSelected.has(f.id));
-      document.querySelector('[data-fe-bulk="restore"]').hidden = !sel.some(f => f.edit && f.edit.excluded);
-      document.querySelector('[data-fe-bulk="remove"]').hidden = !sel.some(f => !(f.edit && f.edit.excluded));
+      const actions = bulkFlagActions(_feShown.filter(f => _feSelected.has(f.id)));
+      document.querySelector('[data-fe-bulk="restore"]').hidden = !actions.includes('restore');
+      document.querySelector('[data-fe-bulk="remove"]').hidden = !actions.includes('remove');
     }
 
     document.getElementById('fe-list').addEventListener('click', e => {
@@ -360,9 +360,8 @@ export function flightEditorScript(): string {
       if (!btn) return;
       const act = btn.dataset.feBulk;
       if (act === 'clear') { _feSelected.clear(); _feRender(); return; }
-      if (act === 'remove' && !confirm('Remove ' + _feSelected.size + ' flight(s)? They’re hidden everywhere except here, with Show removed.')) return;
-      const set = { part91: { part91: true }, part135: { part91: false }, remove: { excluded: true }, restore: { excluded: false } }[act];
-      _feBulk(sel => flightSetFlags(sel, set));
+      if (act === 'remove' && !confirm(bulkRemoveQuestion(_feSelected.size))) return;
+      _feBulk(sel => flightSetFlags(sel, BULK_FLAGS[act]));
     });
 
     // Deletes corrections that apply to no flight (row entryId), once confirmed, then

@@ -31,19 +31,33 @@ function Chip({ label, tone }: { label: string; tone: keyof typeof CHIP_TONES })
   );
 }
 
-/** One flight's row, also the duty log's (duty-list.tsx). */
-export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () => void }) {
+/**
+ * One flight's row, also the duty log's (duty-list.tsx). With checked (the list's Select
+ * mode), a check mark circle leads it: true or false, or null for a flight that can't be
+ * selected, which is dimmed and disabled.
+ */
+export function FlightRowView({ row, checked, onPress }: { row: FlightRow; checked?: boolean | null; onPress: () => void }) {
   const t = useTokens();
   const dim = { fontSize: 14, color: t['text-muted'] };
+  const selecting = checked !== undefined;
   return (
     <Pressable
       onPress={onPress}
+      disabled={checked === null}
+      accessibilityState={selecting ? { selected: !!checked, disabled: checked === null } : undefined}
       style={({ pressed }) => ({
-        gap: 2, paddingVertical: px(t['space-3']), paddingHorizontal: px(t['space-4']),
-        backgroundColor: pressed ? t['surface-hover'] : t['surface-1'],
+        flexDirection: 'row', alignItems: 'center', gap: px(t['space-3']),
+        paddingVertical: px(t['space-3']), paddingHorizontal: px(t['space-4']),
+        backgroundColor: pressed ? t['surface-hover'] : checked ? t['accent-surface'] : t['surface-1'],
         borderBottomWidth: 1, borderBottomColor: t['border-subtle'],
+        opacity: checked === null ? 0.4 : 1,
       })}
     >
+      {selecting && (
+        <SFIcon name={checked ? 'checkmark.circle.fill' : 'circle'} fallback={checked ? '●' : '○'} size={22}
+          color={checked ? t['accent'] : t['text-muted']} />
+      )}
+      <View style={{ flex: 1, gap: 2 }}>
       <Text style={{ fontSize: 16, fontWeight: '600', color: t['text-primary'] }}>
         {row.time}{row.timesEdited ? ' †' : ''}
         {!!row.duration && <Text style={{ fontWeight: '400', color: t['text-muted'] }}> {row.duration}</Text>}
@@ -57,6 +71,7 @@ export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () =>
       )}
       {!!row.assignment && <Text style={dim}>{row.assignment}</Text>}
       {row.remarks.map((r, i) => <Text key={i} style={{ ...dim, fontStyle: 'italic' }}>{r}</Text>)}
+      </View>
     </Pressable>
   );
 }
@@ -77,10 +92,19 @@ function useOpenDays(days: FlightDay[]): [OpenDays, (dayKey: string) => void] {
  * The flight list. Render it with the account as its key, so another account's list
  * starts over (its open days, its scroll).
  */
-export function FlightList({ days, filtered, empty, notice, onSelect, onMapDay, onRefresh }: {
+/** The list's Select mode: each row is checked or not, or can't be selected; bar replaces the notice. */
+export interface FlightSelection {
+  checked: (row: FlightRow) => boolean | null;
+  toggle: (row: FlightRow) => void;
+  bar: ReactElement;
+}
+
+export function FlightList({ days, filtered, selection, empty, notice, onSelect, onMapDay, onRefresh }: {
   days: FlightDay[];
   /** The filter is set: every day is open. */
   filtered: boolean;
+  /** In Select mode a tap checks a row instead of opening it, and days have no "Map all". */
+  selection: FlightSelection | null;
   empty: ReactElement;
   /** Above the days: when the trackers were last polled. */
   notice: string | null;
@@ -106,7 +130,7 @@ export function FlightList({ days, filtered, empty, notice, onSelect, onMapDay, 
       contentContainerStyle={days.length ? undefined : { flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       stickySectionHeadersEnabled
-      ListHeaderComponent={notice && days.length ? (
+      ListHeaderComponent={!days.length ? undefined : selection ? selection.bar : notice ? (
         <Text style={{ fontSize: 13, color: t['text-muted'], textAlign: 'center', paddingBottom: px(t['space-2']) }}>{notice}</Text>
       ) : undefined}
       renderSectionHeader={({ section }) => (
@@ -124,7 +148,7 @@ export function FlightList({ days, filtered, empty, notice, onSelect, onMapDay, 
               {section.count + (section.count === 1 ? ' flight' : ' flights')}
             </Text>
           </Pressable>
-          {section.mappable && (
+          {section.mappable && !selection && (
             <Pressable onPress={() => onMapDay(section.dayKey)} accessibilityRole="button" accessibilityLabel={'Map all of ' + section.title} hitSlop={8}
               style={({ pressed }) => ({ flexDirection: 'row', alignItems: 'center', gap: 4, opacity: pressed ? 0.5 : 1 })}>
               <SFIcon name="map" fallback="⌖" size={13} color={t['accent']} />
@@ -133,7 +157,9 @@ export function FlightList({ days, filtered, empty, notice, onSelect, onMapDay, 
           )}
         </View>
       )}
-      renderItem={({ item }) => <FlightRowView row={item} onPress={() => onSelect(item)} />}
+      renderItem={({ item }) => selection
+        ? <FlightRowView row={item} checked={selection.checked(item)} onPress={() => selection.toggle(item)} />
+        : <FlightRowView row={item} onPress={() => onSelect(item)} />}
       ListEmptyComponent={empty}
     />
   );
