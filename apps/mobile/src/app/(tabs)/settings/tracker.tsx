@@ -17,7 +17,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import { createTracker, testTrackerFeed, type Tracker } from '@wingbeat/core/api/trackers';
 import {
-  aircraftLabel, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
+  aircraftLabel, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
   trackerCreateQuestion, trackerCreateRequest, trackerUpdateRequest, type TrackerFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
@@ -154,8 +154,11 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
   const { reload } = useBootstrap();
   const [busy, run] = useBusy();
   const state = useTrackerFields(null, aircraft, pilots);
-  const [testStatus, setTestStatus] = useState('');
+  const [test, setTest] = useState<{ status: string; feed: string } | null>(null);
   const [testing, setTesting] = useState(false);
+  // A test's answer is for the URL and access code it checked, so it's hidden once they change.
+  const feed = state.fields.sourceUrl + '\n' + state.fields.accessCode;
+  const testStatus = test?.feed === feed ? test.status : '';
 
   const body = trackerCreateRequest(NEW_TYPE, state.fields);
   const create = () => body && run('Couldn’t add the tracker', async () => {
@@ -170,15 +173,16 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
     Alert.alert('No Assignment', question, [{ text: 'Cancel', style: 'cancel' }, { text: 'Add Anyway', onPress: create }]);
   };
 
-  const test = async () => {
+  const testFeed = async () => {
+    const show = (status: string) => setTest({ status, feed });
     const req = testFeedRequest(state.fields);
-    if (!req) { setTestStatus(TEST_FEED_NO_URL); return; }
+    if (!req) { show(TEST_FEED_NO_URL); return; }
     setTesting(true);
-    setTestStatus('Checking the feed…');
+    show(TEST_FEED_CHECKING);
     try {
-      setTestStatus(testFeedResult(tz, await testTrackerFeed(client, req)));
+      show(testFeedResult(tz, await testTrackerFeed(client, req)));
     } catch (err) {
-      setTestStatus(testFeedError(err));
+      show(testFeedError(err));
     } finally {
       setTesting(false);
     }
@@ -188,12 +192,12 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
     <>
       <Stack.Screen options={{ title: 'New Tracker' }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !body} onPress={add}>Add</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button variant="done" disabled={busy || testing || !body} onPress={add}>Add</Stack.Toolbar.Button>
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <TrackerFieldSections type={NEW_TYPE} state={state} editing={false}>
-            <Button label="Test Feed" systemImage="antenna.radiowaves.left.and.right" modifiers={[disabled(testing)]} onPress={test} />
+            <Button label="Test Feed" systemImage="antenna.radiowaves.left.and.right" modifiers={[disabled(testing)]} onPress={testFeed} />
             {!!testStatus && <Text>{testStatus}</Text>}
           </TrackerFieldSections>
         </Form>

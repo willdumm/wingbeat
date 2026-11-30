@@ -53,7 +53,7 @@ export default function TrackersScreen() {
     );
   };
 
-  const add = isAdmin && (
+  const addButton = isAdmin && (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="plus" accessibilityLabel="Add Tracker" onPress={() => router.push('/settings/tracker')} />
     </Stack.Toolbar>
@@ -61,7 +61,7 @@ export default function TrackersScreen() {
   if (trackers.length === 0) {
     return (
       <>
-        {add}
+        {addButton}
         <EmptyState title="No Trackers" systemImage="antenna.radiowaves.left.and.right"
           description={isAdmin ? 'Tap + to add one. Add aircraft and pilots first, so new flights are assigned automatically.' : 'An admin adds them.'} />
       </>
@@ -69,7 +69,7 @@ export default function TrackersScreen() {
   }
   return (
     <>
-      {add}
+      {addButton}
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <Section footer={<Text>{isAdmin

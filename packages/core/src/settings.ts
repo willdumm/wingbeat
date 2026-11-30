@@ -207,6 +207,9 @@ export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode
 /** Test Feed's status line before it can run. */
 export const TEST_FEED_NO_URL = 'Enter the MapShare URL first.';
 
+/** Test Feed's status line while it runs. */
+export const TEST_FEED_CHECKING = 'Checking the feed…';
+
 const feedDidntWork = (why: string) =>
   'The feed didn’t work: ' + why + '. Check the URL and, if the MapShare page has one, the password.';
 

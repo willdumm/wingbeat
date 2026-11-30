@@ -265,6 +265,7 @@ Object.assign(globalThis, {
   testFeedResult: (r: trackersApi.TestFeedResponse) => settings.testFeedResult(tz(), r),
   testFeedError: settings.testFeedError,
   TEST_FEED_NO_URL: settings.TEST_FEED_NO_URL,
+  TEST_FEED_CHECKING: settings.TEST_FEED_CHECKING,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──

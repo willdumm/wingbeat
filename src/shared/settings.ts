@@ -2912,7 +2912,7 @@ export function settingsModalScript(): string {
       if (!body) { status.textContent = TEST_FEED_NO_URL; return; }
       const btn = document.getElementById('settings-add-test');
       btn.disabled = true;
-      status.textContent = 'Checking the feed…';
+      status.textContent = TEST_FEED_CHECKING;
       try {
         status.textContent = testFeedResult(await testTrackerFeed(body));
       } catch (err) {
