@@ -1,4 +1,5 @@
 import { FALLBACK_BASEMAP, overlayDefaultEnabled } from '@wingbeat/core/basemaps';
+import { MAP_COLOR_CHANNELS, MAP_COLOR_DEFAULT, MAP_COLOR_RANGE, MAP_COLOR_STEP } from '@wingbeat/core/map-style';
 import { MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings';
 import { icon } from './icons';
 
@@ -224,55 +225,38 @@ export function sharedMapControlsStyles(): string {
 }
 
 /**
- * Local (per-device) map color-correction channels, stored per-layer in
- * `ft_map_layer_colors` — intentionally NOT synced to D1/server settings. Each value is
- * a CSS filter percentage (100 = no correction, also the reset-to-default value).
+ * Local (per-device) map color corrections, stored per basemap in `ft_map_layer_colors`
+ * (core's MapColors) — intentionally NOT synced to D1/server settings. The channels, their
+ * range and what a stored value means are core's (map-style: MAP_COLOR_CHANNELS, parseMapColors,
+ * withMapColor); the pre-per-layer `ft_map_color_*` keys are read here only.
  */
-const MAP_COLOR_MIN = 0;
-const MAP_COLOR_MAX = 200;
-const MAP_COLOR_DEFAULT = 100;
-const MAP_COLOR_CHANNELS = [
-  { id: 'sat', legacyKey: 'ft_map_color_sat', label: 'Saturation' },
-  { id: 'con', legacyKey: 'ft_map_color_con', label: 'Contrast' },
-  { id: 'bri', legacyKey: 'ft_map_color_bri', label: 'Brightness' },
-] as const;
+const LEGACY_MAP_COLOR_KEYS = { sat: 'ft_map_color_sat', con: 'ft_map_color_con', bri: 'ft_map_color_bri' } as const;
 
 /**
  * JS defining `_ftLayerColor(id)`, which reads a layer's stored correction (falling
  * back to the pre-per-layer `ft_map_color_*` keys for `id === 'map'`, since that's the
- * only layer the old global correction ever visually applied to).
+ * only layer the old global correction ever visually applied to), and `_ftStoredLayerColors()`
+ * and `_ftUnsetLayerColor(id)`, which it and _ftSetLayerColor() share.
  */
 function layerColorReadLogic(): string {
   return `
-    function _ftLayerColor(id) {
-      var raw = localStorage.getItem('${MAP_LAYER_COLORS_KEY}');
-      var all = {};
-      try { all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
-      var stored = all[id];
-      if (stored) {
-        return {
-          sat: typeof stored.sat === 'number' ? stored.sat : ${MAP_COLOR_DEFAULT},
-          con: typeof stored.con === 'number' ? stored.con : ${MAP_COLOR_DEFAULT},
-          bri: typeof stored.bri === 'number' ? stored.bri : ${MAP_COLOR_DEFAULT},
-        };
-      }
-      if (id === 'map') {
-        var legacySat = localStorage.getItem('${MAP_COLOR_CHANNELS[0].legacyKey}');
-        var legacyCon = localStorage.getItem('${MAP_COLOR_CHANNELS[1].legacyKey}');
-        var legacyBri = localStorage.getItem('${MAP_COLOR_CHANNELS[2].legacyKey}');
-        if (legacySat !== null || legacyCon !== null || legacyBri !== null) {
-          var pSat = parseFloat(legacySat);
-          var pCon = parseFloat(legacyCon);
-          var pBri = parseFloat(legacyBri);
-          return {
-            sat: !isNaN(pSat) ? pSat : ${MAP_COLOR_DEFAULT},
-            con: !isNaN(pCon) ? pCon : ${MAP_COLOR_DEFAULT},
-            bri: !isNaN(pBri) ? pBri : ${MAP_COLOR_DEFAULT},
-          };
-        }
-      }
-      return { sat: ${MAP_COLOR_DEFAULT}, con: ${MAP_COLOR_DEFAULT}, bri: ${MAP_COLOR_DEFAULT} };
+    function _ftStoredLayerColors() {
+      try { return parseMapColors(JSON.parse(localStorage.getItem('${MAP_LAYER_COLORS_KEY}') || 'null')); } catch (_) { return {}; }
     }
+
+    // What a layer never adjusted shows: the default, or for 'map' the old global setting.
+    function _ftUnsetLayerColor(id) {
+      if (id !== 'map') return undefined;
+      var legacy = ${JSON.stringify(LEGACY_MAP_COLOR_KEYS)};
+      var stored = {};
+      Object.keys(legacy).forEach(function(ch) {
+        var n = parseFloat(localStorage.getItem(legacy[ch]));
+        if (!isNaN(n)) stored[ch] = n;
+      });
+      return Object.keys(stored).length ? parseMapColors({ map: stored }).map : undefined;
+    }
+
+    function _ftLayerColor(id) { return mapColorOf(_ftStoredLayerColors(), id, _ftUnsetLayerColor(id)); }
   `;
 }
 
@@ -281,7 +265,7 @@ function layerColorReadLogic(): string {
  * defines the per-layer color-correction helpers used by createMap() (maplibre.ts) and the
  * Settings → Appearance → Map colors row builder:
  *   _ftLayerColor(id)             — read a layer's correction (see layerColorReadLogic)
- *   _ftSetLayerColor(id, ch, val) — persist + reapply if this layer is the active one
+ *   _ftSetLayerColor(id, change)  — persist some channels (core's withMapColor) + reapply
  *   _ftApplyActiveLayerColor()    — restyle the page's maps
  *   _ftBuildColorSliders(el, id)  — fill `el` with the 3 sliders + reset button for `id`
  */
@@ -289,13 +273,8 @@ export function mapLayerColorRuntimeScript(): string {
   return `
     ${layerColorReadLogic()}
 
-    function _ftSetLayerColor(id, channel, val) {
-      var raw = localStorage.getItem('${MAP_LAYER_COLORS_KEY}');
-      var all = {};
-      try { all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
-      var cur = all[id] || _ftLayerColor(id);
-      cur[channel] = val;
-      all[id] = cur;
+    function _ftSetLayerColor(id, change) {
+      var all = withMapColor(_ftStoredLayerColors(), id, change, _ftUnsetLayerColor(id));
       localStorage.setItem('${MAP_LAYER_COLORS_KEY}', JSON.stringify(all));
       _ftApplyActiveLayerColor();
     }
@@ -305,7 +284,7 @@ export function mapLayerColorRuntimeScript(): string {
       _ftRestyleAll();
     }
 
-    var _ftColorChannels = [${MAP_COLOR_CHANNELS.map((ch) => `{ id: '${ch.id}', label: '${ch.label}' }`).join(', ')}];
+    var _ftColorChannels = ${JSON.stringify(MAP_COLOR_CHANNELS)};
 
     function _ftBuildColorSliders(container, layerId) {
       container.innerHTML = '';
@@ -320,18 +299,20 @@ export function mapLayerColorRuntimeScript(): string {
         controls.className = 'settings-map-color-row';
         var slider = document.createElement('input');
         slider.type = 'range';
-        slider.min = '${MAP_COLOR_MIN}';
-        slider.max = '${MAP_COLOR_MAX}';
-        slider.step = '5';
+        slider.min = '${MAP_COLOR_RANGE[0]}';
+        slider.max = '${MAP_COLOR_RANGE[1]}';
+        slider.step = '${MAP_COLOR_STEP}';
         slider.value = String(colors[ch.id]);
         var valueSpan = document.createElement('span');
         valueSpan.className = 'settings-map-color-value';
-        valueSpan.textContent = colors[ch.id] + '%';
+        valueSpan.textContent = mapColorPercent(colors[ch.id]);
         slider.addEventListener('input', function() {
-          var n = Math.max(${MAP_COLOR_MIN}, Math.min(${MAP_COLOR_MAX}, parseFloat(slider.value)));
+          var n = parseFloat(slider.value);
           if (isNaN(n)) return;
-          _ftSetLayerColor(layerId, ch.id, n);
-          valueSpan.textContent = n + '%';
+          var change = {};
+          change[ch.id] = n;
+          _ftSetLayerColor(layerId, change);
+          valueSpan.textContent = mapColorPercent(_ftLayerColor(layerId)[ch.id]);
         });
         controls.appendChild(slider);
         controls.appendChild(valueSpan);
@@ -346,7 +327,7 @@ export function mapLayerColorRuntimeScript(): string {
       resetBtn.className = 'btn-secondary';
       resetBtn.textContent = 'Reset to default';
       resetBtn.addEventListener('click', function() {
-        _ftColorChannels.forEach(function(ch) { _ftSetLayerColor(layerId, ch.id, ${MAP_COLOR_DEFAULT}); });
+        _ftSetLayerColor(layerId, ${JSON.stringify(MAP_COLOR_DEFAULT)});
         _ftBuildColorSliders(container, layerId);
       });
       resetWrap.appendChild(resetBtn);

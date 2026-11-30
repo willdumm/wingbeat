@@ -38,6 +38,7 @@ const bundle = await build({
       export { editHistoryScript } from './src/shared/edit-history';
       export { filterScript } from './src/shared/filters';
       export { maplibreRuntimeScript } from './src/shared/maplibre';
+      export { mapLayerColorRuntimeScript } from './src/shared/map-controls';
       export { settingsModalScript } from './src/shared/settings';
     `,
     resolveDir: ROOT,
@@ -100,6 +101,8 @@ const EXPORTS = [
   'TILE_LOOKUP_NO_URL', 'TILE_LOOKUP_BUSY', 'tileLookupResult', 'tileLookupError',
   'namedPointsList', 'namedPointFields', 'namedPointRequest', 'namedPointCreateRequest', 'namedPointDeleteQuestion',
   'RegionTopology', 'regionDeleteQuestion',
+  // map-controls.ts (the map colors' storage)
+  '_ftLayerColor', '_ftSetLayerColor',
   'maintenanceBadge', 'maintenanceStatusTone', 'maintenanceItemFields', 'maintenanceItemProblem', 'maintenanceItem', 'maintenanceItemRequest', 'maintenanceItemDeleteRequest', 'maintenanceItemDeleteQuestion',
 ];
 
@@ -134,6 +137,7 @@ export function loadEngine({ settings = {}, now = '2026-10-15 12:00' } = {}) {
     scripts.pilotDutyRenderScript(),
     scripts.editHistoryScript(),
     scripts.filterScript(),
+    scripts.mapLayerColorRuntimeScript(),
   ].join('\n');
   vm.runInContext(source, context, { filename: 'engine.js' });
   const api = vm.runInContext(`({ ${EXPORTS.join(', ')} })`, context);

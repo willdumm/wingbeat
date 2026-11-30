@@ -9,6 +9,7 @@ import { darkTokens } from '@wingbeat/core/tokens';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import { FLIGHT_EXPORT_ABOUT, FLIGHT_EXPORT_FORM_HINT } from '@wingbeat/core/flight-export';
+import { MAP_COLORS_ABOUT } from '@wingbeat/core/map-style';
 import {
   BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
   MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
@@ -116,7 +117,7 @@ function settingsPages(): SettingsPage[] {
                 </div>`)}
               ${settingsGroup('Map colors', `
                 <div class="settings-card">${mapLayersSettingsRowsMarkup()}</div>`, {
-                desc: '<p class="settings-section-desc">Adjust the colors of each basemap. Changes apply immediately, on every map. Admins choose which basemaps there are under Map content.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(MAP_COLORS_ABOUT)} Admins choose which basemaps there are under Map content.</p>`,
               })}`,
     },
     {

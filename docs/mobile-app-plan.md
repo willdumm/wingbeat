@@ -2536,7 +2536,7 @@ page the app hasn't built is hidden)
 | *This Device* | | | | |
 | Appearance: theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
 | Appearance: Show Duty (in the tab bar, per account on this phone) | Done (was "Show Duty in Tab Bar" in the account's section; under Appearance since step 2, as a setting kept on the phone) | `Toggle` | `Switch` `ListItem` | `duty-tab.ts` |
-| Appearance: map colors (per basemap) | Phase 11 | `Form`, `ColorPicker` | `ListItem`s | `basemaps` |
+| Appearance: map colors (per basemap) | Done (step 7: a Map Colors section on Appearance for the active account, one `DisclosureGroup` per raster basemap with Saturation, Contrast and Brightness sliders (0–200%, step 5) and Reset to Default; kept on the phone per account (prefs' `map-colors`) and drawn by every `LiveMap` as a slider moves; core's map-style decides the channels, range, parsing and changes (`MAP_COLOR_CHANNELS`, `parseMapColors`, `mapColorOf`, `withMapColor`, `colorCorrectedBasemaps`, `MAP_COLORS_ABOUT`), and the web's localStorage storage uses them) | `Form`, `Slider` | `ListItem`s | `map-style` |
 | Storage: clear the flight cache | Done ("Clear Flight Cache", with a confirmation, then a full download; on the Storage page since step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
 | Push Notifications (this device's subscriptions) | Done (per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; was Settings → Notifications, renamed and moved under This Device in step 2, route `settings/push`) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
 | *Your Account* | | | | |

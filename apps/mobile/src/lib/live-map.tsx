@@ -1,6 +1,6 @@
 /**
  * The map of the Live tab and the flight detail: the basemap and overlays the user picked
- * (core's map-style), points in their colors (each tracker's position as a plane turned to its
+ * (core's map-style), a raster basemap with this phone's Map Colors (Settings → Appearance), points in their colors (each tracker's position as a plane turned to its
  * course when `plane` is set, a ground trail's pilot as a hollow dot when `pilot` is, a
  * tapped track point as the web's arrow turned to its heading when `arrow` is, or a
  * flight's start and end, numbered when `label` is: end-markers.tsx) and tracks (each flight
@@ -30,7 +30,7 @@ import { ElevationChrome, ElevationLayers, useElevationTool } from './elevation-
 import { EndMarkers, endMarkerGroups, groupsKey, type EndMarker } from './end-markers';
 import { followWait, type TrackPick } from './live';
 import { MapTools, type MapTool } from './map-tools';
-import { chosenBasemap, defaultOverlayIds, mapStyle as buildMapStyle, type MapBasemap } from '@wingbeat/core/map-style';
+import { chosenBasemap, defaultOverlayIds, mapColorOf, mapStyle as buildMapStyle, parseMapColors, type MapBasemap } from '@wingbeat/core/map-style';
 import {
   MAP_IMAGE_IDS, arrowLayer, editorDotLayer, editorDraftLineLayer, planeLayer, positionLayer, regionFillLayer, regionOutlineLayer, trackLayer, trailLayer,
 } from '@wingbeat/core/map-layers';
@@ -141,6 +141,8 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
   const [choice, setChoice] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map') : null, parseMapChoice);
   const basemap = chosenBasemap(basemaps, choice.basemap);
   const onIds = choice.overlays ?? defaultOverlayIds(overlays, basemap?.id ?? null);
+  // Settings → Appearance's Map Colors.
+  const [colors] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map-colors') : null, parseMapColors);
 
   // A sheet opens at half the screen (map-sheet.tsx), so fits go in the half above it.
   const fitBottom = sheetHeight ? height / 2 : toolsBottom - gutter;
@@ -267,7 +269,8 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
     origin,
     pixelRatio,
     background: t['surface-2'],
-  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t]);
+    color: basemap?.kind === 'raster' ? mapColorOf(colors, basemap.id) : undefined,
+  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t, colors]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout)}>

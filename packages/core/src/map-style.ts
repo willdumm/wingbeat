@@ -92,6 +92,56 @@ export function mapColorPaint(c: MapColor): Record<string, number> {
   return paint;
 }
 
+/** A channel's range and slider step, in percent. */
+export const MAP_COLOR_RANGE = [0, 200] as const;
+export const MAP_COLOR_STEP = 5;
+/** No correction: each channel's default, and what Reset to default sets. */
+export const MAP_COLOR_DEFAULT: MapColor = { sat: 100, con: 100, bri: 100 };
+/** The channels, in Map colors' order. */
+export const MAP_COLOR_CHANNELS: { id: keyof MapColor; label: string }[] = [
+  { id: 'sat', label: 'Saturation' },
+  { id: 'con', label: 'Contrast' },
+  { id: 'bri', label: 'Brightness' },
+];
+/** Settings → Appearance's Map colors, as its description says (each client adds where the basemaps are chosen). */
+export const MAP_COLORS_ABOUT = 'Adjust the colors of each basemap. Changes apply immediately, on every map.';
+
+/** A device's color corrections, by basemap id (the web keeps them in localStorage, the app per account). */
+export type MapColors = Record<string, MapColor>;
+
+const clampMapColor = (v: number) => Math.max(MAP_COLOR_RANGE[0], Math.min(MAP_COLOR_RANGE[1], v));
+
+/** The corrections from whatever is stored: each basemap's channels that are numbers, in range; the rest are left to the default. */
+export function parseMapColors(stored: unknown): MapColors {
+  const all: MapColors = {};
+  if (!stored || typeof stored !== 'object' || Array.isArray(stored)) return all;
+  for (const [id, raw] of Object.entries(stored as Record<string, unknown>)) {
+    if (!raw || typeof raw !== 'object') continue;
+    const c = raw as Partial<Record<keyof MapColor, unknown>>;
+    const channel = (k: keyof MapColor) => (typeof c[k] === 'number' && Number.isFinite(c[k]) ? clampMapColor(c[k] as number) : MAP_COLOR_DEFAULT[k]);
+    all[id] = { sat: channel('sat'), con: channel('con'), bri: channel('bri') };
+  }
+  return all;
+}
+
+/** A basemap's correction; `unset` for one never adjusted (the default, or the web's older single setting). */
+export const mapColorOf = (all: MapColors, id: string, unset: MapColor = MAP_COLOR_DEFAULT): MapColor => all[id] ?? unset;
+
+/** The corrections with some of a basemap's channels changed (clamped to the range), the rest as mapColorOf has them. */
+export function withMapColor(all: MapColors, id: string, change: Partial<MapColor>, unset?: MapColor): MapColors {
+  const color = { ...mapColorOf(all, id, unset) };
+  for (const k of Object.keys(change) as (keyof MapColor)[]) color[k] = clampMapColor(change[k]!);
+  return { ...all, [id]: color };
+}
+
+export const isDefaultMapColor = (c: MapColor) => MAP_COLOR_CHANNELS.every((ch) => c[ch.id] === MAP_COLOR_DEFAULT[ch.id]);
+
+/** A channel's value as Map colors shows it: "105%". */
+export const mapColorPercent = (v: number) => v + '%';
+
+/** The basemaps Map colors lists: the raster ones (a vector basemap draws its own colors: MapTheme). */
+export const colorCorrectedBasemaps = (basemaps: MapBasemap[]) => basemaps.filter((b) => b.kind === 'raster');
+
 export interface MapStyleOptions {
   basemap: MapBasemap | null;
   /** The overlays that are on, in the bootstrap's order (drawn bottom to top). */
