@@ -14,7 +14,7 @@ import type { FlightExportOptions, FlightExportRow } from '@wingbeat/core/flight
 import type { FlightCorrection, FlightEditField } from '@wingbeat/core/flight-edits';
 import * as time from '@wingbeat/core/time';
 import * as duty from '@wingbeat/core/duty';
-import type { ComputeDutyDataOptions, DutyData, DutyDay, DutyInputFlight, DutyInterval } from '@wingbeat/core/duty';
+import type { ComputeDutyDataOptions, DefaultDuty, DutyData, DutyDay, DutyInputFlight, DutyInterval } from '@wingbeat/core/duty';
 import * as dutyPdf from '@wingbeat/core/duty-pdf';
 import * as corrections from '@wingbeat/core/corrections';
 import type { FlightFormFields, FlightFormTarget, FlightFormValues, FlightSaveOptions } from '@wingbeat/core/corrections';
@@ -234,7 +234,7 @@ Object.assign(globalThis, {
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
   // ── settings: the tracker history import's windows, the timezone-change warning, the
-  //    Account page's device and email rows ──
+  //    Account page's device and email rows, the Pilots page's ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   timezoneChangeWarning: settings.timezoneChangeWarning,
@@ -243,6 +243,8 @@ Object.assign(globalThis, {
   deviceRenameRequest: settings.deviceRenameRequest,
   pendingEmailDetail: (pending: { expires_at: number }) => settings.pendingEmailDetail(tz(), pending),
   emailAddRequest: settings.emailAddRequest,
+  pilotDetail: (pilot: { default_duties: DefaultDuty[] }) => settings.pilotDetail(tz(), now(), pilot),
+  pilotNameRequest: settings.pilotNameRequest,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──

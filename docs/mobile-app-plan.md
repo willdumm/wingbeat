@@ -2547,7 +2547,7 @@ page the app hasn't built is hidden)
 | Get Started\* (setup checklist; shown until it has nothing left) | Phase 11, step 4 | a `List` with checkmarks | same | — |
 | General\* (name, timezone with its warning, default map view) | Phase 11, step 4 | `Form`, `Picker`; the map view from a map | `ListItem`s, `ExposedDropdownMenuBox` | `settings` |
 | Aircraft (add, edit, hobbs and tach) | Phase 11, step 3 | a `List` of rows, each pushing a `Form` | `ListItem` screens | the settings request schemas |
-| Pilots | Phase 11, step 3 | same | same | the settings request schemas |
+| Pilots | Done (step 3: bootstrap’s pilots with today’s default duty and a Hidden tag, reloaded after each change; an admin’s tap opens the pilot’s page (name, Shown, a Duty Log link) and + adds one; touch and hold or swipe for the duty log or Hide/Show; everyone else’s tap opens the duty log; core’s `pilotDetail` / `pilotNameRequest`, which the web uses too) | a `List` of rows, each pushing a `Form` | `ListItem` screens | the settings request schemas |
 | Trackers (add, edit, test a feed) | Phase 11, step 3 | same | same | the settings request schemas |
 | Users\* and invites (with the "Add phone" QR code) | Phase 11, step 4 | a `Form`; the QR code in a sheet, `ShareLink` | same | — |
 | Duty Limits\* (the §135.267 method, from a date) | Phase 11, step 4 | `Form`, `Picker`, `DatePicker` | `ListItem`s | `duty` |

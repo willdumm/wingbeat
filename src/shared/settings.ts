@@ -3014,10 +3014,7 @@ export function settingsModalScript(): string {
         return;
       }
       for (const p of pilotList) {
-        // The default in force today (dutyDefaultOn, pilot-duty.ts); its dated list is
-        // edited from the duty log.
-        const def = dutyDefaultOn(p.default_duties, unixToTzDateStr(Math.floor(Date.now() / 1000)));
-        const row = _settingsRow(p.name, def ? 'Default duty ' + def.duty_start + '–' + def.duty_end : '', { inactive: !p.active });
+        const row = _settingsRow(p.name, pilotDetail(p), { inactive: !p.active });
         const openDuty = () => openPilotDuty(p.id, p.name);
         _settingsFinishRow(row, {
           chip: p.active ? null : 'hidden',
@@ -3060,12 +3057,12 @@ export function settingsModalScript(): string {
           '<button class="settings-action-btn settings-cancel-btn">Cancel</button>' +
         '</div>';
       form.querySelector('.save-edit-btn').addEventListener('click', async () => {
-        const name = form.querySelector('.edit-pilot-name').value.trim();
-        if (!name) return;
+        const body = pilotNameRequest(form.querySelector('.edit-pilot-name').value);
+        if (!body) return;
         const errorEl = form.querySelector('.edit-pilot-error');
         try {
-          await updatePilot(pilot.id, { name });
-          pilot.name = name;
+          await updatePilot(pilot.id, body);
+          pilot.name = body.name;
           // Manual flights show the pilot by name.
           flightStore.setPilots(pilotList);
           renderSettingsPilotList();
@@ -3080,11 +3077,11 @@ export function settingsModalScript(): string {
     }
 
     document.getElementById('settings-add-pilot-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-add-pilot-name').value.trim();
-      if (!name) return;
+      const body = pilotNameRequest(document.getElementById('settings-add-pilot-name').value);
+      if (!body) return;
       try {
-        const d = await createPilot({ name });
-        pilotList.push({ id: d.id, name, active: true, default_duties: [] });
+        const d = await createPilot(body);
+        pilotList.push({ id: d.id, name: body.name, active: true, default_duties: [] });
         flightStore.setPilots(pilotList);
         document.getElementById('settings-add-pilot-name').value = '';
         document.getElementById('settings-add-pilot').open = false;

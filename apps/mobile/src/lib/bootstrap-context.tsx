@@ -1,8 +1,9 @@
 /**
  * The active account's GET /api/bootstrap, loaded when the account changes and on return to
- * the foreground, and the version handshake it answers (handshake.ts).
+ * the foreground, and on reload (after a Settings page changes what it lists: the pilots, say),
+ * and the version handshake it answers (handshake.ts).
  */
-import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { getBootstrap, type BootstrapResponse } from '@wingbeat/core/api/bootstrap';
 import { useAccounts } from './accounts-context';
@@ -13,9 +14,11 @@ interface BootstrapValue {
   bootstrap: BootstrapResponse | null;
   /** null until the server has answered. */
   handshake: Handshake | null;
+  /** Loads it again; a failure keeps the last answer and throws. */
+  reload: () => Promise<void>;
 }
 
-const BootstrapContext = createContext<BootstrapValue>({ bootstrap: null, handshake: null });
+const BootstrapContext = createContext<BootstrapValue>({ bootstrap: null, handshake: null, reload: async () => {} });
 
 export function BootstrapProvider({ children }: { children: ReactNode }) {
   const { client } = useAccounts();
@@ -24,20 +27,22 @@ export function BootstrapProvider({ children }: { children: ReactNode }) {
   // account (AccountUserSync would save the old instance's name and user onto it).
   const [loaded, setLoaded] = useState<{ client: typeof client; bootstrap: BootstrapResponse } | null>(null);
   const bootstrap = loaded && loaded.client === client ? loaded.bootstrap : null;
+  const reloadRef = useRef(async () => {});
 
   useEffect(() => {
     setLoaded(null);
     if (!client) return;
     let current = true;
+    const load = () => getBootstrap(client).then((b) => { if (current) setLoaded({ client, bootstrap: b }); });
+    reloadRef.current = load;
     // A failed load keeps the last answer; the next foreground tries again.
-    const load = () => getBootstrap(client).then((b) => { if (current) setLoaded({ client, bootstrap: b }); }, () => {});
-    load();
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') load(); });
-    return () => { current = false; sub.remove(); };
+    load().catch(() => {});
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') load().catch(() => {}); });
+    return () => { current = false; sub.remove(); reloadRef.current = async () => {}; };
   }, [client]);
 
   return (
-    <BootstrapContext.Provider value={{ bootstrap, handshake: bootstrap && handshake(bootstrap) }}>
+    <BootstrapContext.Provider value={{ bootstrap, handshake: bootstrap && handshake(bootstrap), reload: () => reloadRef.current() }}>
       {children}
     </BootstrapContext.Provider>
   );

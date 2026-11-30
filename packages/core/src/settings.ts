@@ -1,13 +1,15 @@
 /**
  * The settings page's logic: the tracker history import's month windows and default start
  * date, in operator days; the warning before a timezone change moves the duty log's records
- * (docs/mobile-app-plan.md, "Times and the operator's timezone"); and the Account page's
- * device and email rows and request bodies. The modal itself, and its requests
- * (api/settings.ts, api/trackers.ts, …), stay with the page.
+ * (docs/mobile-app-plan.md, "Times and the operator's timezone"); the Account page's device
+ * and email rows and request bodies; and the Pilots page's rows and name. The modal itself,
+ * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
+import { dutyDefaultOn, type DefaultDuty } from './duty';
 import { fmtTzDate, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { SessionRenameRequest } from './api/me-requests';
 import type { EmailAddRequest } from './api/users-requests';
+import type { PilotCreateRequest } from './api/pilots-requests';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
 export interface ImportWindow {
@@ -88,4 +90,18 @@ export const pendingEmailDetail = (tz: string, pending: { expires_at: number }):
 export function emailAddRequest(input: string): EmailAddRequest | null {
   const email = input.trim();
   return email ? { email } : null;
+}
+
+// ── Pilots ──
+
+/** Under a pilot's name: the default duty in force today; its dated list is edited from the duty log. */
+export function pilotDetail(tz: string, now: number, pilot: { default_duties: DefaultDuty[] }): string {
+  const def = dutyDefaultOn(pilot.default_duties, unixToTzDateStr(tz, now));
+  return def ? 'Default duty ' + def.duty_start + '–' + def.duty_end : '';
+}
+
+/** A pilot's name as adding or renaming one sends it, trimmed, or null for a blank field (nothing to send). */
+export function pilotNameRequest(input: string): Required<PilotCreateRequest> | null {
+  const name = input.trim();
+  return name ? { name } : null;
 }

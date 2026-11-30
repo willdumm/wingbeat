@@ -8,12 +8,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 import {
-  Button, ContextMenu, Form, HStack, Host, Image, ProgressView, Section, Spacer, SwipeActions, Text, TextField, VStack,
-  type TextFieldRef,
+  Button, ContextMenu, Form, Host, Image, ProgressView, Section, SwipeActions, Text, TextField, type TextFieldRef,
 } from '@expo/ui/swift-ui';
 import {
-  autocorrectionDisabled, disabled, font, foregroundStyle, keyboardType, onSubmit, submitLabel,
-  textContentType, textInputAutocapitalization,
+  autocorrectionDisabled, disabled, keyboardType, onSubmit, submitLabel, textContentType, textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import {
   addMyEmail, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
@@ -23,42 +21,17 @@ import { deviceDetail, deviceLabel, deviceRenameRequest, emailAddRequest, pendin
 import { DELETE_ACCOUNT_KEEPS, useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
+import { DetailRow, RowTag } from '@/lib/detail-row';
 import { Placeholder } from '@/lib/placeholder';
 import { useTokens } from '@/lib/theme';
-import { useBusy, type RunAction } from '@/lib/use-busy';
+import { confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useLoaded, type Loaded } from '@/lib/use-loaded';
-
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
-const FOOTNOTE = font({ textStyle: 'footnote' });
-
-/** A row's title with its detail under it, and anything trailing at the right. */
-function DetailRow({ title, detail, trailing }: { title: string; detail?: string; trailing?: ReactNode }) {
-  return (
-    <HStack>
-      <VStack alignment="leading" spacing={2}>
-        <Text modifiers={[PRIMARY]}>{title}</Text>
-        {!!detail && <Text modifiers={[FOOTNOTE, SECONDARY]}>{detail}</Text>}
-      </VStack>
-      <Spacer />
-      {trailing}
-    </HStack>
-  );
-}
 
 /** A section's rows once loaded; a spinner until then, or why the load failed. */
 function LoadedRows<T>({ loaded, what, children }: { loaded: Loaded<T>; what: string; children: (data: T) => ReactNode }) {
   if (loaded.data) return children(loaded.data);
   if (loaded.failed) return <DetailRow title={`Couldn’t load ${what}`} detail={loaded.failed} />;
   return <ProgressView />;
-}
-
-/** A confirmation whose destructive button runs `action` (with `run`'s busy state and failure Alert). */
-function confirmDestructive(run: RunAction, title: string, message: string, label: string, failure: string, action: () => Promise<void>) {
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel' },
-    { text: label, style: 'destructive', onPress: () => run(failure, action) },
-  ]);
 }
 
 export default function AccountScreen() {
@@ -144,7 +117,7 @@ export default function AccountScreen() {
         <ContextMenu.Trigger>
           <Button onPress={() => rename(s)}>
             <DetailRow title={deviceLabel(s)} detail={deviceDetail(tz, s)}
-              trailing={s.id === thisSession ? <Text modifiers={[FOOTNOTE, SECONDARY]}>This Phone</Text> : undefined} />
+              trailing={s.id === thisSession ? <RowTag text="This Phone" /> : undefined} />
           </Button>
         </ContextMenu.Trigger>
       </ContextMenu>

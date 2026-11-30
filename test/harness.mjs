@@ -85,6 +85,7 @@ const EXPORTS = [
   // the core bundle (@wingbeat/core/settings, time's date formats)
   'trackerImportWindows', 'trackerImportDefaultFrom', 'timezoneChangeWarning', 'fmtTzDate', 'fmtTzDateTime',
   'deviceLabel', 'deviceDetail', 'deviceRenameRequest', 'pendingEmailDetail', 'emailAddRequest',
+  'pilotDetail', 'pilotNameRequest',
 ];
 
 /**

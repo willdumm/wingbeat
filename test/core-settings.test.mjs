@@ -1,8 +1,8 @@
 // @wingbeat/core/settings, imported directly: the tracker history import's month windows
 // and default start in operator days; the warning Settings > General shows before a
 // timezone change moves the duty log's records; and the Account page's device and email
-// rows and request bodies. The modal and its requests stay on the page (checked through the
-// shipped bundle at the end).
+// rows and request bodies; and the Pilots page's rows and name. The modal and its requests
+// stay on the page (checked through the shipped bundle at the end).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -87,6 +87,24 @@ describe('the Account page’s devices and email addresses', () => {
   });
 });
 
+describe('the Pilots page', () => {
+  const pilot = { default_duties: [
+    { effective_date: '2026-01-01', duty_start: '08:00', duty_end: '17:00' },
+    { effective_date: '2026-11-04', duty_start: null, duty_end: null },
+  ] };
+
+  test('a pilot’s row: the default duty in force on the operator’s today, or nothing', () => {
+    assert.equal(settings.pilotDetail(TZ, at('2026-11-03', '23:30'), pilot), 'Default duty 08:00–17:00');
+    assert.equal(settings.pilotDetail('UTC', at('2026-11-03', '23:30'), pilot), '');
+    assert.equal(settings.pilotDetail(TZ, at('2026-11-03'), { default_duties: [] }), '');
+  });
+
+  test('adding or renaming a pilot sends the name trimmed; a blank field sends nothing', () => {
+    assert.deepEqual(settings.pilotNameRequest('  Sam Lee '), { name: 'Sam Lee' });
+    assert.equal(settings.pilotNameRequest('  '), null);
+  });
+});
+
 test('reads the clock only from now, and the page’s globals bind the operator timezone and the clock', () => {
   const now = at('2026-11-03');
   const realNow = Date.now;
@@ -110,4 +128,7 @@ test('reads the clock only from now, and the page’s globals bind the operator 
   assert.deepEqual(plain(engine.deviceRenameRequest(' iPad ')), { device_name: 'iPad' });
   assert.equal(engine.pendingEmailDetail({ expires_at: now }), 'Verification link sent · Expires Nov 3, 2026');
   assert.deepEqual(plain(engine.emailAddRequest(' a@b.c ')), { email: 'a@b.c' });
+  assert.equal(engine.pilotDetail({ default_duties: [{ effective_date: '2026-11-03', duty_start: '07:00', duty_end: '15:00' }] }),
+    'Default duty 07:00–15:00');
+  assert.deepEqual(plain(engine.pilotNameRequest(' Sam ')), { name: 'Sam' });
 });
