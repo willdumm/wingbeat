@@ -2,7 +2,8 @@
  * The regions map editor's model, the web's and the app's: the regions as rings of shared
  * vertices, so a vertex two regions share moves with both, an edge they share gets a new
  * vertex in both, and a vertex dropped on another joins them. Each region is a ring of point
- * ids (a MultiPolygon is kept, but not editable here: its ring is null); `dirty` holds the
+ * ids (a MultiPolygon or a Polygon with holes is kept, but not editable here: its ring is null,
+ * so a save can't drop its other parts); `dirty` holds the
  * regions changed since they were loaded or saved, and `save` writes them. A region changed
  * while its write is out stays changed, for the next save.
  *
@@ -22,8 +23,9 @@ export interface EditorRegion {
   lid: string;
   dbId: number | null;
   name: string;
-  /** The vertices in order, not closed; null for a MultiPolygon. */
+  /** The vertices in order, not closed; null for a region the editor can't change (`shape` says why). */
   ring: string[] | null;
+  shape?: 'MultiPolygon' | 'Polygon with holes';
 }
 
 /** One region as GET /api/regions gives it. */
@@ -38,8 +40,8 @@ export const REGION_DRAW_HINT = 'Place the region’s corners. One placed on an 
 /** Next to a region whose vertices other regions share. */
 export const REGION_SHARED_HINT = 'Orange corners are shared with the regions next to this one, and move with them.';
 
-/** A MultiPolygon region can't be selected. */
-export const REGION_MULTIPOLYGON = 'This region is a MultiPolygon: change it by exporting and importing GeoJSON.';
+/** A region with a null ring (a MultiPolygon, or a Polygon with holes) can't be selected. */
+export const REGION_NOT_EDITABLE = 'This region has more than one ring (a MultiPolygon, or holes): change it by exporting and importing GeoJSON.';
 
 /** A ring can't lose a vertex below three. */
 export const REGION_MIN_VERTICES = 'A region needs at least 3 corners.';
@@ -48,9 +50,9 @@ export const REGION_MIN_VERTICES = 'A region needs at least 3 corners.';
 export const regionDeleteQuestion = (r: { name: string }): string =>
   r.name ? 'Delete “' + r.name + '”?' : 'Delete this new region?';
 
-/** Under a region's name in a list: a home base, and its corners (or that it's a MultiPolygon). */
+/** Under a region's name in a list: a home base, and its corners (or why it can't be changed here). */
 export function regionDetail(r: EditorRegion): string {
-  const corners = r.ring ? r.ring.length + ' corners' : 'MultiPolygon';
+  const corners = r.ring ? r.ring.length + ' corners' : r.shape ?? 'MultiPolygon';
   return isHomeBaseName(r.name) ? 'Home base · ' + corners : corners;
 }
 
@@ -104,12 +106,13 @@ export class RegionTopology {
       const lid = 'r' + this.nextRegion++;
       const dbId = f.properties.id ?? null;
       const name = f.properties.Name ?? '';
-      if (f.geometry.type !== 'Polygon') {
-        this.regions.push({ lid, dbId, name, ring: null });
+      const rings = f.geometry.coordinates as Ring[];
+      if (f.geometry.type !== 'Polygon' || rings.length > 1) {
+        this.regions.push({ lid, dbId, name, ring: null, shape: f.geometry.type === 'Polygon' ? 'Polygon with holes' : 'MultiPolygon' });
         continue;
       }
       const ring: string[] = [];
-      for (const [lon, lat] of (f.geometry.coordinates as Ring[])[0].slice(0, -1)) {
+      for (const [lon, lat] of rings[0].slice(0, -1)) {
         const key = lon.toFixed(7) + ',' + lat.toFixed(7);
         let pid = ids.get(key);
         if (!pid) {
@@ -119,7 +122,8 @@ export class RegionTopology {
         ring.push(pid);
         this.users.get(pid)!.add(lid);
       }
-      this.regions.push({ lid, dbId, name, ring });
+      // A point repeated in a row (to 1e-7°) is one vertex.
+      this.regions.push({ lid, dbId, name, ring: dedupeRing(ring) });
     }
   }
 
@@ -294,7 +298,10 @@ export class RegionTopology {
     this.touch(lid);
   }
 
-  /** Takes a region out of the editor (once it's deleted on the server, or before it was ever saved). */
+  /**
+   * Takes a region out of the editor (once it's deleted on the server, or before it was ever
+   * saved). Not while a save is out: a create in it would leave the region on the server.
+   */
   removeRegion(lid: string): void {
     const region = this.region(lid)!;
     for (const pid of region.ring ?? []) {

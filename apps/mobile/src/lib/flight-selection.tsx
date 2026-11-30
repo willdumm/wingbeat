@@ -7,7 +7,7 @@
  * progress can't be selected. The selection stays after an edit, as the web's does, less
  * the flights the list no longer shows.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Stack } from 'expo-router';
 import { setFlightAssignment, setFlightFlags } from '@wingbeat/core/api/corrections';
 import {
@@ -34,12 +34,16 @@ export function useFlightSelection(shown: Flight[], completed: Flight[]) {
   const { active } = useAccounts();
   const [selecting, setSelecting] = useState(false);
   const [ids, setIds] = useState<ReadonlySet<number>>(new Set());
-  useEffect(() => setSelecting(false), [active?.id]);
+  useEffect(() => {
+    setSelecting(false);
+    setIds(new Set());
+  }, [active?.id]);
 
   // Completed flights, and removed ones (to restore them).
   const completedIds = useMemo(() => new Set(completed.map((f) => f.id)), [completed]);
-  const canSelect = (f: { id: number; removed?: boolean; edit?: Flight['edit'] }) => completedIds.has(f.id) || !!f.removed || !!f.edit?.excluded;
-  const selectable = useMemo(() => shown.filter(canSelect), [shown, completedIds]);
+  const canSelect = useCallback((f: { id: number; removed?: boolean; edit?: Flight['edit'] }) =>
+    completedIds.has(f.id) || !!f.removed || !!f.edit?.excluded, [completedIds]);
+  const selectable = useMemo(() => shown.filter(canSelect), [shown, canSelect]);
   const selected = useMemo(() => selectable.filter((f) => ids.has(f.id)), [selectable, ids]);
   // A flight the list stops showing (the filter, a removal) leaves the selection, as the web's.
   useEffect(() => {

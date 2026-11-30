@@ -4,8 +4,6 @@
  * page it opened is ticked on the way back); the trackers, aircraft and pilots are the
  * bootstrap's. As on the web, a read that fails counts as nothing there.
  */
-import { useEffect, useRef } from 'react';
-import { useIsFocused } from 'expo-router';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getNamedPoints } from '@wingbeat/core/api/named-points';
 import { getRegions } from '@wingbeat/core/api/regions';
@@ -14,7 +12,7 @@ import { getInvites, getUsers } from '@wingbeat/core/api/users';
 import { getWebhooks } from '@wingbeat/core/api/webhooks';
 import { setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
 import { useBootstrap } from './bootstrap-context';
-import { useLoaded } from './use-loaded';
+import { useLoaded, useReloadOnFocus } from './use-loaded';
 
 type SetupReads = Omit<SetupData, 'trackers' | 'aircraft' | 'pilots'>;
 
@@ -58,12 +56,7 @@ export function useSetupSteps(force: boolean): SetupStep[] | null {
   const admin = bootstrap?.me.role === 'admin';
   const reads = useLoaded(admin ? (force ? loadSetupReads : loadSetupReadsUnlessHidden) : null);
 
-  const focused = useIsFocused();
-  const wasFocused = useRef(focused);
-  useEffect(() => {
-    if (focused && !wasFocused.current) reads.reload();
-    wasFocused.current = focused;
-  }, [focused]);
+  useReloadOnFocus(reads);
 
   if (!admin || !reads.data) return null;
   return setupSteps({

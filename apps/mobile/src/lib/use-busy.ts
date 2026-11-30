@@ -3,7 +3,7 @@
  * while the action runs, and shows an Alert titled `failure` with the error if it fails;
  * confirmDestructive asks first.
  */
-import { useCallback, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { Alert } from 'react-native';
 import { errorText } from './api';
 
@@ -11,14 +11,17 @@ export type RunAction = (failure: string, fn: () => Promise<void>) => Promise<vo
 
 export function useBusy(): [boolean, RunAction] {
   const [busy, setBusy] = useState(false);
+  // Runs in flight: busy until the last one ends (one run may start another).
+  const running = useRef(0);
   const run = useCallback<RunAction>(async (failure, fn) => {
+    running.current++;
     setBusy(true);
     try {
       await fn();
     } catch (err) {
       Alert.alert(failure, errorText(err));
     } finally {
-      setBusy(false);
+      if (--running.current === 0) setBusy(false);
     }
   }, []);
   return [busy, run];

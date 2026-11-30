@@ -9,6 +9,7 @@ import { useCallback, useState, useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
 
 // Each key's value (parsed) as last read or written, and the hooks to tell when it's written.
+// A key is always read with the one parse function prefs.ts gives it, so the cache holds one shape.
 const cache = new Map<string, unknown>();
 const listeners = new Map<string, Set<() => void>>();
 
@@ -32,10 +33,16 @@ function writeStored(key: string, value: unknown) {
   Storage.setItemAsync(key, JSON.stringify(value)).catch(() => {});
 }
 
-/** Removes keys from the store and from memory. */
-export function removeStored(keys: string[]): Promise<void> {
-  keys.forEach((k) => cache.delete(k));
-  return Storage.multiRemove(keys);
+/**
+ * Removes keys from the store, then from memory (a read meanwhile would cache the stored value
+ * again), and tells their hooks.
+ */
+export async function removeStored(keys: string[]): Promise<void> {
+  await Storage.multiRemove(keys);
+  for (const k of keys) {
+    cache.delete(k);
+    listeners.get(k)?.forEach((l) => l());
+  }
 }
 
 function subscribe(key: string, listener: () => void) {

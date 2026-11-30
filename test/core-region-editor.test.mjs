@@ -39,6 +39,20 @@ describe('loading', () => {
     assert.equal(t.dirty.size, 0);
   });
 
+  test('a Polygon with holes is kept but not editable (a save would drop the holes)', () => {
+    const t = new RegionTopology([{ type: 'Feature', properties: { id: 4, Name: 'Lake' },
+      geometry: { type: 'Polygon', coordinates: [box(-150, 57, -149, 58), box(-149.6, 57.4, -149.4, 57.6)] } }]);
+    assert.equal(t.regions[0].ring, null);
+    assert.equal(editor.regionDetail(t.regions[0]), 'Polygon with holes');
+    assert.equal(t.points.size, 0);
+  });
+
+  test('a corner repeated in a row is one vertex', () => {
+    const [a, b, c, d, closing] = box(-150, 57, -149, 58);
+    const t = new RegionTopology([feature(5, 'Twice', [a, b, b, c, d, closing])]);
+    assert.equal(t.regions[0].ring.length, 4);
+  });
+
   test('a MultiPolygon is kept, with no ring, and no shape', () => {
     const t = load();
     const islands = t.region(lids(t).Islands);

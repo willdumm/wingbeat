@@ -28,7 +28,7 @@ import { plural } from '@wingbeat/core/format';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import {
-  REGION_DRAW_HINT, REGION_MULTIPOLYGON, REGION_SHARED_HINT, RegionTopology, regionDeleteQuestion, regionDetail, regionsCount,
+  REGION_DRAW_HINT, REGION_NOT_EDITABLE, REGION_SHARED_HINT, RegionTopology, regionDeleteQuestion, regionDetail, regionsCount,
   type EditorRegion, type RegionPoint,
 } from '@wingbeat/core/region-editor';
 import { regionDisplayName } from '@wingbeat/core/regions';
@@ -134,7 +134,7 @@ export default function RegionsScreen() {
   // repeats it once that has rendered.
   const [leave, setLeave] = useState<(() => void) | null>(null);
   usePreventRemove(dirty && !leave, ({ repeat }) => {
-    // Another action is out (busy isn't counted, so a second would end it early): stay.
+    // Another action is out (a save on top of it would be a second): stay.
     if (busy) return;
     const go = () => setLeave(() => repeat);
     if (!topo || !client) { go(); return; }
@@ -162,7 +162,7 @@ export default function RegionsScreen() {
 
   const select = (lid: string) => {
     const r = topo?.region(lid);
-    if (!r?.ring) { Alert.alert('Can’t Change This Region Here', REGION_MULTIPOLYGON); return; }
+    if (!r?.ring) { Alert.alert('Can’t Change This Region Here', REGION_NOT_EDITABLE); return; }
     setMode({ kind: 'region', lid, corner: null });
     const ring = topo!.polygon(lid).coordinates[0];
     const lons = ring.map(([x]) => x), lats = ring.map(([, y]) => y);

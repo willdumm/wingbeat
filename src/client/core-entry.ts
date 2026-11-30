@@ -353,7 +353,7 @@ Object.assign(globalThis, {
   RegionTopology: regionEditor.RegionTopology,
   REGION_DRAW_HINT: regionEditor.REGION_DRAW_HINT,
   REGION_SHARED_HINT: regionEditor.REGION_SHARED_HINT,
-  REGION_MULTIPOLYGON: regionEditor.REGION_MULTIPOLYGON,
+  REGION_NOT_EDITABLE: regionEditor.REGION_NOT_EDITABLE,
   REGION_MERGE_REACH: regionEditor.REGION_MERGE_REACH,
   REGION_SNAP_REACH: regionEditor.REGION_SNAP_REACH,
   regionDeleteQuestion: regionEditor.regionDeleteQuestion,

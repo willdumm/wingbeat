@@ -419,7 +419,7 @@ export function regionsEditorScript(): string {
     function _rgSelectRegion(lid) {
       if (_rgMode !== 'select') return;
       if (!_rgTopo.region(lid).ring) {
-        _rgFlashStatus(REGION_MULTIPOLYGON, true, 4000);
+        _rgFlashStatus(REGION_NOT_EDITABLE, true, 4000);
         return;
       }
       _rgHidePanel();

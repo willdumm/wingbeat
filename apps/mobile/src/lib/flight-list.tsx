@@ -167,7 +167,7 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
             <SFIcon name={section.open ? 'chevron.down' : 'chevron.right'} fallback={section.open ? '⌄' : '›'} size={12} color={t['text-muted']} />
             <Text style={{ flex: 1, fontSize: 14, fontWeight: '700', color: t['text-primary'] }}>{section.title}</Text>
             <Text style={{ fontSize: 13, color: t['text-muted'] }}>
-              {section.count + (section.count === 1 ? ' flight' : ' flights')}
+              {plural(section.count, 'flight', 'flights')}
             </Text>
           </Pressable>
           {section.mappable && !selection && (
