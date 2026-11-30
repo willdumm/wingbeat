@@ -1,10 +1,11 @@
 /**
  * What the app keeps between launches besides the accounts and the flights: the theme, which
- * tracker events this phone gets as Time Sensitive notifications, and
- * for each account the map's basemap and overlays and the basemaps' color corrections, the Live tab's pinned status card, the Flights tab's filter, whether the Duty tab shows, the Duty
- * log's pilot and the last copy of each pilot's duty records it fetched. Each is a
- * JSON value in expo-sqlite/kv-store (stored-state.ts) under a key from here, and its parse
- * function turns whatever is stored (nothing, or an older version's value) into a valid one.
+ * tracker events this phone gets as Time Sensitive notifications, and for each account the
+ * map's basemap and overlays and the basemaps' color corrections, the Live tab's pinned status
+ * card, the Flights tab's filter, whether the Duty tab shows, the Duty log's pilot and the last
+ * copy of each pilot's duty records it fetched. Each is a JSON value in expo-sqlite/kv-store
+ * (stored-state.ts) under a key from here, and its parse function turns whatever is stored
+ * (nothing, or an older version's value) into a valid one.
  */
 import { DutyLogResponse } from '@wingbeat/core/api/duty';
 import { DEFAULT_TIME_SENSITIVE, TRACKER_PUSH_EVENTS, type TrackerPushEvent } from '@wingbeat/core/api/push';

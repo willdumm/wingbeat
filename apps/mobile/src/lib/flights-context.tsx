@@ -17,6 +17,7 @@ import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
 import { accountFlightStore, staleFlightCacheKeys } from './flight-cache';
 import { staleAccountPrefKeys } from './prefs';
+import { removeStored } from './stored-state';
 
 interface FlightsValue {
   /** null without an active account, or until its cached copy has been read. */
@@ -50,7 +51,7 @@ export function FlightsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loaded) return;
     Storage.getAllKeys()
-      .then((keys) => Storage.multiRemove([...staleFlightCacheKeys(keys, accounts), ...staleAccountPrefKeys(keys, accounts)]))
+      .then((keys) => removeStored([...staleFlightCacheKeys(keys, accounts), ...staleAccountPrefKeys(keys, accounts)]))
       .catch(() => {});
   }, [loaded, accounts]);
 

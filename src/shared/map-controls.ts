@@ -265,7 +265,7 @@ function layerColorReadLogic(): string {
  * defines the per-layer color-correction helpers used by createMap() (maplibre.ts) and the
  * Settings → Appearance → Map colors row builder:
  *   _ftLayerColor(id)             — read a layer's correction (see layerColorReadLogic)
- *   _ftSetLayerColor(id, change)  — persist some channels (core's withMapColor) + reapply
+ *   _ftSetLayerColor(id, change)  — persist some channels (core's withMapColor) + reapply; returns the layer's correction
  *   _ftApplyActiveLayerColor()    — restyle the page's maps
  *   _ftBuildColorSliders(el, id)  — fill `el` with the 3 sliders + reset button for `id`
  */
@@ -277,6 +277,7 @@ export function mapLayerColorRuntimeScript(): string {
       var all = withMapColor(_ftStoredLayerColors(), id, change, _ftUnsetLayerColor(id));
       localStorage.setItem('${MAP_LAYER_COLORS_KEY}', JSON.stringify(all));
       _ftApplyActiveLayerColor();
+      return all[id];
     }
 
     function _ftApplyActiveLayerColor() {
@@ -311,8 +312,7 @@ export function mapLayerColorRuntimeScript(): string {
           if (isNaN(n)) return;
           var change = {};
           change[ch.id] = n;
-          _ftSetLayerColor(layerId, change);
-          valueSpan.textContent = mapColorPercent(_ftLayerColor(layerId)[ch.id]);
+          valueSpan.textContent = mapColorPercent(_ftSetLayerColor(layerId, change)[ch.id]);
         });
         controls.appendChild(slider);
         controls.appendChild(valueSpan);

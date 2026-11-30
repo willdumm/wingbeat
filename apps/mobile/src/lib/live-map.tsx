@@ -1,11 +1,11 @@
 /**
  * The map of the Live tab and the flight detail: the basemap and overlays the user picked
- * (core's map-style), a raster basemap with this phone's Map Colors (Settings → Appearance), points in their colors (each tracker's position as a plane turned to its
- * course when `plane` is set, a ground trail's pilot as a hollow dot when `pilot` is, a
- * tapped track point as the web's arrow turned to its heading when `arrow` is, or a
- * flight's start and end, numbered when `label` is: end-markers.tsx) and tracks (each flight
- * in progress, a day's flights, or the one flight; dotted when `trail` is set: a ground
- * trail). The map runs under the status bar, the header and the tab bar; along its top go a
+ * (core's map-style), the basemap in this phone's Map Colors (Settings → Appearance), points
+ * in their colors (each tracker's position as a plane turned to its course when `plane` is
+ * set, a ground trail's pilot as a hollow dot when `pilot` is, a tapped track point as the
+ * web's arrow turned to its heading when `arrow` is, or a flight's start and end, numbered
+ * when `label` is: end-markers.tsx) and tracks (each flight in progress, a day's flights, or
+ * the one flight; dotted when `trail` is set: a ground trail). The map runs under the status bar, the header and the tab bar; along its top go a
  * full-width bar (the status cards) or a floating overlay (the day banner), and the tools
  * (map-tools.tsx) at its bottom left, clear of them and of a sheet over its bottom (a
  * flight's details: map-sheet.tsx). The tools start with Layers, which picks the basemap and
@@ -30,7 +30,7 @@ import { ElevationChrome, ElevationLayers, useElevationTool } from './elevation-
 import { EndMarkers, endMarkerGroups, groupsKey, type EndMarker } from './end-markers';
 import { followWait, type TrackPick } from './live';
 import { MapTools, type MapTool } from './map-tools';
-import { chosenBasemap, defaultOverlayIds, mapColorOf, mapStyle as buildMapStyle, parseMapColors, type MapBasemap } from '@wingbeat/core/map-style';
+import { basemapColor, chosenBasemap, defaultOverlayIds, mapStyle as buildMapStyle, parseMapColors, type MapBasemap } from '@wingbeat/core/map-style';
 import {
   MAP_IMAGE_IDS, arrowLayer, editorDotLayer, editorDraftLineLayer, planeLayer, positionLayer, regionFillLayer, regionOutlineLayer, trackLayer, trailLayer,
 } from '@wingbeat/core/map-layers';
@@ -141,8 +141,10 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
   const [choice, setChoice] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map') : null, parseMapChoice);
   const basemap = chosenBasemap(basemaps, choice.basemap);
   const onIds = choice.overlays ?? defaultOverlayIds(overlays, basemap?.id ?? null);
-  // Settings → Appearance's Map Colors.
+  // Settings → Appearance's Map Colors. The style is rebuilt only when the basemap's own
+  // correction changes, not another basemap's.
   const [colors] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map-colors') : null, parseMapColors);
+  const color = basemapColor(basemap, colors);
 
   // A sheet opens at half the screen (map-sheet.tsx), so fits go in the half above it.
   const fitBottom = sheetHeight ? height / 2 : toolsBottom - gutter;
@@ -269,8 +271,8 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
     origin,
     pixelRatio,
     background: t['surface-2'],
-    color: basemap?.kind === 'raster' ? mapColorOf(colors, basemap.id) : undefined,
-  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t, colors]);
+    color,
+  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t, color?.sat, color?.con, color?.bri]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout)}>

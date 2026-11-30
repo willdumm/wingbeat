@@ -1,59 +1,67 @@
 /**
  * State kept in expo-sqlite/kv-store as JSON (the keys and parse functions are in prefs.ts).
  * It's read synchronously, so a screen starts with the stored value rather than flashing the
- * default; a write goes out in the background.
+ * default; a write goes out in the background. What's read or written is kept in memory by key,
+ * so every reader sees a write at once, a screen mounted later too (Appearance's map colors on
+ * the Live tab's map), without waiting for the store.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useState, useSyncExternalStore } from 'react';
 import Storage from 'expo-sqlite/kv-store';
 
+// Each key's value (parsed) as last read or written, and the hooks to tell when it's written.
+const cache = new Map<string, unknown>();
+const listeners = new Map<string, Set<() => void>>();
+
 export function readStored<T>(key: string, parse: (stored: unknown) => T): T {
-  try {
-    const s = Storage.getItemSync(key);
-    return parse(s == null ? undefined : JSON.parse(s));
-  } catch {
-    return parse(undefined);
+  if (!cache.has(key)) {
+    let value: T;
+    try {
+      const s = Storage.getItemSync(key);
+      value = parse(s == null ? undefined : JSON.parse(s));
+    } catch {
+      value = parse(undefined);
+    }
+    cache.set(key, value);
   }
+  return cache.get(key) as T;
 }
 
-// Each key's hooks, so a write shows in every screen that reads the key (Appearance's map
-// colors on the Live tab's map).
-const listeners = new Map<string, Set<(value: unknown) => void>>();
+function writeStored(key: string, value: unknown) {
+  cache.set(key, value);
+  listeners.get(key)?.forEach((l) => l());
+  Storage.setItemAsync(key, JSON.stringify(value)).catch(() => {});
+}
+
+/** Removes keys from the store and from memory. */
+export function removeStored(keys: string[]): Promise<void> {
+  keys.forEach((k) => cache.delete(k));
+  return Storage.multiRemove(keys);
+}
+
+function subscribe(key: string, listener: () => void) {
+  const set = listeners.get(key) ?? new Set();
+  listeners.set(key, set.add(listener));
+  return () => {
+    set.delete(listener);
+    if (!set.size) listeners.delete(key);
+  };
+}
+
+const noSubscription = () => () => {};
 
 /**
  * useState backed by the store under key, re-read when key changes (an account switch); a
- * write updates every hook on the same key. With a null key (no account) it's kept in memory only.
+ * write reaches every hook on the same key. With a null key (no account) it's kept in memory only.
  */
 export function useStoredState<T>(key: string | null, parse: (stored: unknown) => T): [T, (next: T | ((prev: T) => T)) => void] {
-  const read = (k: string | null) => (k ? readStored(k, parse) : parse(undefined));
-  const [state, setState] = useState(() => ({ key, value: read(key) }));
-  const current = state.key === key ? state : { key, value: read(key) };
-  if (current !== state) setState(current);
-
-  const latest = useRef(current);
-  latest.current = current;
-  const own = useRef<(value: unknown) => void>(null);
-  useEffect(() => {
-    if (!key) return;
-    const listener = (value: unknown) => {
-      latest.current = { key, value: value as T };
-      setState(latest.current);
-    };
-    own.current = listener;
-    const set = listeners.get(key) ?? new Set();
-    listeners.set(key, set.add(listener));
-    return () => {
-      set.delete(listener);
-      if (!set.size) listeners.delete(key);
-    };
-  }, [key]);
+  const [memory, setMemory] = useState(() => parse(undefined));
+  const value = useSyncExternalStore(
+    useCallback((listener: () => void) => (key ? subscribe(key, listener) : noSubscription()), [key]),
+    () => (key ? readStored(key, parse) : memory),
+  );
   const set = useCallback((next: T | ((prev: T) => T)) => {
-    const value = typeof next === 'function' ? (next as (prev: T) => T)(latest.current.value) : next;
-    latest.current = { key, value };
-    setState(latest.current);
-    if (!key) return;
-    listeners.get(key)?.forEach((l) => { if (l !== own.current) l(value); });
-    Storage.setItemAsync(key, JSON.stringify(value)).catch(() => {});
-  }, [key]);
-
-  return [current.value, set];
+    if (!key) { setMemory(next); return; }
+    writeStored(key, typeof next === 'function' ? (next as (prev: T) => T)(readStored(key, parse)) : next);
+  }, [key, parse]);
+  return [value, set];
 }

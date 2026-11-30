@@ -39,11 +39,16 @@ describe('mapColorOf and withMapColor', () => {
     assert.deepEqual(x.withMapColor({}, 'a', { sat: 90 }, { sat: 50, con: 60, bri: 70 }), { a: { sat: 90, con: 60, bri: 70 } });
   });
 
-  test('a reset stores the default, and isDefaultMapColor says so', () => {
-    const reset = x.withMapColor({ a: { sat: 10, con: 20, bri: 30 } }, 'a', x.MAP_COLOR_DEFAULT);
-    assert.deepEqual(reset, { a: DEFAULT });
-    assert.equal(x.isDefaultMapColor(reset.a), true);
-    assert.equal(x.isDefaultMapColor({ sat: 100, con: 105, bri: 100 }), false);
+  test('a reset stores the default (so the web’s older setting no longer shows through)', () => {
+    assert.deepEqual(x.withMapColor({ a: { sat: 10, con: 20, bri: 30 } }, 'a', x.MAP_COLOR_DEFAULT), { a: DEFAULT });
+  });
+
+  test('a basemap id is only ever its own entry, not an object’s built-in', () => {
+    assert.deepEqual(x.mapColorOf({}, 'constructor'), DEFAULT);
+    assert.deepEqual(x.mapColorOf({}, 'toString'), DEFAULT);
+    const parsed = x.parseMapColors(JSON.parse('{"__proto__": {"sat": 50}, "a": {"sat": 60}}'));
+    assert.equal(Object.getPrototypeOf(parsed), Object.prototype);
+    assert.deepEqual(Object.keys(parsed), ['a']);
   });
 });
 
@@ -54,6 +59,11 @@ test('Map colors lists the raster basemaps, and shows a value as a percent', () 
   });
   assert.deepEqual(x.colorCorrectedBasemaps(basemaps).map((b) => b.id), ['osm']);
   assert.equal(x.mapColorPercent(105), '105%');
+  const colors = { osm: { sat: 50, con: 100, bri: 100 }, alaska: { sat: 10, con: 10, bri: 10 } };
+  assert.deepEqual(x.basemapColor(basemaps.find((b) => b.id === 'osm'), colors), colors.osm);
+  assert.equal(x.basemapColor(basemaps.find((b) => b.id === 'alaska'), colors), undefined);
+  assert.equal(x.basemapColor(null, colors), undefined);
+  assert.match(x.mapColorsAbout('Map Content'), /under Map Content\.$/);
 });
 
 describe('the web’s map colors in localStorage', () => {
@@ -66,7 +76,7 @@ describe('the web’s map colors in localStorage', () => {
   test('a change is stored per basemap, through core, and restyles the maps', () => {
     const e = engine();
     assert.deepEqual(plain(e._ftLayerColor('osm')), DEFAULT);
-    e._ftSetLayerColor('osm', { sat: 300 });
+    assert.deepEqual(plain(e._ftSetLayerColor('osm', { sat: 300 })), { sat: 200, con: 100, bri: 100 });
     assert.deepEqual(JSON.parse(e.storage.get('ft_map_layer_colors')), { osm: { sat: 200, con: 100, bri: 100 } });
     assert.deepEqual(plain(e._ftLayerColor('osm')), { sat: 200, con: 100, bri: 100 });
     assert.equal(vm.runInContext('restyles', e.context), 1);

@@ -6,11 +6,12 @@
  */
 import { useState } from 'react';
 import { Button, DisclosureGroup, Form, HStack, Host, Section, Slider, Spacer, Text, Toggle, VStack } from '@expo/ui/swift-ui';
-import { disabled, monospacedDigit } from '@expo/ui/swift-ui/modifiers';
+import { monospacedDigit } from '@expo/ui/swift-ui/modifiers';
 import {
-  availableBasemaps, colorCorrectedBasemaps, isDefaultMapColor, MAP_COLOR_CHANNELS, MAP_COLOR_DEFAULT, MAP_COLOR_RANGE, MAP_COLOR_STEP,
-  MAP_COLORS_ABOUT, mapColorOf, mapColorPercent, parseMapColors, withMapColor,
+  availableBasemaps, colorCorrectedBasemaps, MAP_COLOR_CHANNELS, MAP_COLOR_DEFAULT, MAP_COLOR_RANGE, MAP_COLOR_STEP,
+  mapColorOf, mapColorPercent, mapColorsAbout, parseMapColors, withMapColor, type MapBasemap, type MapColor,
 } from '@wingbeat/core/map-style';
+import type { Account } from '@/lib/accounts';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
@@ -19,37 +20,47 @@ import { accountPrefKey, THEME_CHOICES } from '@/lib/prefs';
 import { useStoredState } from '@/lib/stored-state';
 import { useThemeChoice } from '@/lib/theme';
 
-function MapColorsSection() {
-  const { active } = useAccounts();
+/** A basemap's disclosure: a slider per channel, with its value, and Reset to Default. */
+function MapColorRow({ basemap, color, open, onOpen, onChange }: {
+  basemap: MapBasemap;
+  color: MapColor;
+  open: boolean;
+  onOpen: (open: boolean) => void;
+  onChange: (change: Partial<MapColor>) => void;
+}) {
+  return (
+    <DisclosureGroup isExpanded={open} onIsExpandedChange={onOpen}>
+      <DisclosureGroup.Label><Text>{basemap.label}</Text></DisclosureGroup.Label>
+      {MAP_COLOR_CHANNELS.map((ch) => (
+        <VStack key={ch.id} alignment="leading">
+          <HStack>
+            <Text>{ch.label}</Text>
+            <Spacer />
+            <Text modifiers={[monospacedDigit()]}>{mapColorPercent(color[ch.id])}</Text>
+          </HStack>
+          <Slider value={color[ch.id]} min={MAP_COLOR_RANGE[0]} max={MAP_COLOR_RANGE[1]} step={MAP_COLOR_STEP}
+            onValueChange={(v) => onChange({ [ch.id]: v })} />
+        </VStack>
+      ))}
+      <Button label="Reset to Default" onPress={() => onChange(MAP_COLOR_DEFAULT)} />
+    </DisclosureGroup>
+  );
+}
+
+function MapColorsSection({ account }: { account: Account }) {
   const { bootstrap } = useBootstrap();
-  const [colors, setColors] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map-colors') : null, parseMapColors);
-  const [open, setOpen] = useState<string | null>(null);
+  const [colors, setColors] = useStoredState(accountPrefKey(account.host, account.user.id, 'map-colors'), parseMapColors);
+  const [open, setOpen] = useState<string[]>([]);
   const basemaps = colorCorrectedBasemaps(availableBasemaps(bootstrap));
-  if (!active || !basemaps.length) return null;
+  if (!basemaps.length) return null;
 
   return (
-    <Section title="Map Colors" footer={<Text>{`${MAP_COLORS_ABOUT} For ${active.host}’s basemaps, which admins choose under Map Content.`}</Text>}>
-      {basemaps.map((b) => {
-        const color = mapColorOf(colors, b.id);
-        return (
-          <DisclosureGroup key={b.id} isExpanded={open === b.id} onIsExpandedChange={(isOpen) => setOpen(isOpen ? b.id : null)}>
-            <DisclosureGroup.Label><Text>{b.label}</Text></DisclosureGroup.Label>
-            {MAP_COLOR_CHANNELS.map((ch) => (
-              <VStack key={ch.id} alignment="leading">
-                <HStack>
-                  <Text>{ch.label}</Text>
-                  <Spacer />
-                  <Text modifiers={[monospacedDigit()]}>{mapColorPercent(color[ch.id])}</Text>
-                </HStack>
-                <Slider value={color[ch.id]} min={MAP_COLOR_RANGE[0]} max={MAP_COLOR_RANGE[1]} step={MAP_COLOR_STEP}
-                  onValueChange={(v) => setColors((all) => withMapColor(all, b.id, { [ch.id]: v }))} />
-              </VStack>
-            ))}
-            <Button label="Reset to Default" modifiers={[disabled(isDefaultMapColor(color))]}
-              onPress={() => setColors((all) => withMapColor(all, b.id, MAP_COLOR_DEFAULT))} />
-          </DisclosureGroup>
-        );
-      })}
+    <Section title="Map Colors" footer={<Text>{mapColorsAbout('Map Content')}</Text>}>
+      {basemaps.map((b) => (
+        <MapColorRow key={b.id} basemap={b} color={mapColorOf(colors, b.id)} open={open.includes(b.id)}
+          onOpen={(isOpen) => setOpen((ids) => (isOpen ? [...ids, b.id] : ids.filter((id) => id !== b.id)))}
+          onChange={(change) => setColors((all) => withMapColor(all, b.id, change))} />
+      ))}
     </Section>
   );
 }
@@ -70,7 +81,7 @@ export default function AppearanceScreen() {
             <Toggle label="Show Duty" isOn={dutyTab.shown} onIsOnChange={dutyTab.setShown} />
           </Section>
         )}
-        {active && !active.signedOut && <MapColorsSection />}
+        {active && !active.signedOut && <MapColorsSection account={active} />}
       </Form>
     </Host>
   );

@@ -246,6 +246,7 @@ Object.assign(globalThis, {
   mapColorOf: mapStyle.mapColorOf,
   withMapColor: mapStyle.withMapColor,
   mapColorPercent: mapStyle.mapColorPercent,
+  isColorCorrected: mapStyle.isColorCorrected,
   zoomFromStored: mapFeatures.zoomFromStored,
   zoomToStored: mapFeatures.zoomToStored,
   defaultMapView: mapFeatures.defaultMapView,
