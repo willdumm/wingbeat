@@ -17,6 +17,7 @@ import {
 } from '@wingbeat/core/flight-edits';
 import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import type { FilterState } from '@wingbeat/core/filters';
+import { isDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
 import { aircraftLabel } from '@wingbeat/core/settings';
 import { fmtTzTime, tzAddDays, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
 
@@ -58,6 +59,20 @@ export interface FlightDay {
   data: FlightRow[];
   /** A flight has a track, so the day has a map ("Map all"). */
   mappable: boolean;
+}
+
+/** A day as the list shows it: closed, it has no rows, and count keeps its flight count for the heading. */
+export interface FlightSection extends FlightDay {
+  open: boolean;
+  count: number;
+}
+
+/** days as the list shows them, which are open from core's flight-list (filtered: every day). */
+export function flightSections(days: FlightDay[], openDays: OpenDays, filtered: boolean): FlightSection[] {
+  return days.map((d) => {
+    const open = isDayOpen(openDays, d.dayKey, filtered);
+    return { ...d, open, count: d.data.length, data: open ? d.data : [] };
+  });
 }
 
 /** Whether the instance has aircraft and pilots, which decides whether a missing one reads "Unknown". */

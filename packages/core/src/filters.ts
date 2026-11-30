@@ -42,7 +42,7 @@ export function isFilterSet(s: FilterState): boolean {
   return !!(s.dateFrom || s.dateTo || s.trackerIds.length || s.pilotIds.length || s.aircraftTails.length);
 }
 
-const dayParts =(dateKey: string) => dateKey.split('-').map(Number) as [number, number, number];
+const dayParts = (dateKey: string) => dateKey.split('-').map(Number) as [number, number, number];
 
 /** Whether flight passes state's filters. */
 export function matchesFlight(

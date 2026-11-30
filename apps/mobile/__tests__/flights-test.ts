@@ -1,6 +1,7 @@
+import { NO_OPEN_DAYS, withDayOpen } from '@wingbeat/core/flight-list';
 import type { FlightCorrection, FlightEdit } from '@wingbeat/core/flight-edits';
 import {
-  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightRow, flightTrack,
+  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightRow, flightSections, flightTrack,
   customDateRange, presetDateRange, toggled, type Flight,
 } from '@/lib/flights';
 
@@ -52,6 +53,14 @@ test('days are operator days, newest first', () => {
     ['2026-07-02', 'Thu, Jul 2, 2026', [3], false],
     ['2026-07-01', 'Wed, Jul 1, 2026', [2, 1], true],
   ]);
+});
+
+test('sections: a closed day has no rows but keeps its count; filtered, every day is open', () => {
+  const days = flightDays(TZ, [flight({ id: 2, start_time: JUL1_0800 + 86400 }), flight({ id: 1 })], roster);
+  const openDays = withDayOpen(NO_OPEN_DAYS, days[0].dayKey, true);
+  const sections = flightSections(days, openDays, false);
+  expect(sections.map((s) => [s.open, s.count, s.data.length])).toEqual([[true, 1, 1], [false, 1, 0]]);
+  expect(flightSections(days, openDays, true).map((s) => s.data.length)).toEqual([1, 1]);
 });
 
 test('date presets count back from the operator day, today included', () => {

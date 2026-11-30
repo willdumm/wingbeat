@@ -152,10 +152,10 @@ export function dashboardScriptsFlightList(): string {
 
       const dayGroups = groupFlightsByDay(flights);
 
-      openDays = openDaysShown(openDays, dayGroups.map(g => g.dayKey));
+      dayOpenState = withDaysShown(dayOpenState, dayGroups.map(g => g.dayKey));
 
       for (const group of dayGroups) {
-        const isExpanded = isDayOpen(openDays, group.dayKey, isFiltered);
+        const isExpanded = isDayOpen(dayOpenState, group.dayKey, isFiltered);
 
         const chronoFlights = [...group.flights].reverse();
         const { heading, chevron } = buildFlightDayHeading(group, {
@@ -192,8 +192,8 @@ export function dashboardScriptsFlightList(): string {
 
         if (!isFiltered) {
           heading.addEventListener('click', () => {
-            const open = !openDays.open.has(group.dayKey);
-            openDays = openDaysWith(openDays, group.dayKey, open);
+            const open = !dayOpenState.open.has(group.dayKey);
+            dayOpenState = withDayOpen(dayOpenState, group.dayKey, open);
             body.style.display = open ? '' : 'none';
             chevron.setAttribute('data-open', open ? 'true' : 'false');
           });
@@ -214,9 +214,9 @@ export function dashboardScriptsFlightList(): string {
       const flight = findFlightByKey(allFlights, key);
       if (!flight) return false;
       lastUserInteractionTime = Date.now();
-      const opened = openDaysWith(openDays, dayKey(flight.start_time), true);
-      if (opened !== openDays) {
-        openDays = opened;
+      const opened = withDayOpen(dayOpenState, dayKey(flight.start_time), true);
+      if (opened !== dayOpenState) {
+        dayOpenState = opened;
         applyFilter();
       }
       const el = document.querySelector('.flight-item[data-id="' + flight.id + '"]');

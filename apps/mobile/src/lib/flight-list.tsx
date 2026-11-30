@@ -7,10 +7,10 @@
  * A corrected time or label has the web's †; a manual flight its "Manual" chip, a removed one
  * its "Removed" chip. Pull to refresh; with no flights, the empty state fills the screen.
  */
-import { useState, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
-import { isDayOpen, NO_OPEN_DAYS, openDaysShown, openDaysWith, type OpenDays } from '@wingbeat/core/flight-list';
-import type { FlightDay, FlightRow } from './flights';
+import { NO_OPEN_DAYS, withDaysShown, withDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
+import { flightSections, type FlightDay, type FlightRow } from './flights';
 import { SFIcon } from './map-tools';
 import { px, useTokens } from './theme';
 
@@ -61,26 +61,26 @@ export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () =>
   );
 }
 
-/**
- * The open days for days (newest first) and a toggle for one, starting over when owner
- * changes (another account's list).
- */
-function useOpenDays(days: FlightDay[], owner: string): [OpenDays, (dayKey: string) => void] {
-  const [state, setState] = useState({ owner, openDays: NO_OPEN_DAYS });
-  const shown = openDaysShown(state.owner === owner ? state.openDays : NO_OPEN_DAYS, days.map((d) => d.dayKey));
-  // Updated while rendering (React's "storing information from previous renders"), so new
-  // days are open on their first frame; shown is the same object once nothing is new.
-  if (state.owner !== owner || shown !== state.openDays) setState({ owner, openDays: shown });
-  const toggle = (dayKey: string) => setState((s) => ({ ...s, openDays: openDaysWith(s.openDays, dayKey, !s.openDays.open.has(dayKey)) }));
+/** The open days for days (newest first) and a toggle for one. */
+function useOpenDays(days: FlightDay[]): [OpenDays, (dayKey: string) => void] {
+  const [state, setState] = useState(NO_OPEN_DAYS);
+  const shown = withDaysShown(state, days.map((d) => d.dayKey));
+  // Updated while rendering (React's "storing information from previous renders"): an
+  // effect would draw new days closed for a frame first. shown is state itself once
+  // nothing is new, so this settles.
+  if (shown !== state) setState(shown);
+  const toggle = (dayKey: string) => setState((s) => withDayOpen(s, dayKey, !s.open.has(dayKey)));
   return [shown, toggle];
 }
 
-export function FlightList({ days, filtered, owner, empty, notice, onSelect, onMapDay, onRefresh }: {
+/**
+ * The flight list. Render it with the account as its key, so another account's list
+ * starts over (its open days, its scroll).
+ */
+export function FlightList({ days, filtered, empty, notice, onSelect, onMapDay, onRefresh }: {
   days: FlightDay[];
   /** The filter is set: every day is open. */
   filtered: boolean;
-  /** Whose flights (the account): the open days start over for another. */
-  owner: string;
   empty: ReactElement;
   /** Above the days: when the trackers were last polled. */
   notice: string | null;
@@ -90,12 +90,8 @@ export function FlightList({ days, filtered, owner, empty, notice, onSelect, onM
 }) {
   const t = useTokens();
   const [refreshing, setRefreshing] = useState(false);
-  const [openDays, toggleDay] = useOpenDays(days, owner);
-  // A closed day's section has no rows; count keeps its flight count for the heading.
-  const sections = days.map((d) => {
-    const open = isDayOpen(openDays, d.dayKey, filtered);
-    return { ...d, open, count: d.data.length, data: open ? d.data : [] };
-  });
+  const [openDays, toggleDay] = useOpenDays(days);
+  const sections = useMemo(() => flightSections(days, openDays, filtered), [days, openDays, filtered]);
   const refresh = () => {
     setRefreshing(true);
     // A failed refresh keeps what's shown; the screen's notice says so where it can tell.

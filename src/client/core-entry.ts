@@ -157,8 +157,8 @@ Object.assign(globalThis, {
   isFilterSet: filters.isFilterSet,
   // ── flight-list: which days the flight list shows open ──
   NO_OPEN_DAYS: flightList.NO_OPEN_DAYS,
-  openDaysShown: flightList.openDaysShown,
-  openDaysWith: flightList.openDaysWith,
+  withDaysShown: flightList.withDaysShown,
+  withDayOpen: flightList.withDayOpen,
   isDayOpen: flightList.isDayOpen,
   // ── live: the status cards' and Live view's rules (the threshold is the server's) ──
   trackerLiveData: live.trackerLiveData,

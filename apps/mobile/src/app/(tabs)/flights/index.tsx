@@ -42,9 +42,10 @@ export default function FlightsScreen() {
         <FilterToolbarButton filtered={filtered} onPress={() => router.push('/flights/filters')} />
       </Stack.Toolbar>
       <FlightList
+        // Another account's list starts over.
+        key={active?.id}
         days={days}
         filtered={filtered}
-        owner={active?.id ?? ''}
         // The dashboard's "updated" time: when the server last polled the trackers.
         notice={lastRefresh?.lastPolled ? 'Updated ' + relativeTime(now, lastRefresh.lastPolled) : null}
         // A removed flight opens its form, to restore it.
