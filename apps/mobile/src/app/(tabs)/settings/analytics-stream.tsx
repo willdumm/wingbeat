@@ -12,7 +12,7 @@ import { Form, Host, RNHostView, Section, Text, Toggle } from '@expo/ui/swift-ui
 import { foregroundStyle } from '@expo/ui/swift-ui/modifiers';
 import type { EndpointWeighting, StreamInterval } from '@wingbeat/core/analytics';
 import type { Regions } from '@wingbeat/core/regions';
-import { streamGraph, streamHomeBaseLabel, type StreamOptions } from '@wingbeat/core/streamgraph';
+import { STREAM_DEFAULT_OPTIONS, streamGraph, streamHomeBaseLabel, type StreamOptions } from '@wingbeat/core/streamgraph';
 import { loadAnalyticsRegions, useAnalyticsFlights, type CompletedFlight } from '@/lib/analytics';
 import { ChoicePicker } from '@/lib/choice-list';
 import { FilterToolbarButton } from '@/lib/filter-button';
@@ -31,11 +31,8 @@ const INTERVALS: Choice<StreamInterval | 'auto'>[] = [
   { value: 'auto', label: 'Auto' }, { value: 'day', label: 'Day' }, { value: 'week', label: 'Week' }, { value: 'month', label: 'Month' },
 ];
 
-/** The web's starting options. */
-const START: StreamOptions = { mode: 'time', normalized: false, interval: 'auto', showHomeBase: true };
-
 function StreamSections({ tz, regions, flights }: { tz: string; regions: Regions; flights: CompletedFlight[] }) {
-  const [opts, setOpts] = useState(START);
+  const [opts, setOpts] = useState<StreamOptions>(STREAM_DEFAULT_OPTIONS);
   const set = (change: Partial<StreamOptions>) => setOpts((o) => ({ ...o, ...change }));
   const now = Math.floor(useNow(60_000));
   const model = useMemo(() => streamGraph(tz, regions, flights, now, opts), [tz, regions, flights, now, opts]);

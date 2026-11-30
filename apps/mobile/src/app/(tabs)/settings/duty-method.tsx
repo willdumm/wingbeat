@@ -11,19 +11,19 @@ import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { DatePicker, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { ApiHttpError } from '@wingbeat/core/api/client';
 import { getDutyMethods, putDutyMethod } from '@wingbeat/core/api/duty';
 import { DUTY_METHOD_HISTORY_REF } from '@wingbeat/core/edit-history';
 import { DUTY_METHOD_CHOICES, dutyMethodFields, dutyMethodReplaceQuestion, dutyMethodRequest, type DutyMethodFields } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
-import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
-import { Placeholder } from '@/lib/placeholder';
+import { alertEditConflict, useLastEdit, withConflict } from '@/lib/edit-conflict';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
-import { useBusy } from '@/lib/use-busy';
+import { askConfirm, useBusy } from '@/lib/use-busy';
 import { useLoaded } from '@/lib/use-loaded';
+import { nowSeconds } from '@/lib/use-now';
 
 const SAVE_FAILED = 'Couldn’t save the duty method';
 
@@ -35,7 +35,7 @@ export default function DutyMethodScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const methods = useLoaded(admin ? getDutyMethods : null);
   const [fields, setFields] = useState<DutyMethodFields | null>(null);
   const [base, setBase] = useState(0);
@@ -46,18 +46,14 @@ export default function DutyMethodScreen() {
   // shown is a conflict), and again as of now after a Reload.
   useEffect(() => {
     if (!methods.data || !tz) return;
-    setFields(dutyMethodFields(tz, Math.floor(Date.now() / 1000), methods.data.methods, editing));
+    setFields(dutyMethodFields(tz, nowSeconds(), methods.data.methods, editing));
     setBase(listBase.current ?? methods.data.last_history_id);
     listBase.current = null;
   }, [methods.data, tz]);
   useLastEdit(tz, fields ? DUTY_METHOD_HISTORY_REF : null, base, (h) => alertEditConflict(tz, h, methods.reload));
 
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{cancel}<Placeholder text={text} /></>;
+  const cancel = <ModalCancel disabled={busy} />;
+  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
   if (!bootstrap?.instance || !client) return placeholder();
   if (!admin) return placeholder('Only an admin can change the duty limits.');
   if (methods.failed && !methods.data) return placeholder(`Couldn’t load the duty method: ${methods.failed}`);
@@ -66,24 +62,14 @@ export default function DutyMethodScreen() {
   const entries = methods.data.methods;
 
   const write = (body: ReturnType<typeof dutyMethodRequest> & object) => run(SAVE_FAILED, async () => {
-    try {
-      await putDutyMethod(client, body);
-    } catch (err) {
-      if (!(err instanceof ApiHttpError && err.conflict)) throw err;
-      alertEditConflict(tz, err.conflict, methods.reload);
-      return;
-    }
-    router.back();
+    if (await withConflict(tz, methods.reload, () => putDutyMethod(client, body))) router.back();
   });
-  const save = () => {
+  const save = async () => {
     const body = dutyMethodRequest(fields, editing, base);
     if (typeof body === 'string') { Alert.alert('Can’t Save', body); return; }
     const ask = dutyMethodReplaceQuestion(entries, editing, fields.from);
-    if (!ask) { write(body); return; }
-    Alert.alert('Replace the Entry?', ask, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Replace', style: 'destructive', onPress: () => write(body) },
-    ]);
+    if (ask && !await askConfirm('Replace the Entry?', ask, 'Replace', true)) return;
+    await write(body);
   };
 
   return (

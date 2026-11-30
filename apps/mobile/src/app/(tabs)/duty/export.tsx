@@ -11,7 +11,7 @@ import { Placeholder } from '@/lib/placeholder';
 import { intParam } from '@/lib/route-params';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
-import { useNow } from '@/lib/use-now';
+import { nowSeconds, useNow } from '@/lib/use-now';
 
 const HINT = 'One section per month. A longer export adds a summary page for each calendar quarter: flight time and '
   + 'rest by month, the §135.267 totals and every warning.';
@@ -57,7 +57,7 @@ export default function DutyExportScreen() {
 
   const exportRange = async () => {
     if (error) { Alert.alert('Can’t Export', error); return; }
-    const { source, name } = dutyPdfOf(tz, Math.floor(Date.now() / 1000), flights, store.getUnmatched(), pilot, fromI, toI, log,
+    const { source, name } = dutyPdfOf(tz, nowSeconds(), flights, store.getUnmatched(), pilot, fromI, toI, log,
       tab.bootstrap.instance?.app_name ?? 'Wingbeat');
     try {
       await pdf.exportPdf(source, name);

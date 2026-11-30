@@ -9,7 +9,7 @@ import { useMemo } from 'react';
 import type { BootstrapResponse } from '@wingbeat/core/api/bootstrap';
 import { activeTrackers } from '@wingbeat/core/live';
 import { useAccounts } from './accounts-context';
-import { useBootstrap } from './bootstrap-context';
+import { isAdmin, useBootstrap } from './bootstrap-context';
 import { useFlights } from './flights-context';
 import type { Flight, Roster } from './flights';
 
@@ -65,6 +65,6 @@ export function useFlightsTab(): Ready | { ready: false } {
       ?? allFlights(includeRemoved).find((f) => f.id === id) ?? null,
     allFlights,
     roster: { hasAircraft: bootstrap.aircraft.length > 0, hasPilots: bootstrap.pilots.length > 0 },
-    isAdmin: bootstrap.me.role === 'admin',
+    isAdmin: isAdmin(bootstrap),
   };
 }

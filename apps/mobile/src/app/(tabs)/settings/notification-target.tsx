@@ -6,9 +6,7 @@
 import { useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
-import {
-  autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization,
-} from '@expo/ui/swift-ui/modifiers';
+import { disabled, keyboardType, textContentType } from '@expo/ui/swift-ui/modifiers';
 import { createWebhook } from '@wingbeat/core/api/webhooks';
 import {
   WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES, webhookCreateRequest, type WebhookEvent, type WebhookType,
@@ -17,9 +15,8 @@ import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker, ToggleSection } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
+import { NO_CAPS } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
-
-const NO_CAPS = [textInputAutocapitalization('never'), autocorrectionDisabled()];
 
 export default function NotificationTargetScreen() {
   const router = useRouter();

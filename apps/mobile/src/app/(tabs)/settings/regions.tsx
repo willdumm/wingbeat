@@ -27,6 +27,7 @@ import { createRegion, deleteRegion, getRegions, updateRegion } from '@wingbeat/
 import { plural } from '@wingbeat/core/format';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
+import { lineFeature, pointFeature } from '@wingbeat/core/map-features';
 import {
   REGION_DRAW_HINT, REGION_NOT_EDITABLE, REGION_SHARED_HINT, RegionTopology, regionDeleteQuestion, regionDetail, regionsCount,
   type EditorRegion, type RegionPoint,
@@ -35,7 +36,7 @@ import { regionDisplayName } from '@wingbeat/core/regions';
 import { REGIONS_ABOUT } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { errorText, origin } from '@/lib/api';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
 import { EMPTY_COLLECTION, initialView } from '@/lib/live';
 import { LiveMap, type LiveMapRef } from '@/lib/live-map';
@@ -57,7 +58,7 @@ const loadRegions = async (client: ApiClient) => new RegionTopology((await getRe
 
 /** A dot of editorDotLayer's. */
 const dot = (p: RegionPoint, color: string, radius: number, opacity: number, width: number): GeoJSON.Feature =>
-  ({ type: 'Feature', properties: { color, radius, opacity, width }, geometry: { type: 'Point', coordinates: [p.lon, p.lat] } });
+  pointFeature(p, { color, radius, opacity, width });
 
 const regionTitle = (r: EditorRegion) => regionDisplayName(r.name) || 'New Region';
 
@@ -87,7 +88,7 @@ export default function RegionsScreen() {
   const focused = useIsFocused();
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const loaded = useLoaded(admin ? loadRegions : null);
   const topo = loaded.data;
   // The topology changes in place; each change draws again.
@@ -115,10 +116,7 @@ export default function RegionsScreen() {
       // Every corner, to reuse; the edges so far; the first one larger once it closes the region.
       for (const p of topo.points.values()) features.push(dot(p, MAP_EDITOR_ADDING, 7, 0.25, 2));
       if (mode.ring.length > 1) {
-        features.push({
-          type: 'Feature', properties: { color: MAP_EDITOR_ADDING },
-          geometry: { type: 'LineString', coordinates: mode.ring.map((pid) => [at(pid).lon, at(pid).lat]) },
-        });
+        features.push(lineFeature(mode.ring.map(at), { color: MAP_EDITOR_ADDING }));
       }
       mode.ring.forEach((pid, i) => features.push(dot(at(pid), MAP_EDITOR_ADDING, i === 0 && mode.ring.length >= 3 ? 11 : 6, 0.9, 1)));
     }

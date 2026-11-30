@@ -50,6 +50,9 @@ export interface StreamOptions {
   showHomeBase: boolean;
 }
 
+/** The options a stream graph starts with. */
+export const STREAM_DEFAULT_OPTIONS: Readonly<StreamOptions> = { mode: 'time', normalized: false, interval: 'auto', showHomeBase: true };
+
 /** A stacked region: its display name and band color. */
 export interface StreamSeries {
   name: string;

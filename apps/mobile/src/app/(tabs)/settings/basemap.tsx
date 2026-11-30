@@ -14,38 +14,14 @@ import { createBasemap, getBasemaps, updateBasemap, type BasemapRow } from '@win
 import {
   BASEMAP_KIND_CHOICES, basemapRequest, basemapUrlLabel, tileUrlPlaceholder, tileLayerFields, type BasemapKind,
 } from '@wingbeat/core/settings';
-import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
-import { Placeholder } from '@/lib/placeholder';
-import { useIntParam } from '@/lib/route-params';
-import { TileLayerSections } from '@/lib/tile-layer-form';
+import { ModalCancel } from '@/lib/placeholder';
+import { TileLayerModal, TileLayerSections } from '@/lib/tile-layer-form';
 import { useBusy } from '@/lib/use-busy';
-import { useLoaded } from '@/lib/use-loaded';
 
 export default function BasemapScreen() {
-  const router = useRouter();
-  const id = useIntParam('id');
-  const { client } = useAccounts();
-  const { bootstrap } = useBootstrap();
-  const admin = bootstrap?.me.role === 'admin';
-  // Only an edit needs the row.
-  const basemaps = useLoaded(admin && id != null ? getBasemaps : null);
-
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{cancel}<Placeholder text={text} /></>;
-  if (!bootstrap?.instance || !client) return placeholder();
-  if (!admin) return placeholder('Only an admin can change the basemaps.');
-  if (id == null) return <BasemapForm client={client} editing={null} />;
-  if (basemaps.failed && !basemaps.data) return placeholder(`Couldn’t load the basemap: ${basemaps.failed}`);
-  if (!basemaps.data) return placeholder();
-  const editing = basemaps.data.basemaps.find((b) => b.id === id);
-  if (!editing) return placeholder('This basemap isn’t on the server any more.');
-  return <BasemapForm client={client} editing={editing} />;
+  return <TileLayerModal noun="basemap" load={getBasemaps} rows={(d) => d.basemaps} Form={BasemapForm} />;
 }
 
 function BasemapForm({ client, editing }: { client: ApiClient; editing: BasemapRow | null }) {
@@ -67,9 +43,7 @@ function BasemapForm({ client, editing }: { client: ApiClient; editing: BasemapR
   return (
     <>
       <Stack.Screen options={{ title: editing ? 'Edit Basemap' : 'Add Basemap' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || typeof body === 'string'} onPress={save}>
           {editing ? 'Save' : 'Add'}

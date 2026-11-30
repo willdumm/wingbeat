@@ -8,34 +8,31 @@
  */
 import { useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, LabeledContent, Section, SwipeActions, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { Button, Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getSettings, patchSettings, type SettingsResponse } from '@wingbeat/core/api/settings';
 import { deleteWebhook, getWebhooks, updateWebhook, type Webhook } from '@wingbeat/core/api/webhooks';
 import {
-  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, pushoverTokenRequest,
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, pushoverTokenRequest,
   webhookDeleteQuestion, webhookDetail, webhookTitle, webhookToggleRequest, type GapAlertFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { DeleteItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
+import { NO_CAPS } from '@/lib/text-fields';
 import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
 import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
-
-// The web's Pushover description, as plain text.
-const PUSHOVER_ABOUT = 'Pushover setup is two steps. First, register one free application at pushover.net/apps/build ' +
-  'and enter its token here: every Pushover target on this instance shares it. Then add a target for each person who ' +
-  'should get alerts, using their own Pushover user key (from their pushover.net dashboard), not the token.';
 
 export default function NotificationsScreen() {
   const router = useRouter();
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const settings = useLoaded(admin ? getSettings : null);
   const webhooks = useLoaded(admin ? getWebhooks : null);
 
@@ -56,23 +53,20 @@ export default function NotificationsScreen() {
     });
 
   const targetRow = (hook: Webhook) => {
-    const deleteButton = <Button role="destructive" label="Delete" systemImage="trash" onPress={() => remove(hook)} />;
+    const deleteButton = <DeleteItem onPress={() => remove(hook)} />;
     // The web shows the last delivery's error as the detail's tooltip.
     const detail = webhookDetail(tz, hook) + (hook.last_error ? '\n' + hook.last_error : '');
     return (
-      <SwipeActions key={hook.id}>
-        <ContextMenu>
-          <ContextMenu.Items>
+      <MenuRow key={hook.id} trailing={deleteButton}
+        menu={(
+          <>
             <Button label={hook.active ? 'Disable' : 'Enable'} systemImage={hook.active ? 'pause.circle' : 'play.circle'}
               onPress={() => toggle(hook)} />
             {deleteButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>
-            <DetailRow title={webhookTitle(hook)} detail={detail} trailing={hook.active ? undefined : <RowTag text="Disabled" />} />
-          </ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{deleteButton}</SwipeActions.Actions>
-      </SwipeActions>
+          </>
+        )}>
+        <DetailRow title={webhookTitle(hook)} detail={detail} trailing={hook.active ? undefined : <RowTag text="Disabled" />} />
+      </MenuRow>
     );
   };
 
@@ -160,7 +154,7 @@ function SettingsSections({ client, saved, reload, busy, run }: {
       <Section title="Pushover" footer={<Text>{PUSHOVER_ABOUT}</Text>}>
         <LabeledContent label="Application Token">
           <TextField text={tokenField} placeholder="From pushover.net/apps/build" onTextChange={setToken}
-            modifiers={[textInputAutocapitalization('never'), autocorrectionDisabled()]} />
+            modifiers={NO_CAPS} />
         </LabeledContent>
         <Button label="Save Token" modifiers={[disabled(busy || tokenBody.pushover_api_token === savedToken)]} onPress={saveToken} />
       </Section>

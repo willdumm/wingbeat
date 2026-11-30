@@ -14,13 +14,13 @@
  */
 import { useRef, useState } from 'react';
 import { Button, DatePicker, Form, Host, Section, Text, TextField, useNativeState, type TextFieldRef } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import type { FilterChoice } from './flights';
 import type { FlightFormFields as Fields } from '@wingbeat/core/corrections';
 import { MAX_FLIGHT_TEXT_LENGTH } from '@wingbeat/core/record-limits';
 import { ChoicePicker } from './choice-list';
 import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from './date-pickers';
 import { placeSuggestions, type FlightFormChoices, type Place } from './flight-form';
+import { NAME_FIELD } from './text-fields';
 
 const PARTS: { value: Fields['part']; label: string }[] = [{ value: '135', label: 'Part 135' }, { value: '91', label: 'Part 91' }];
 const PAYS: { value: Fields['pay']; label: string }[] = [{ value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }];
@@ -55,7 +55,7 @@ function PlaceField({ label, places, initial, onChange }: {
   return (
     <>
       <TextField ref={field} text={text} placeholder={label} maxLength={MAX_FLIGHT_TEXT_LENGTH} onTextChange={change}
-        modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+        modifiers={NAME_FIELD} />
       {placeSuggestions(places, typed).map((name) => (
         <Button key={name} label={name} systemImage="mappin.and.ellipse" onPress={() => pick(name)} />
       ))}

@@ -11,7 +11,7 @@ import { getSettings } from '@wingbeat/core/api/settings';
 import { getInvites, getUsers } from '@wingbeat/core/api/users';
 import { getWebhooks } from '@wingbeat/core/api/webhooks';
 import { setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
-import { useBootstrap } from './bootstrap-context';
+import { isAdmin, useBootstrap } from './bootstrap-context';
 import { useLoaded, useReloadOnFocus } from './use-loaded';
 
 type SetupReads = Omit<SetupData, 'trackers' | 'aircraft' | 'pilots'>;
@@ -53,12 +53,12 @@ const loadSetupReadsUnlessHidden = (client: ApiClient) => readSetup(client, true
  */
 export function useSetupSteps(force: boolean): SetupStep[] | null {
   const { bootstrap } = useBootstrap();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const reads = useLoaded(admin ? (force ? loadSetupReads : loadSetupReadsUnlessHidden) : null);
 
   useReloadOnFocus(reads);
 
-  if (!admin || !reads.data) return null;
+  if (!admin || !bootstrap || !reads.data) return null;
   return setupSteps({
     ...reads.data,
     trackers: bootstrap.trackers,

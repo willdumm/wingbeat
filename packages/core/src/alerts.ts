@@ -9,7 +9,7 @@
  * lists (effective flights, aircraft, pilots, trackers) as parameters.
  */
 import { dutyTotals, type DutyInputFlight } from './duty';
-import { estimatedMeter, flightHours, maintenanceStatus, type MaintenanceItem, type MaintenanceStatus } from './maintenance';
+import { estimatedMeter, flightHours, maintenanceStatus, meterNotRecorded, type MaintenanceItem, type MaintenanceStatus } from './maintenance';
 import { fmtTzTime, tzShortDate, unixToTzDateStr } from './time';
 
 /** Unassigned flights are flagged for this long (seconds); also the window of an aircraft's average daily hours. */
@@ -259,7 +259,7 @@ export function alertText(alert: Alert): { text: string; detail: string | null }
     case 'timer_not_recorded': {
       const what = alert.timer_type === 'calendar'
         ? 'Last service date not set'
-        : (alert.timer_type === 'hobbs' ? 'Hobbs' : 'Tach') + ' not recorded';
+        : meterNotRecorded(alert.timer_type);
       return { text: aircraftOf(alert) + ' · ' + what + ' (' + alert.needed_for + ')', detail: null };
     }
     case 'pilot_duty':

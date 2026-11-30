@@ -5,17 +5,17 @@
  * An admin's tap opens the pilot's page (pilot.tsx) and + adds one; touch and hold, or a
  * swipe, opens their duty log or hides or shows them. Everyone else's tap opens the duty log.
  */
-import { Fragment } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import { pilotDetail } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { useDutyTab } from '@/lib/duty-tab';
 import { EmptyState } from '@/lib/empty-state';
+import { EditItem, MenuRow } from '@/lib/menu-row';
 import { usePilotActions } from '@/lib/pilot-actions';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
@@ -31,7 +31,7 @@ export default function PilotsScreen() {
   const now = useNow(60_000);
   if (!bootstrap?.instance || !client) return <Placeholder />;
   const tz = bootstrap.instance.timezone;
-  const isAdmin = bootstrap.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const { pilots } = bootstrap;
 
   const openPage = (p: Pilot) => router.push({ pathname: '/settings/pilot', params: { id: String(p.id) } });
@@ -43,29 +43,18 @@ export default function PilotsScreen() {
   );
 
   const row = (p: Pilot) => {
-    const content = (
-      <Button onPress={() => (isAdmin ? openPage(p) : openDuty(p))}>
-        <DetailRow title={p.name} detail={pilotDetail(tz, now, p)} trailing={p.active ? undefined : <RowTag text="Hidden" />} />
-      </Button>
-    );
-    if (!isAdmin) return <Fragment key={p.id}>{content}</Fragment>;
+    const content = <DetailRow title={p.name} detail={pilotDetail(tz, now, p)} trailing={p.active ? undefined : <RowTag text="Hidden" />} />;
+    if (!admin) return <Button key={p.id} onPress={() => openDuty(p)}>{content}</Button>;
     return (
-      <SwipeActions key={p.id}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            {dutyButton(p)}
-            <Button label="Edit" systemImage="pencil" onPress={() => openPage(p)} />
-            {shownButton(p)}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>{content}</ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing">{shownButton(p)}</SwipeActions.Actions>
-        <SwipeActions.Actions edge="leading">{dutyButton(p)}</SwipeActions.Actions>
-      </SwipeActions>
+      <MenuRow key={p.id} onOpen={() => openPage(p)} fullSwipe
+        menu={<>{dutyButton(p)}<EditItem onPress={() => openPage(p)} />{shownButton(p)}</>}
+        trailing={shownButton(p)} leading={dutyButton(p)}>
+        {content}
+      </MenuRow>
     );
   };
 
-  const add = isAdmin && (
+  const add = admin && (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="plus" accessibilityLabel="Add Pilot" onPress={() => router.push('/settings/pilot')} />
     </Stack.Toolbar>
@@ -75,7 +64,7 @@ export default function PilotsScreen() {
       <>
         {add}
         <EmptyState title="No Pilots" systemImage="person.2"
-          description={isAdmin ? 'Tap + to add one. Add pilots before trackers, so new flights are assigned automatically.' : 'An admin adds them.'} />
+          description={admin ? 'Tap + to add one. Add pilots before trackers, so new flights are assigned automatically.' : 'An admin adds them.'} />
       </>
     );
   }
@@ -84,7 +73,7 @@ export default function PilotsScreen() {
       {add}
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
-          <Section footer={<Text>{isAdmin
+          <Section footer={<Text>{admin
             ? 'Tap a pilot to edit them. Touch and hold or swipe for their duty log, or to hide them from the filters and lists.'
             : 'Tap a pilot for their duty log. Hidden pilots aren’t offered in the filters and lists.'}</Text>}>
             {pilots.map(row)}

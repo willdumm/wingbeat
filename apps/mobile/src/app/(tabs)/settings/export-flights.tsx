@@ -20,6 +20,7 @@ import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
+import { nowSeconds } from '@/lib/use-now';
 
 type Format = 'csv' | 'json';
 // Each with the share sheet's type for it.
@@ -45,7 +46,6 @@ export default function ExportFlightsScreen() {
   );
   if (!bootstrap?.instance || !store) return <>{cancel}<Placeholder /></>;
   const tz = bootstrap.instance.timezone;
-  const nowSeconds = () => Math.floor(Date.now() / 1000);
 
   const exportFile = () => {
     const result = flightExportFile(tz, nowSeconds(), store.getCompleted(), format,

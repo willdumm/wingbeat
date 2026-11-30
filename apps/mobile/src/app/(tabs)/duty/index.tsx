@@ -20,7 +20,7 @@ import { accountPrefKey, parseDutyPilot } from '@/lib/prefs';
 import { useStoredState } from '@/lib/stored-state';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
-import { useNow } from '@/lib/use-now';
+import { nowSeconds, useNow } from '@/lib/use-now';
 
 /**
  * A pilot's duty log (the web's, from Settings → Pilots): the pilot picked from the header's
@@ -78,7 +78,7 @@ export default function DutyScreen() {
   const offered = dutyPilots(pilots, pilot.id);
   const openDay = tab.isAdmin && log
     ? (date: string) => router.push({ pathname: `${base}/day`, params: { pilot: String(pilot.id), date } }) : null;
-  const today = () => unixToTzDateStr(tab.tz, Math.floor(Date.now() / 1000));
+  const today = () => unixToTzDateStr(tab.tz, nowSeconds());
   const defaultLine = data && log ? {
     text: defaultDutyLine(log.default_duties, data, tab.isAdmin),
     change: tab.isAdmin ? {
@@ -92,7 +92,7 @@ export default function DutyScreen() {
   // The months as the screen computes them, at the time of the export.
   const exportPeriod = (o: DutyExportOption) => {
     if (!store || !log) return;
-    const at = Math.floor(Date.now() / 1000);
+    const at = nowSeconds();
     const { source, name } = dutyPdfOf(tab.tz, at, completedFlights(store), store.getUnmatched(), pilot,
       o.from, o.to, log, tab.bootstrap.instance?.app_name ?? 'Wingbeat');
     pdf.exportPdf(source, name).catch((e: unknown) => {

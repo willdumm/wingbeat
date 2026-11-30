@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { Stack, useRouter } from 'expo-router';
 import { ActivityIndicator, View } from 'react-native';
 import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
@@ -34,4 +34,19 @@ export function Placeholder({ text }: { text?: string }) {
       <ActivityIndicator />
     </View>
   );
+}
+
+/** A modal's Cancel, at the left of its toolbar, which closes it. */
+export function ModalCancel({ disabled }: { disabled?: boolean }) {
+  const router = useRouter();
+  return (
+    <Stack.Toolbar placement="left">
+      <Stack.Toolbar.Button disabled={disabled} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
+    </Stack.Toolbar>
+  );
+}
+
+/** A modal's Placeholder, with its Cancel, so it can still be closed. */
+export function ModalPlaceholder({ text }: { text?: string }) {
+  return <><ModalCancel /><Placeholder text={text} /></>;
 }

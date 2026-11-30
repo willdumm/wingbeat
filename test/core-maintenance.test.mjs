@@ -70,6 +70,11 @@ describe('the aircraft page’s meter forms', () => {
     assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(2)]).unusual, false);
     assert.equal(m.correctionProposal(1000, recordedAt, 1000.9, 'N1', [flight(2)]).unusual, true);
     assert.equal(m.correctionProposal(1000, recordedAt, 1003.2, 'N1', [flight(2)]).unusual, true);
+    assert.equal(m.correctionProposalText('tach', { factor: 1.25, flightHours: 4, unusual: false }, 1),
+      'Based on your meter readings over the past 4.0 flight hours, the estimated correction factor for tach is 1.250 ' +
+      '(currently 1.000). Update the correction factor?');
+    assert.equal(m.CORRECTION_FACTOR_RANGE, 'Enter a value between 0.1 and 3.0');
+    assert.equal(m.meterNotRecorded('hobbs'), 'Hobbs not recorded');
     // None outside what can be set: a reading below the last (a new meter), or one far above it.
     assert.equal(m.correctionProposal(1000, recordedAt, 990, 'N1', [flight(2)]), null);
     assert.equal(m.correctionProposal(1000, recordedAt, 1007, 'N1', [flight(2)]), null);

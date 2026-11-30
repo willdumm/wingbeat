@@ -11,8 +11,9 @@ import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import { FLIGHT_EXPORT_ABOUT, FLIGHT_EXPORT_FORM_HINT } from '@wingbeat/core/flight-export';
 import { mapColorsAbout } from '@wingbeat/core/map-style';
 import {
-  BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
-  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  BASEMAPS_ABOUT, DELETE_ACCOUNT_KEEPS, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
+  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, PUSHOVER_ABOUT, REGIONS_ABOUT,
+  tileUrlHint, TRACKER_TYPES, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -48,8 +49,12 @@ import { setupGuideMarkup, setupGuideAdminRowMarkup, setupGuideStyles, setupGuid
 // script's matchMedia).
 const SETTINGS_PHONE_MAX_PX = 719;
 
-// What "Delete my account" leaves behind, in its row and its confirm.
-const DELETE_ACCOUNT_KEEPS = 'Flights, duty days and edit history stay with the operator.';
+// The tracker type picker's options, and each type's "How to get this URL" panel.
+const TRACKER_TYPE_OPTIONS = Object.entries(TRACKER_TYPES)
+  .map(([type, t]) => `<option value="${escapeHtml(type)}">${escapeHtml(t.name)}</option>`).join('');
+const TRACKER_URL_HELP: Record<string, string> = Object.fromEntries(Object.entries(TRACKER_TYPES).map(([type, t]) => [type,
+  '<strong>Getting your MapShare URL</strong><ol>' + t.urlSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join('') +
+  `</ol><p>${escapeHtml(t.urlNote)}</p>`]));
 
 // Who a settings page's changes reach: the sidebar groups its pages by this, and each
 // page repeats it as a tag under its title, so it's clear on a page opened from a link too.
@@ -253,7 +258,7 @@ function settingsPages(): SettingsPage[] {
                         <div class="settings-form-label">Tracker type</div>
                         <div class="settings-tracker-type-row">
                           <select id="settings-add-type">
-                            <option value="inreach">InReach</option>
+                            ${TRACKER_TYPE_OPTIONS}
                           </select>
                           <button type="button" id="settings-add-type-help" class="settings-type-help-btn" aria-label="How to get this URL">?</button>
                         </div>
@@ -363,7 +368,7 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-pushover-token-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">Pushover setup is two steps. <strong>First</strong>, register one free application at <code>pushover.net/apps/build</code> and paste its token here: every Pushover target on this instance shares it. <strong>Then</strong>, add a target below for each person who should get alerts, using <em>their own</em> Pushover user key (from their pushover.net dashboard), not the token.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(PUSHOVER_ABOUT)}</p>`,
               })}
               ${settingsGroup('Targets', `
                 <div class="settings-card">
@@ -2352,20 +2357,9 @@ export function settingsModalScript(): string {
       return wrap;
     }
 
+    const _TRACKER_URL_HELP = ${JSON.stringify(TRACKER_URL_HELP)};
     function _renderInstructionsContent(panel, type) {
-      panel.innerHTML = '';
-      if (type === 'inreach') {
-        panel.innerHTML =
-          '<strong>Getting your MapShare URL</strong>' +
-          '<ol>' +
-          '<li>Log in to explore.garmin.com and click <strong>MAPSHARE</strong>.</li>' +
-          '<li>Make sure MapShare is toggled on.</li>' +
-          '<li>Click <strong>MapShare Settings</strong> to find or set your Access Code (it can be left blank).</li>' +
-          '<li>Click <strong>Feeds</strong> → copy the <strong>Raw KML Data</strong> link. It looks like <code>https://share.garmin.com/Feed/Share/yourname</code>.</li>' +
-          '<li>Enter this as the MapShare URL, and enter the access code if one is set.</li>' +
-          '</ol>' +
-          '<p>If you have a professional account or LiveTrack, see the Garmin documentation or contact the site admin.</p>';
-      }
+      panel.innerHTML = _TRACKER_URL_HELP[type] || '';
     }
 
     function _buildCredentialFields(container, type, mode) {
@@ -2446,10 +2440,7 @@ export function settingsModalScript(): string {
       const typeRow = document.createElement('div');
       typeRow.className = 'settings-tracker-type-row';
       const typeSelect = document.createElement('select');
-      const inreachOpt = document.createElement('option');
-      inreachOpt.value = 'inreach';
-      inreachOpt.textContent = 'InReach';
-      typeSelect.appendChild(inreachOpt);
+      typeSelect.innerHTML = ${JSON.stringify(TRACKER_TYPE_OPTIONS)};
       typeSelect.value = tracker.type;
       typeSelect.disabled = true;
       const helpBtn = document.createElement('button');
@@ -2535,12 +2526,10 @@ export function settingsModalScript(): string {
         try {
           const saved = await updateTracker(tracker.id, body);
           const added = trackerAssignmentsAdded(tracker, body);
-          tracker.name = body.name;
+          Object.assign(tracker, trackerAfterUpdate(tracker, body));
           tracker.source_url = body.source_url;
           tracker.mapshare_url = saved.mapshare_url ?? null;
           if (saved.credentials_cleared) alert(TRACKER_CREDENTIALS_CLEARED);
-          if ('assigned_aircraft' in body) tracker.assigned_aircraft = body.assigned_aircraft;
-          if ('assigned_pilot' in body) tracker.assigned_pilot = body.assigned_pilot;
           renderSettingsTrackerList();
           settingsAfterTrackerChange();
           if (added.aircraft || added.pilot) await settingsOfferApplyAssignment(tracker, added);

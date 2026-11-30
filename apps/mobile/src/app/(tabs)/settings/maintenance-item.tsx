@@ -22,6 +22,7 @@ import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
 import { useBusy } from '@/lib/use-busy';
+import { nowSeconds } from '@/lib/use-now';
 
 export default function MaintenanceItemScreen() {
   const params = useLocalSearchParams<{ tail?: string; id?: string }>();
@@ -120,7 +121,7 @@ function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: Maintenan
             <Section title="Last Done"
               footer={<Text>{[shownProblem, `In the operator’s timezone (${tz}).`].filter(Boolean).join(' ')}</Text>}>
               <Toggle label="Set a Date" isOn={lastDay !== ''}
-                onIsOnChange={(on) => setDay(on ? pickedDay || unixToTzDateStr(tz, Math.floor(Date.now() / 1000)) : '')} />
+                onIsOnChange={(on) => setDay(on ? pickedDay || unixToTzDateStr(tz, nowSeconds()) : '')} />
               {lastDay !== '' && (
                 <DatePicker title="Date" selection={dateOfDayKey(lastDay)} displayedComponents={['date']}
                   onDateChange={(d) => setDay(dayKeyOfDate(d))} />

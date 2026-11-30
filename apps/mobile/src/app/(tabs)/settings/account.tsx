@@ -8,19 +8,20 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import {
   addMyEmail, createDeviceLink, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
 } from '@wingbeat/core/api/me';
-import { DEVICE_LINK_TITLE, deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
-import { DELETE_ACCOUNT_KEEPS, useAccountActions } from '@/lib/account-actions';
+import { DELETE_ACCOUNT_KEEPS, DEVICE_LINK_TITLE, deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
+import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { EmailSection } from '@/lib/email-section';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { DeleteItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useLoaded } from '@/lib/use-loaded';
@@ -85,28 +86,17 @@ export default function AccountScreen() {
   });
 
   const signOutButton = (s: Session) => (
-    <Button role="destructive" label="Sign Out" systemImage="rectangle.portrait.and.arrow.right" onPress={() => signOutDevice(s)} />
+    <DeleteItem label="Sign Out" systemImage="rectangle.portrait.and.arrow.right" onPress={() => signOutDevice(s)} />
   );
   const renameButton = (s: Session) => <Button label="Rename" systemImage="pencil" onPress={() => rename(s)} />;
 
   // Tap to rename; touch and hold, or swipe, to rename or sign out.
   const deviceRow = (s: Session) => (
-    <SwipeActions key={s.id}>
-      <ContextMenu>
-        <ContextMenu.Items>
-          {renameButton(s)}
-          {signOutButton(s)}
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <Button onPress={() => rename(s)}>
-            <DetailRow title={deviceLabel(s)} detail={deviceDetail(tz, s)}
-              trailing={s.id === thisSession ? <RowTag text="This Phone" /> : undefined} />
-          </Button>
-        </ContextMenu.Trigger>
-      </ContextMenu>
-      <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{signOutButton(s)}</SwipeActions.Actions>
-      <SwipeActions.Actions edge="leading">{renameButton(s)}</SwipeActions.Actions>
-    </SwipeActions>
+    <MenuRow key={s.id} onOpen={() => rename(s)} menu={<>{renameButton(s)}{signOutButton(s)}</>}
+      trailing={signOutButton(s)} leading={renameButton(s)}>
+      <DetailRow title={deviceLabel(s)} detail={deviceDetail(tz, s)}
+        trailing={s.id === thisSession ? <RowTag text="This Phone" /> : undefined} />
+    </MenuRow>
   );
 
   return (

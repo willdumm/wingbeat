@@ -7,18 +7,18 @@
  * offers to reload, as the history does when it shows a newer change on opening.
  */
 import { Stack, useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { ApiHttpError } from '@wingbeat/core/api/client';
 import { deleteDutyMethod, getDutyMethods } from '@wingbeat/core/api/duty';
 import { dutyDatedNewestFirst, dutyDatedWhen, dutyMethodOn, type DutyMethodEntry } from '@wingbeat/core/duty';
 import { DUTY_METHOD_HISTORY_REF } from '@wingbeat/core/edit-history';
 import { DUTY_LIMITS_ABOUT, dutyMethodName, dutyMethodRemoveQuestion } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
-import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
+import { alertEditConflict, useLastEdit, withConflict } from '@/lib/edit-conflict';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { EditDeleteRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
@@ -28,7 +28,7 @@ export default function DutyLimitsScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const methods = useLoaded(admin ? getDutyMethods : null);
   const tz = bootstrap?.instance?.timezone ?? '';
   const base = methods.data?.last_history_id ?? 0;
@@ -44,35 +44,14 @@ export default function DutyLimitsScreen() {
 
   const remove = (entries: DutyMethodEntry[], e: DutyMethodEntry) => confirmDestructive(run, 'Remove Entry?',
     dutyMethodRemoveQuestion(entries, e), 'Remove', 'Couldn’t remove the entry', async () => {
-      try {
-        await deleteDutyMethod(client, e.effective_date, base);
-      } catch (err) {
-        if (!(err instanceof ApiHttpError && err.conflict)) throw err;
-        alertEditConflict(tz, err.conflict, methods.reload);
-        return;
-      }
-      await methods.reload();
+      if (await withConflict(tz, methods.reload, () => deleteDutyMethod(client, e.effective_date, base))) await methods.reload();
     });
 
-  const entryRow = (entries: DutyMethodEntry[]) => (e: DutyMethodEntry) => {
-    const removeButton = <Button role="destructive" label="Remove" systemImage="trash" onPress={() => remove(entries, e)} />;
-    return (
-      <SwipeActions key={e.effective_date}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Edit" systemImage="pencil" onPress={() => openForm(e)} />
-            {removeButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>
-            <Button onPress={() => openForm(e)}>
-              <DetailRow title={dutyDatedWhen(entries, e)} detail={dutyMethodName(e.method)} />
-            </Button>
-          </ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{removeButton}</SwipeActions.Actions>
-      </SwipeActions>
-    );
-  };
+  const entryRow = (entries: DutyMethodEntry[]) => (e: DutyMethodEntry) => (
+    <EditDeleteRow key={e.effective_date} onOpen={() => openForm(e)} onDelete={() => remove(entries, e)} deleteLabel="Remove">
+      <DetailRow title={dutyDatedWhen(entries, e)} detail={dutyMethodName(e.method)} />
+    </EditDeleteRow>
+  );
 
   return (
     <>

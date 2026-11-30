@@ -20,7 +20,7 @@ import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
-import { useNow } from '@/lib/use-now';
+import { nowSeconds, useNow } from '@/lib/use-now';
 
 export default function TrackerImportScreen() {
   const id = useIntParam('id');
@@ -54,7 +54,7 @@ function ImportForm({ client, tracker, tz, warning }: { client: ApiClient; track
     started.current = true;
     setRunning(true);
     try {
-      const resumeFrom = await runTrackerImport(importWindows(tz, Math.floor(Date.now() / 1000), from), {
+      const resumeFrom = await runTrackerImport(importWindows(tz, nowSeconds(), from), {
         importWindow: (w) => importTrackerHistory(client, tracker.id, w.d1, w.d2),
         clearCache,
         geocode: () => geocodeTracker(client, tracker.id),

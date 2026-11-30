@@ -5,20 +5,21 @@
  * (user.tsx), or an invite's link (link.tsx); touch and hold, or a swipe, deletes a user or
  * revokes an invite. + opens the invite form (invite.tsx).
  */
-import { Fragment, useEffect, useRef } from 'react';
-import { Stack, useIsFocused, useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Fragment } from 'react';
+import { Stack, useRouter } from 'expo-router';
+import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { deleteInvite, deleteUser, getInvites, getUsers, type Invite, type User } from '@wingbeat/core/api/users';
 import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDeleteQuestion, userDetail, userEditable } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { DeleteItem, EditItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
-import { useLoaded } from '@/lib/use-loaded';
+import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 export default function UsersScreen() {
   const router = useRouter();
@@ -26,18 +27,11 @@ export default function UsersScreen() {
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
   // A viewer, here by a stale link, is shown why there's nothing, without asking for it.
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
   const invites = useLoaded(admin ? getInvites : null);
 
-  // useLoaded loads them when the page opens (and for another account); this is for coming
-  // back to it.
-  const focused = useIsFocused();
-  const wasFocused = useRef(focused);
-  useEffect(() => {
-    if (focused && !wasFocused.current) { users.reload(); invites.reload(); }
-    wasFocused.current = focused;
-  }, [focused]);
+  useReloadOnFocus(users, invites);
 
   if (!bootstrap?.instance || !client || !active) return <Placeholder />;
   if (!admin) return <Placeholder text="Only an admin can manage users." />;
@@ -66,40 +60,24 @@ export default function UsersScreen() {
     );
     // The shared account isn't stored as a user, so there's nothing to change.
     if (!userEditable(u)) return <Fragment key={u.id}>{detail}</Fragment>;
-    const content = <Button onPress={() => openUser(u)}>{detail}</Button>;
     const removeButton = userDeletable(u, bootstrap.me.id) &&
-      <Button role="destructive" label="Remove" systemImage="person.badge.minus" onPress={() => removeUser(u)} />;
+      <DeleteItem label="Remove" systemImage="person.badge.minus" onPress={() => removeUser(u)} />;
     return (
-      <SwipeActions key={u.id}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Edit" systemImage="pencil" onPress={() => openUser(u)} />
-            {removeButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>{content}</ContextMenu.Trigger>
-        </ContextMenu>
-        {removeButton && <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{removeButton}</SwipeActions.Actions>}
-      </SwipeActions>
+      <MenuRow key={u.id} onOpen={() => openUser(u)} menu={<><EditItem onPress={() => openUser(u)} />{removeButton}</>}
+        trailing={removeButton}>
+        {detail}
+      </MenuRow>
     );
   };
 
   const inviteRow = (i: Invite) => {
-    const revokeButton = <Button role="destructive" label="Revoke" systemImage="xmark.circle" onPress={() => revoke(i)} />;
+    const revokeButton = <DeleteItem label="Revoke" systemImage="xmark.circle" onPress={() => revoke(i)} />;
     return (
-      <SwipeActions key={i.id}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Show Invite Link" systemImage="qrcode" onPress={() => openInvite(i)} />
-            {revokeButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>
-            <Button onPress={() => openInvite(i)}>
-              <DetailRow title={i.invited_name} detail={inviteDetail(tz, i)} trailing={<RowTag text="Invited" />} />
-            </Button>
-          </ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing">{revokeButton}</SwipeActions.Actions>
-      </SwipeActions>
+      <MenuRow key={i.id} onOpen={() => openInvite(i)} fullSwipe
+        menu={<><Button label="Show Invite Link" systemImage="qrcode" onPress={() => openInvite(i)} />{revokeButton}</>}
+        trailing={revokeButton}>
+        <DetailRow title={i.invited_name} detail={inviteDetail(tz, i)} trailing={<RowTag text="Invited" />} />
+      </MenuRow>
     );
   };
 

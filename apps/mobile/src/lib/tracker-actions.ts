@@ -6,7 +6,7 @@
  */
 import { Alert } from 'react-native';
 import { applyTrackerAssignment, deleteTracker, getTrackerUnassigned, updateTracker, type Tracker, type TrackerUpdateRequest, type TrackerUpdateResponse } from '@wingbeat/core/api/trackers';
-import { applyAssignmentOffer, TRACKER_CREDENTIALS_CLEARED, trackerAssignmentsAdded, trackerDeleteQuestion } from '@wingbeat/core/settings';
+import { applyAssignmentOffer, TRACKER_CREDENTIALS_CLEARED, trackerAfterUpdate, trackerAssignmentsAdded, trackerDeleteQuestion } from '@wingbeat/core/settings';
 import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
 import { confirmDestructive, type RunAction } from './use-busy';
@@ -51,12 +51,7 @@ export function useTrackerActions(run: RunAction) {
     if (!added.aircraft && !added.pilot) return;
     // As the web's: no offer when the counts can't be read.
     const counts = await getTrackerUnassigned(client, tracker.id).catch(() => null);
-    const updated = {
-      name: body.name ?? tracker.name,
-      assigned_aircraft: body.assigned_aircraft !== undefined ? body.assigned_aircraft : tracker.assigned_aircraft,
-      assigned_pilot: body.assigned_pilot !== undefined ? body.assigned_pilot : tracker.assigned_pilot,
-    };
-    const offer = counts && applyAssignmentOffer(updated, added, counts, pilots);
+    const offer = counts && applyAssignmentOffer(trackerAfterUpdate(tracker, body), added, counts, pilots);
     if (!offer) return;
     Alert.alert('Assign Existing Flights?', offer.message, [
       { text: 'Not Now', style: 'cancel' },

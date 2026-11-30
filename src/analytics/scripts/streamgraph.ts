@@ -1,3 +1,5 @@
+import { STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
+
 export function analyticsScriptsStreamgraphRender(): string {
   return `
     // ── Stream graph rendering ────────────────────────────────────────────────
@@ -147,7 +149,7 @@ export function analyticsScriptsStreamgraphRender(): string {
 export function analyticsScriptsStreamgraph(): string {
   return `
     // ── Stream graph state ────────────────────────────────────────────────────
-    const sgOpts = { mode: 'time', normalized: false, interval: 'auto', showHomeBase: true };
+    const sgOpts = ${JSON.stringify(STREAM_DEFAULT_OPTIONS)};
 
     function updateStreamGraph() {
       if (document.getElementById('streamgraph-container').style.display === 'none') return;

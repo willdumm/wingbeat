@@ -6,7 +6,7 @@
  * still need saving there; going back leaves them as they were.
  */
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import type { MapView } from '@wingbeat/core/map-features';
 import { availableBasemaps } from '@wingbeat/core/map-style';
@@ -21,7 +21,7 @@ import { SFIcon } from '@/lib/map-tools';
 import { mapViewPicked } from '@/lib/map-view-pick';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
-import { px, shadow, useTokens } from '@/lib/theme';
+import { px, useTokens } from '@/lib/theme';
 
 export default function MapViewScreen() {
   const router = useRouter();
@@ -41,13 +41,7 @@ export default function MapViewScreen() {
   const basemaps = useMemo(() => bootstrap && availableBasemaps(bootstrap), [bootstrap]);
   const overlay = useMemo(() => start && (
     <View style={{ alignSelf: 'stretch', alignItems: 'flex-end', gap: px(t['space-2']) }} pointerEvents="none">
-      <View style={{
-        alignSelf: 'stretch', paddingVertical: px(t['space-2']), paddingHorizontal: px(t['space-3']),
-        borderRadius: px(t['radius-md']), borderWidth: 1, borderColor: t['glass-border'],
-        backgroundColor: t['surface-float'], boxShadow: shadow(t['shadow-md']),
-      }}>
-        <Text style={{ fontSize: 13, color: t['text-secondary'] }}>{MAP_VIEW_PICKER_ABOUT}</Text>
-      </View>
+      <MapPill variant="note">{MAP_VIEW_PICKER_ABOUT}</MapPill>
       <Readout start={start} setter={setReadout} />
     </View>
   ), [start, t]);

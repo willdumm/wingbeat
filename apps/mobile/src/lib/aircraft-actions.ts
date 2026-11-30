@@ -5,12 +5,9 @@
  * reloaded after each.
  */
 import { updateAircraft, type Aircraft, type AircraftUpdateRequest } from '@wingbeat/core/api/aircraft';
-import type { Meter } from '@wingbeat/core/maintenance';
 import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
 import type { RunAction } from './use-busy';
-
-export const METER_NAMES: Record<Meter, string> = { hobbs: 'Hobbs', tach: 'Tach' };
 
 export function useAircraftActions(run: RunAction) {
   const { client } = useAccounts();

@@ -3,7 +3,7 @@
  * distances at the map's zoom, from core's mercatorPixel. The map's bearing turns the plane
  * but keeps them; across the antimeridian (the Aleutians), they go the short way round.
  */
-import { mercatorPixel } from '@wingbeat/core/live';
+import { mercatorPixel, nearestWithin } from '@wingbeat/core/live';
 
 /** How near a tap must be to a dot (screen points), for a fingertip. */
 export const TAP_REACH = 22;
@@ -18,13 +18,5 @@ export function screenDistance([lon, lat]: [number, number], place: { lat: numbe
 }
 
 /** The index of the place nearest a tap, within TAP_REACH, or -1. */
-export function nearestIndex(places: { lat: number; lon: number }[], lngLat: [number, number], zoom: number): number {
-  let best = -1;
-  let bestDistance = TAP_REACH;
-  places.forEach((p, i) => {
-    const d = screenDistance(lngLat, p, zoom);
-    // Inclusive of TAP_REACH, and the first of equally near ones (as core's nearestPoint).
-    if (best === -1 ? d <= TAP_REACH : d < bestDistance) { best = i; bestDistance = d; }
-  });
-  return best;
-}
+export const nearestIndex = (places: { lat: number; lon: number }[], lngLat: [number, number], zoom: number): number =>
+  nearestWithin(places, (p) => screenDistance(lngLat, p, zoom), TAP_REACH);

@@ -20,7 +20,8 @@ import type { Flight } from './flights';
 import { useFlights } from './flights-context';
 import { confirmDestructive, useBusy } from './use-busy';
 
-const FLAG_LABELS: Record<BulkFlagAction, string> = {
+/** The flag changes' names, as menu items (the flight form's Remove from Log and Restore to Log too). */
+export const FLAG_LABELS: Record<BulkFlagAction, string> = {
   part91: 'Part 91', part135: 'Part 135', remove: 'Remove from Log', restore: 'Restore to Log',
 };
 const FAILURE = 'Couldn’t change the flights';

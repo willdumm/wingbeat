@@ -12,6 +12,7 @@
  */
 import type { RegionRequest } from './api/regions-requests';
 import { plural } from './format';
+import { nearestWithin } from './live';
 import { MAP_EDITOR_SELECTED } from './map-layers';
 import { isHomeBaseName, pointInPolygon, type Ring } from './regions';
 
@@ -181,15 +182,9 @@ export class RegionTopology {
   /** The vertex (among pids, by default all of them) nearest on screen within reach px (inclusive), other than except, or null. */
   nearestPoint(distance: (p: RegionPoint) => number, reach: number, except: string | null = null,
     pids: Iterable<string> = this.points.keys()): string | null {
-    let best: string | null = null;
-    let bestDistance = reach;
-    for (const pid of pids) {
-      if (pid === except) continue;
-      const d = distance(this.points.get(pid)!);
-      // Inclusive of reach, and the first of equally near ones.
-      if (best === null ? d <= reach : d < bestDistance) { best = pid; bestDistance = d; }
-    }
-    return best;
+    const candidates = [...pids].filter((pid) => pid !== except);
+    const i = nearestWithin(candidates, (pid) => distance(this.points.get(pid)!), reach);
+    return i === -1 ? null : candidates[i];
   }
 
   /** Moves a vertex, in every region that has it. */

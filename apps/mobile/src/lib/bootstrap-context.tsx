@@ -59,6 +59,9 @@ export function BootstrapProvider({ children }: { children: ReactNode }) {
   );
 }
 
+/** Whether the bootstrap's user is an admin, who edits what Settings lists (false before it loads). */
+export const isAdmin = (bootstrap: BootstrapResponse | null | undefined): boolean => bootstrap?.me.role === 'admin';
+
 export function useBootstrap(): BootstrapValue {
   return useContext(BootstrapContext);
 }

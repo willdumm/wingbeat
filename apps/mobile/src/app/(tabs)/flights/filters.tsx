@@ -8,6 +8,7 @@ import { useFlightFilter } from '@/lib/flight-filter-context';
 import { customDateRange, DATE_PRESETS, filterChoices, toggled, type DatePresetId } from '@/lib/flights';
 import { Placeholder } from '@/lib/placeholder';
 import { useFlightsTab } from '@/lib/use-flights-tab';
+import { nowSeconds } from '@/lib/use-now';
 
 const DATE_CHOICES = DATE_PRESETS.map((p) => ({ value: p.id, label: p.label }));
 
@@ -23,7 +24,7 @@ export default function FlightFiltersScreen() {
   const { bootstrap, tz } = tab;
   // Custom starts from the range the preset showed.
   const pickPreset = (p: DatePresetId) => {
-    if (p === 'custom' && preset !== 'custom') setFilter({ ...filter, ...customDateRange(tz, Math.floor(Date.now() / 1000), preset) });
+    if (p === 'custom' && preset !== 'custom') setFilter({ ...filter, ...customDateRange(tz, nowSeconds(), preset) });
     setPreset(p);
   };
   const choices = filterChoices(tab.flights, {

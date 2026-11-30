@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ApiHttpError, apiErrorMessage } from '@wingbeat/core/api/client';
+import { apiErrorMessage } from '@wingbeat/core/api/client';
 import { deleteFlightCorrection, saveFlightCorrection, setFlightFlags, updateManualFlight } from '@wingbeat/core/api/corrections';
 import { getNamedPoints } from '@wingbeat/core/api/named-points';
 import {
@@ -11,24 +11,18 @@ import {
 import { flightHistoryRef } from '@wingbeat/core/edit-history';
 import { fmtDuration } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
+import { alertEditConflict, useLastEdit, withConflict } from '@/lib/edit-conflict';
 import { flightFormChoices, newFlightFields, placeCoords, placesOf, trackerNotes, type Place } from '@/lib/flight-form';
 import { FlightFormFields, type FlightFormAction } from '@/lib/flight-form-fields';
+import { FLAG_LABELS } from '@/lib/flight-selection';
 import { useFlights } from '@/lib/flights-context';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
+import { askConfirm } from '@/lib/use-busy';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
 // Where a removed flight still shows, to be restored.
 const REMOVED_SHOWN = 'the flight list with Show Removed Flights';
-
-/** Resolves with whether the user chose OK. */
-const confirm = (title: string, message: string, ok: string, destructive = false) => new Promise<boolean>((resolve) => {
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-    { text: ok, style: destructive ? 'destructive' : 'default', onPress: () => resolve(true) },
-  ], { cancelable: true, onDismiss: () => resolve(false) });
-});
 
 /**
  * An admin's new manual flight (the web's Add flight: POST /api/flight-corrections), from the
@@ -88,12 +82,8 @@ export default function FlightFormScreen() {
 
   const editing = id != null;
   const title = <Stack.Screen options={{ title: editing ? 'Edit Flight' : 'Add Flight' }} />;
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={saving} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{title}{cancel}<Placeholder text={text} /></>;
+  const cancel = <ModalCancel disabled={saving} />;
+  const placeholder = (text?: string) => <>{title}<ModalPlaceholder text={text} /></>;
   if (!tab.ready || !client || !store) return placeholder();
   if (!tab.isAdmin) return placeholder(editing ? 'Only an admin can edit flights.' : 'Only an admin can add flights.');
   if (editing && !flight) return placeholder('This flight isn’t in the list any more.');
@@ -110,17 +100,13 @@ export default function FlightFormScreen() {
   // can't invite a second save (a duplicate flight); the next refresh catches up.
   const write = async (fn: () => Promise<unknown>, failed: string) => {
     setSaving(true);
+    let saved = false;
     try {
-      await fn();
+      saved = await withConflict(tz, reloadFlight, fn);
     } catch (err) {
-      setSaving(false);
-      if (err instanceof ApiHttpError && err.conflict) {
-        alertEditConflict(tz, err.conflict, reloadFlight);
-      } else {
-        Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
-      }
-      return;
+      Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
     }
+    if (!saved) { setSaving(false); return; }
     router.back();
     store.refresh().catch(() => {});
   };
@@ -131,7 +117,7 @@ export default function FlightFormScreen() {
     const req = flightSaveRequest(v, target, { removed, baseHistoryId: editing ? base : store.historyId(), coords: (l) => placeCoords(places, l) });
     if (typeof req === 'string') { Alert.alert('Can’t Save', req); return; }
     // A long flight is most likely a mistyped time read as the next day.
-    if (times?.long && flightTimesChanged(times, target) && !await confirm('Long Flight',
+    if (times?.long && flightTimesChanged(times, target) && !await askConfirm('Long Flight',
       'This flight is ' + fmtDuration(times.secs) + ' long' + (times.nextDay ? ', arriving the next day' : '') + '. Save it?', 'Save')) return;
     await write(() => (req.entryId != null ? updateManualFlight(client, req.entryId, req.body) : saveFlightCorrection(client, req.body)),
       'Couldn’t save the flight');
@@ -140,19 +126,19 @@ export default function FlightFormScreen() {
   const entryId = flight?.edit?.entry.id ?? null;
   const actions: FlightFormAction[] = !flight || saving ? [] : [
     removed
-      ? { label: 'Restore to Log', onPress: () => write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: false })), 'Couldn’t restore the flight') }
-      : { label: 'Remove from Log', destructive: true, onPress: async () => {
-        if (!await confirm('Remove Flight?', 'It’s hidden everywhere (flight list, map, analytics, maintenance, duty log) except ' +
+      ? { label: FLAG_LABELS.restore, onPress: () => write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: false })), 'Couldn’t restore the flight') }
+      : { label: FLAG_LABELS.remove, destructive: true, onPress: async () => {
+        if (!await askConfirm('Remove Flight?', 'It’s hidden everywhere (flight list, map, analytics, maintenance, duty log) except ' +
           REMOVED_SHOWN + ', where it can be restored.', 'Remove', true)) return;
         await write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: true })), 'Couldn’t remove the flight');
       } },
     ...(target.tracked && entryId != null ? [{ label: 'Revert to Tracker', onPress: async () => {
-      if (!await confirm('Revert to Tracker?', 'Drop this flight’s corrections, Part 91 and unpaid marks and remark, and show it as the ' +
+      if (!await askConfirm('Revert to Tracker?', 'Drop this flight’s corrections, Part 91 and unpaid marks and remark, and show it as the ' +
         'tracker recorded it?', 'Revert', true)) return;
       await write(() => deleteFlightCorrection(client, entryId, base), 'Couldn’t revert the flight');
     } }] : []),
     ...(!target.tracked && entryId != null ? [{ label: 'Delete Flight', destructive: true, onPress: async () => {
-      if (!await confirm('Delete Flight?', 'Delete this manual flight?', 'Delete', true)) return;
+      if (!await askConfirm('Delete Flight?', 'Delete this manual flight?', 'Delete', true)) return;
       await write(() => deleteFlightCorrection(client, entryId, base), 'Couldn’t delete the flight');
     } }] : []),
   ];

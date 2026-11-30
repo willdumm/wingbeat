@@ -6,7 +6,7 @@
  * Settings → Users an admin's view of theirs; each passes its requests and reload.
  */
 import { useRef, useState } from 'react';
-import { Button, ContextMenu, Image, Section, SwipeActions, Text, TextField, type TextFieldRef } from '@expo/ui/swift-ui';
+import { Button, Image, Section, Text, TextField, type TextFieldRef } from '@expo/ui/swift-ui';
 import {
   autocorrectionDisabled, disabled, keyboardType, onSubmit, submitLabel, textContentType, textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
@@ -14,6 +14,7 @@ import type { EmailAddRequest, PendingEmail, UserEmail } from '@wingbeat/core/ap
 import { emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings';
 import { DetailRow } from './detail-row';
 import { LoadedRows } from './loaded-rows';
+import { DeleteItem, MenuRow } from './menu-row';
 import { useTokens } from './theme';
 import { confirmDestructive, type RunAction } from './use-busy';
 import type { Loaded } from './use-loaded';
@@ -56,16 +57,12 @@ export function EmailSection({ tz, loaded, what, ops, run, busy }: {
   };
 
   const removeButton = (e: UserEmail) => (
-    <Button role="destructive" label="Remove" systemImage="trash" onPress={() => removeEmail(e)} />
+    <DeleteItem label="Remove" onPress={() => removeEmail(e)} />
   );
   const emailRow = (e: UserEmail) => (
-    <SwipeActions key={e.id}>
-      <ContextMenu>
-        <ContextMenu.Items>{removeButton(e)}</ContextMenu.Items>
-        <ContextMenu.Trigger><DetailRow title={e.email} detail="Verified" /></ContextMenu.Trigger>
-      </ContextMenu>
-      <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{removeButton(e)}</SwipeActions.Actions>
-    </SwipeActions>
+    <MenuRow key={e.id} menu={removeButton(e)} trailing={removeButton(e)}>
+      <DetailRow title={e.email} detail="Verified" />
+    </MenuRow>
   );
 
   return (

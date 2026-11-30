@@ -9,10 +9,9 @@ import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { addUserEmail, deleteUser, getUsers, removeUserEmail, updateUser } from '@wingbeat/core/api/users';
-import { userDeletable, userDeleteQuestion, userEditable, userPilotChoices } from '@wingbeat/core/settings';
-import { DELETE_ACCOUNT_KEEPS } from '@/lib/account-actions';
+import { DELETE_ACCOUNT_KEEPS, userDeletable, userDeleteQuestion, userEditable, userPilotChoices } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { EmailSection } from '@/lib/email-section';
 import { Placeholder } from '@/lib/placeholder';
@@ -26,7 +25,7 @@ export default function UserScreen() {
   const { client } = useAccounts();
   const { bootstrap, reload } = useBootstrap();
   const [busy, run] = useBusy();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
 
   if (!bootstrap?.instance || !client) return <Placeholder />;

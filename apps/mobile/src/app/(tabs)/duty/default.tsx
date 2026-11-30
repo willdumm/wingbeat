@@ -15,9 +15,8 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { Button, ContextMenu, DatePicker, Form, Host, Section, SwipeActions, Text, Toggle } from '@expo/ui/swift-ui';
+import { Button, DatePicker, Form, Host, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { ApiHttpError } from '@wingbeat/core/api/client';
 import { deleteDefaultDuty, putDefaultDuty } from '@wingbeat/core/api/duty';
 import {
   DEFAULT_DUTY_ABOUT, defaultDutyFields, defaultDutyRemoveQuestion, defaultDutyReplaceQuestion, defaultDutyRequest,
@@ -28,13 +27,15 @@ import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from '@/lib/date-pickers';
 import { DetailRow } from '@/lib/detail-row';
+import { EditDeleteRow } from '@/lib/menu-row';
 import { dutyTimesSuggested } from '@/lib/duty';
-import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
-import { Placeholder } from '@/lib/placeholder';
+import { alertEditConflict, useLastEdit, withConflict } from '@/lib/edit-conflict';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { intParam } from '@/lib/route-params';
-import { confirmDestructive, useBusy } from '@/lib/use-busy';
+import { askConfirm, confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
+import { nowSeconds } from '@/lib/use-now';
 
 export default function DefaultDutyScreen() {
   const router = useRouter();
@@ -54,7 +55,7 @@ export default function DefaultDutyScreen() {
 
   const fill = (entry: DefaultDuty | null) => {
     setEditing(entry);
-    setFields(defaultDutyFields(tz, Math.floor(Date.now() / 1000), log?.default_duties ?? [], entry));
+    setFields(defaultDutyFields(tz, nowSeconds(), log?.default_duties ?? [], entry));
   };
   // Reads fields, changed and base as this render has them (the effect runs only for a new
   // log or timezone): the first fill, and a refill for a refetched log the user hasn't
@@ -69,12 +70,8 @@ export default function DefaultDutyScreen() {
     (h) => alertEditConflict(tz, h, reloadForm));
 
   // Before any placeholder, so there's always a way out.
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{cancel}<Placeholder text={text} /></>;
+  const cancel = <ModalCancel disabled={busy} />;
+  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
   if (!tab.ready || !client) return placeholder();
   if (!tab.isAdmin) return placeholder('Only an admin can change a pilot’s default duty.');
   if (pilotId == null) return placeholder('This link doesn’t name a pilot.');
@@ -94,13 +91,7 @@ export default function DefaultDutyScreen() {
   // log, which fills the form again, and the pilot list. The form closes unless stay (a
   // removal), and after a write the log couldn't be refetched for.
   const write = async (fn: () => Promise<unknown>, stay: boolean): Promise<void> => {
-    try {
-      await fn();
-    } catch (err) {
-      if (!(err instanceof ApiHttpError && err.conflict)) throw err;
-      alertEditConflict(tz, err.conflict, reloadForm);
-      return;
-    }
+    if (!await withConflict(tz, reloadForm, fn)) return;
     setChanged(false);
     const [refetched] = await Promise.all([reload(), reloadBootstrap()]);
     if (!refetched) Alert.alert('Saved', 'Couldn’t load the duty records again. Pull down on the duty log to refresh it.');
@@ -109,37 +100,19 @@ export default function DefaultDutyScreen() {
 
   const remove = (e: DefaultDuty) => confirmDestructive(run, 'Remove Entry?', defaultDutyRemoveQuestion(entries, e), 'Remove',
     'Couldn’t remove the entry', () => write(() => deleteDefaultDuty(client, pilotId, e.effective_date, base), true));
-  const save = () => {
+  const save = async () => {
     const body = defaultDutyRequest(fields, editing, base);
     if (typeof body === 'string') { Alert.alert('Can’t Save', body); return; }
-    const send = () => run('Couldn’t save the default duty', () => write(() => putDefaultDuty(client, pilotId, body), false));
     const ask = defaultDutyReplaceQuestion(entries, editing, fields.from);
-    if (!ask) { send(); return; }
-    Alert.alert('Replace the Entry?', ask, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Replace', style: 'destructive', onPress: send },
-    ]);
+    if (ask && !await askConfirm('Replace the Entry?', ask, 'Replace', true)) return;
+    await run('Couldn’t save the default duty', () => write(() => putDefaultDuty(client, pilotId, body), false));
   };
 
-  const entryRow = (e: DefaultDuty) => {
-    const removeButton = <Button role="destructive" label="Remove" systemImage="trash" onPress={() => remove(e)} />;
-    return (
-      <SwipeActions key={e.effective_date}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Edit" systemImage="pencil" onPress={() => editEntry(e)} />
-            {removeButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>
-            <Button onPress={() => editEntry(e)}>
-              <DetailRow title={dutyDatedWhen(entries, e)} detail={defaultDutyTimes(e)} />
-            </Button>
-          </ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{removeButton}</SwipeActions.Actions>
-      </SwipeActions>
-    );
-  };
+  const entryRow = (e: DefaultDuty) => (
+    <EditDeleteRow key={e.effective_date} onOpen={() => editEntry(e)} onDelete={() => remove(e)} deleteLabel="Remove">
+      <DetailRow title={dutyDatedWhen(entries, e)} detail={defaultDutyTimes(e)} />
+    </EditDeleteRow>
+  );
   // The entry being edited is left out, as the web's list does.
   const shown = entries.filter((e) => e.effective_date !== editing?.effective_date);
   const { start, end } = fields;

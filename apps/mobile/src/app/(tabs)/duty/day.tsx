@@ -1,27 +1,20 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { ApiHttpError, apiErrorMessage } from '@wingbeat/core/api/client';
+import { apiErrorMessage } from '@wingbeat/core/api/client';
 import { clearDutyDays, putDutyDays } from '@wingbeat/core/api/duty';
 import { dutyDayKeys, dutyDefaultHint, dutyDefaultOn, dutyRestHint, dutySaveConfirmText } from '@wingbeat/core/duty';
 import { dutyDayHistoryRef } from '@wingbeat/core/edit-history';
 import { useAccounts } from '@/lib/accounts-context';
 import { useDutyTab } from '@/lib/duty-tab';
-import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
+import { alertEditConflict, useLastEdit, withConflict } from '@/lib/edit-conflict';
 import { dutyDayFormOf, dutyDayRequest, dutyDaysRecorded, dutyTimesSuggested, type DutyDayForm } from '@/lib/duty';
 import { DutyDayFields } from '@/lib/duty-day-form';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
+import { askConfirm } from '@/lib/use-busy';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
-
-/** Resolves with whether the user chose OK. */
-const confirm = (title: string, message: string, ok: string) => new Promise<boolean>((resolve) => {
-  Alert.alert(title, message, [
-    { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
-    { text: ok, style: 'destructive', onPress: () => resolve(true) },
-  ], { cancelable: true, onDismiss: () => resolve(false) });
-});
 
 /**
  * An admin's plan or edit of a pilot's day (the web's "Duty or rest" form: PUT
@@ -67,12 +60,8 @@ export default function DutyDayScreen() {
     (h) => alertEditConflict(tz, h, reloadForm));
 
   // Before any placeholder, so there's always a way out.
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={saving} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{cancel}<Placeholder text={text} /></>;
+  const cancel = <ModalCancel disabled={saving} />;
+  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
   if (!tab.ready || !client) return placeholder();
   if (!tab.isAdmin) return placeholder('Only an admin can edit the duty log.');
   if (pilotId == null || !date) return placeholder('This link doesn’t name a pilot and a day.');
@@ -91,16 +80,12 @@ export default function DutyDayScreen() {
   const write = async (fn: () => Promise<unknown>, failed: string) => {
     setSaving(true);
     try {
-      await fn();
+      if (!await withConflict(tz, reloadForm, fn)) { setSaving(false); return; }
       await reload();
       router.back();
     } catch (err) {
       setSaving(false);
-      if (err instanceof ApiHttpError && err.conflict) {
-        alertEditConflict(tz, err.conflict, reloadForm);
-      } else {
-        Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
-      }
+      Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
     }
   };
 
@@ -108,13 +93,13 @@ export default function DutyDayScreen() {
     const req = dutyDayRequest(form);
     if (typeof req === 'string') { Alert.alert('Can’t Save', req); return; }
     const ask = dutySaveConfirmText(tz, log.days, req.keys, req.body);
-    if (ask && !await confirm('Replace Records?', ask, 'Save')) return;
+    if (ask && !await askConfirm('Replace Records?', ask, 'Save', true)) return;
     await write(() => putDutyDays(client, pilotId, { ...req.body, base_history_id: base }), 'Couldn’t save');
   };
   const clear = async () => {
     const keys = dutyDayKeys(form.from, form.through ?? '');
     if (typeof keys === 'string') { Alert.alert('Can’t Clear', keys); return; }
-    if (keys.length > 1 && !await confirm('Clear Days?', 'Clear duty, rest and notes for all ' + keys.length + ' days?', 'Clear')) return;
+    if (keys.length > 1 && !await askConfirm('Clear Days?', 'Clear duty, rest and notes for all ' + keys.length + ' days?', 'Clear', true)) return;
     await write(() => clearDutyDays(client, pilotId, { dates: keys, base_history_id: base }), 'Couldn’t clear');
   };
 

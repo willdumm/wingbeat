@@ -12,17 +12,18 @@ import { DatePicker, Form, Host, Section, Text, TextField, useNativeState } from
 import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import { updateAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
-import { correctionProposal, isMeter, meterReadingInput, meterReadingRequest, type Meter } from '@wingbeat/core/maintenance';
+import {
+  correctionProposal, correctionProposalText, isMeter, METER_NAMES, meterReadingInput, meterReadingRequest, type Meter,
+} from '@wingbeat/core/maintenance';
 import { tzLocalToEpoch, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { METER_NAMES } from '@/lib/aircraft-actions';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from '@/lib/date-pickers';
 import { useAllFlights } from '@/lib/flights-context';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
 import { useBusy } from '@/lib/use-busy';
-import { useNow } from '@/lib/use-now';
+import { nowSeconds, useNow } from '@/lib/use-now';
 
 export default function MeterReadingScreen() {
   const params = useLocalSearchParams<{ tail?: string; meter?: string }>();
@@ -61,7 +62,7 @@ function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircr
 
   const save = () => {
     if (value === null || !flights) return;
-    const recordedAt = picked ? tzLocalToEpoch(tz, picked.date, picked.time) : Math.floor(Date.now() / 1000);
+    const recordedAt = picked ? tzLocalToEpoch(tz, picked.date, picked.time) : nowSeconds();
     const proposal = correctionProposal(recorded, aircraft[`${meter}_recorded_at`], value, aircraft.tail_number, flights);
     if (!proposal) {
       send(value, recordedAt);
@@ -70,8 +71,7 @@ function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircr
     const current = aircraft[`${meter}_correction`];
     Alert.alert(
       proposal.unusual ? 'Unusual Correction Factor' : 'Update the Correction Factor?',
-      `Based on your meter readings over the past ${proposal.flightHours.toFixed(1)} flight hours, the estimated correction factor for ` +
-        `${name.toLowerCase()} is ${proposal.factor.toFixed(3)} (currently ${current.toFixed(3)}). Update the correction factor?`,
+      correctionProposalText(meter, proposal, current),
       [
         { text: 'Cancel', style: 'cancel' },
         { text: `Keep ${current.toFixed(3)}`, onPress: () => send(value, recordedAt) },

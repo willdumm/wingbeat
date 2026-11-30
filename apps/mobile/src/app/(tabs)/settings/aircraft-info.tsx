@@ -19,19 +19,20 @@ import { createAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import {
-  correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceBadge, maintenanceItemDeleteQuestion,
-  maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, type MaintenanceItem, type Meter,
+  CORRECTION_FACTOR_RANGE, correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceBadge, maintenanceItemDeleteQuestion,
+  maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, METER_NAMES, type MaintenanceItem, type Meter,
 } from '@wingbeat/core/maintenance';
 import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { METER_NAMES, useAircraftActions } from '@/lib/aircraft-actions';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { useAircraftActions } from '@/lib/aircraft-actions';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
 import { useAllFlights } from '@/lib/flights-context';
-import { MenuRow } from '@/lib/menu-row';
+import { EditDeleteRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
+import { NAME_FIELD } from '@/lib/text-fields';
 import { useTokens } from '@/lib/theme';
 import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
 import { useNow } from '@/lib/use-now';
@@ -41,14 +42,14 @@ export default function AircraftInfoScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   if (!bootstrap?.instance || !client) return <Placeholder />;
-  const isAdmin = bootstrap.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   if (tail == null) {
-    return isAdmin ? <NewAircraftForm client={client} /> : <Placeholder text="Only an admin can add aircraft." />;
+    return admin ? <NewAircraftForm client={client} /> : <Placeholder text="Only an admin can add aircraft." />;
   }
   const aircraft = bootstrap.aircraft.find((a) => a.tail_number === tail);
   if (!aircraft) return <Placeholder text="This aircraft isn’t on the server any more." />;
   // Mounted once the aircraft is known, so the name field starts with its name.
-  return <AircraftForm key={tail} aircraft={aircraft} tz={bootstrap.instance.timezone} isAdmin={isAdmin} />;
+  return <AircraftForm key={tail} aircraft={aircraft} tz={bootstrap.instance.timezone} isAdmin={admin} />;
 }
 
 function NewAircraftForm({ client }: { client: ApiClient }) {
@@ -81,7 +82,7 @@ function NewAircraftForm({ client }: { client: ApiClient }) {
           </Section>
           <Section title="Name">
             <TextField text={nameField} placeholder="Display name (optional)" onTextChange={setName}
-              modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+              modifiers={NAME_FIELD} />
           </Section>
         </Form>
       </Host>
@@ -113,7 +114,7 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
           {isAdmin ? (
             <Section title="Name">
               <TextField text={field} placeholder="Display name (optional)" onTextChange={setName}
-                modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+                modifiers={NAME_FIELD} />
             </Section>
           ) : (
             <Section>
@@ -156,12 +157,12 @@ function MeterSection({ meter, aircraft, flights, tz, onSave }: {
 
   // The web's inline correction factor field, as an Alert with a text field (iOS only, as
   // this screen's SwiftUI is).
-  const editFactor = () => Alert.prompt(`${METER_NAMES[meter]} Correction Factor`, 'Between 0.1 and 3.0.', [
+  const editFactor = () => Alert.prompt(`${METER_NAMES[meter]} Correction Factor`, CORRECTION_FACTOR_RANGE + '.', [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Save', onPress: (input?: string) => {
         const cf = correctionFactorInput(input ?? '');
-        if (cf === null) Alert.alert('Enter a value between 0.1 and 3.0');
+        if (cf === null) Alert.alert(CORRECTION_FACTOR_RANGE);
         else onSave?.(aircraft, 'Couldn’t save the correction factor', correctionFactorRequest(meter, cf));
       },
     },
@@ -227,7 +228,7 @@ function ScheduleSection({ aircraft, flights, tz, run, onUpdate }: {
     if (!onUpdate) return <Fragment key={item.id}>{content}</Fragment>;
     const remove = () => confirmDestructive(run, 'Delete Maintenance Item?', maintenanceItemDeleteQuestion(item), 'Delete',
       'Couldn’t delete the maintenance item', () => onUpdate(aircraft, maintenanceItemDeleteRequest(aircraft.maintenance_schedule, item.id)));
-    return <MenuRow key={item.id} onOpen={() => open(item.id)} onDelete={remove}>{content}</MenuRow>;
+    return <EditDeleteRow key={item.id} onOpen={() => open(item.id)} onDelete={remove}>{content}</EditDeleteRow>;
   };
 
   return (

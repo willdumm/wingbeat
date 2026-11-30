@@ -266,6 +266,16 @@ export function mercatorPixel(lat: number, lon: number, zoom: number, tileSize =
 /** How far from a track point, in screen pixels, a tap or the cursor still snaps to it. */
 export const SNAP_PX = 30;
 
+/** The index of the item nearest by distance, within reach (inclusive), or -1; the first of equally near ones. */
+export function nearestWithin<P>(items: readonly P[], distance: (p: P) => number, reach: number): number {
+  let minD = Infinity, nearest = -1;
+  items.forEach((p, i) => {
+    const d = distance(p);
+    if (d < minD) { minD = d; nearest = i; }
+  });
+  return minD <= reach ? nearest : -1;
+}
+
 /**
  * The index of the point nearest target on screen, within maxPx, or -1: what the hover and
  * the point picker snap to. project gives a point's screen position (the web's
@@ -277,13 +287,10 @@ export function nearestPointIdx<P>(
   project: (p: P) => { x: number; y: number },
   maxPx = SNAP_PX,
 ): number {
-  let minPx = Infinity, nearest = -1;
-  points.forEach((p, i) => {
+  return nearestWithin(points, (p) => {
     const pt = project(p);
-    const d = Math.hypot(target.x - pt.x, target.y - pt.y);
-    if (d < minPx) { minPx = d; nearest = i; }
-  });
-  return minPx <= maxPx ? nearest : -1;
+    return Math.hypot(target.x - pt.x, target.y - pt.y);
+  }, maxPx);
 }
 
 /** A compass heading's 16-point direction ("NNE"). */

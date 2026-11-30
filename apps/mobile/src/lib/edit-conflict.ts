@@ -7,7 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import type { EditConflict } from '@wingbeat/core/api/client';
+import { ApiHttpError, type EditConflict } from '@wingbeat/core/api/client';
 import { getEditHistory } from '@wingbeat/core/api/edit-history';
 import { editConflictText, lastEditText, type HistoryRef } from '@wingbeat/core/edit-history';
 import { useAccounts } from './accounts-context';
@@ -24,6 +24,22 @@ export function alertEditConflict(tz: string, conflict: Pick<EditConflict, 'at' 
     { text: 'Cancel', style: 'cancel', onPress: done },
     { text: 'Reload', onPress: () => { done(); reload(); } },
   ], { onDismiss: done });
+}
+
+/**
+ * Runs a write sent as of a history id, resolved with whether it was saved: when the server
+ * refuses it as an edit conflict (409), alertEditConflict offers `reload` and it's false.
+ * Other failures are thrown.
+ */
+export async function withConflict(tz: string, reload: () => void, write: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await write();
+    return true;
+  } catch (err) {
+    if (!(err instanceof ApiHttpError && err.conflict)) throw err;
+    alertEditConflict(tz, err.conflict, reload);
+    return false;
+  }
 }
 
 /**

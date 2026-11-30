@@ -19,6 +19,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { createNamedPoint, deleteNamedPoint, getNamedPoints, updateNamedPoint } from '@wingbeat/core/api/named-points';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
+import { pointFeature } from '@wingbeat/core/map-features';
 import { circleRing } from '@wingbeat/core/regions';
 import {
   NAMED_POINTS_ABOUT, namedPointCreateRequest, namedPointDeleteQuestion, namedPointDetail, namedPointFields, namedPointRequest,
@@ -26,7 +27,7 @@ import {
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
 import { initialView } from '@/lib/live';
 import { LiveMap, type LiveMapRef } from '@/lib/live-map';
@@ -51,7 +52,7 @@ export default function NamedPointsScreen() {
   const focused = useIsFocused();
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const points = useLoaded(admin ? loadPoints : null);
   const [busy, run] = useBusy();
   const map = useRef<LiveMapRef>(null);
@@ -68,15 +69,13 @@ export default function NamedPointsScreen() {
   const at: [number, number] | null = selected ? [selected.lon, selected.lat] : spot;
 
   const features = useMemo(() => {
-    const dot = (lngLat: [number, number], color: string, id: string): GeoJSON.Feature =>
-      ({ type: 'Feature', id, properties: { color }, geometry: { type: 'Point', coordinates: lngLat } });
     const color = (p: NamedPoint) => (p.id === selected?.id ? MAP_EDITOR_SELECTED : t['accent']);
     return {
       positions: {
         type: 'FeatureCollection' as const,
         features: [
-          ...list.map((p) => dot([p.lon, p.lat], color(p), String(p.id))),
-          ...(spot ? [dot(spot, MAP_EDITOR_ADDING, 'new')] : []),
+          ...list.map((p) => pointFeature(p, { color: color(p) }, String(p.id))),
+          ...(spot ? [pointFeature({ lon: spot[0], lat: spot[1] }, { color: MAP_EDITOR_ADDING }, 'new')] : []),
         ],
       },
       // Each radius drawn dotted, as a ground trail is.

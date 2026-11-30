@@ -5,16 +5,16 @@
  * A tap opens the aircraft's page (aircraft-info.tsx), with its meters; an admin's + adds one,
  * and touch and hold, or a swipe, hides or shows one.
  */
-import { Fragment } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { Aircraft } from '@wingbeat/core/api/aircraft';
 import { aircraftLabel } from '@wingbeat/core/settings';
 import { useAircraftActions } from '@/lib/aircraft-actions';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { EmptyState } from '@/lib/empty-state';
+import { EditItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
 
@@ -24,7 +24,7 @@ export default function AircraftScreen() {
   const [busy, run] = useBusy();
   const { setShown } = useAircraftActions(run);
   if (!bootstrap?.instance) return <Placeholder />;
-  const isAdmin = bootstrap.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const { aircraft } = bootstrap;
 
   const openPage = (a: Aircraft) => router.push({ pathname: '/settings/aircraft-info', params: { tail: a.tail_number } });
@@ -33,27 +33,17 @@ export default function AircraftScreen() {
   );
 
   const row = (a: Aircraft) => {
-    const content = (
-      <Button onPress={() => openPage(a)}>
-        <DetailRow title={aircraftLabel(a)} trailing={a.active ? undefined : <RowTag text="Hidden" />} />
-      </Button>
-    );
-    if (!isAdmin) return <Fragment key={a.tail_number}>{content}</Fragment>;
+    const content = <DetailRow title={aircraftLabel(a)} trailing={a.active ? undefined : <RowTag text="Hidden" />} />;
+    if (!admin) return <Button key={a.tail_number} onPress={() => openPage(a)}>{content}</Button>;
     return (
-      <SwipeActions key={a.tail_number}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Edit" systemImage="pencil" onPress={() => openPage(a)} />
-            {shownButton(a)}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>{content}</ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing">{shownButton(a)}</SwipeActions.Actions>
-      </SwipeActions>
+      <MenuRow key={a.tail_number} onOpen={() => openPage(a)} fullSwipe
+        menu={<><EditItem onPress={() => openPage(a)} />{shownButton(a)}</>} trailing={shownButton(a)}>
+        {content}
+      </MenuRow>
     );
   };
 
-  const add = isAdmin && (
+  const add = admin && (
     <Stack.Toolbar placement="right">
       <Stack.Toolbar.Button icon="plus" accessibilityLabel="Add Aircraft" onPress={() => router.push('/settings/aircraft-info')} />
     </Stack.Toolbar>
@@ -63,7 +53,7 @@ export default function AircraftScreen() {
       <>
         {add}
         <EmptyState title="No Aircraft" systemImage="airplane"
-          description={isAdmin ? 'Tap + to add one.' : 'An admin adds them.'} />
+          description={admin ? 'Tap + to add one.' : 'An admin adds them.'} />
       </>
     );
   }
@@ -72,7 +62,7 @@ export default function AircraftScreen() {
       {add}
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
-          <Section footer={<Text>{isAdmin
+          <Section footer={<Text>{admin
             ? 'Tap an aircraft for its name and meters. Touch and hold or swipe to hide it from the filters and lists.'
             : 'Tap an aircraft for its meters. Hidden aircraft aren’t offered in the filters and lists.'}</Text>}>
             {aircraft.map(row)}

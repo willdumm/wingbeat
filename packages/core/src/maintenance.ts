@@ -83,14 +83,22 @@ export function flightHoursSince(tail: string, since: number, flights: FlightWit
 
 // ── The aircraft page's meter forms ──
 
-export type Meter = 'hobbs' | 'tach';
+export type Meter = Exclude<MaintenanceItem['schedule_type'], 'calendar'>;
 
 /** A route param or form value that names a meter. */
 export const isMeter = (v: unknown): v is Meter => v === 'hobbs' || v === 'tach';
 
+/** A meter's name. */
+export const METER_NAMES: Readonly<Record<Meter, string>> = { hobbs: 'Hobbs', tach: 'Tach' };
+
+/** What a schedule item or alert says when its meter has no reading. */
+export const meterNotRecorded = (meter: Meter): string => METER_NAMES[meter] + ' not recorded';
+
 /** A correction factor's range, as the aircraft page takes one. */
 export const CORRECTION_FACTOR_MIN = 0.1;
 export const CORRECTION_FACTOR_MAX = 3.0;
+/** Why a typed correction factor was turned down. */
+export const CORRECTION_FACTOR_RANGE = `Enter a value between ${CORRECTION_FACTOR_MIN.toFixed(1)} and ${CORRECTION_FACTOR_MAX.toFixed(1)}`;
 /** A new reading proposes a correction factor after at least this many flight hours since the last. */
 export const CORRECTION_PROPOSAL_MIN_HOURS = 2.0;
 /** A proposed factor outside this range is flagged as unusual. */
@@ -152,6 +160,12 @@ export function correctionProposal(
   return { factor, flightHours: hours, unusual: factor < CORRECTION_USUAL_MIN || factor > CORRECTION_USUAL_MAX };
 }
 
+/** What a correction proposal asks, given the meter's current factor. */
+export const correctionProposalText = (meter: Meter, proposal: CorrectionProposal, current: number): string =>
+  `Based on your meter readings over the past ${proposal.flightHours.toFixed(1)} flight hours, the estimated correction ` +
+  `factor for ${METER_NAMES[meter].toLowerCase()} is ${proposal.factor.toFixed(3)} (currently ${current.toFixed(3)}). ` +
+  'Update the correction factor?';
+
 /**
  * A calendar item's due date: the end (23:59:59, operator time) of the last day of the
  * month intervalMonths after the operator month it was last done in. Returns the epoch and
@@ -169,7 +183,7 @@ export function maintenanceStatus(tz: string, now: number, item: MaintenanceItem
   if (item.schedule_type === 'hobbs' || item.schedule_type === 'tach') {
     const est = item.schedule_type === 'hobbs' ? estHobbs : estTach;
     if (est === null) {
-      return { status: 'timer_not_recorded', due_label: (item.schedule_type === 'hobbs' ? 'Hobbs' : 'Tach') + ' not recorded' };
+      return { status: 'timer_not_recorded', due_label: meterNotRecorded(item.schedule_type) };
     }
     // An item saved without an interval reads NaN ("Due in NaN hr", status ok), as it always has.
     const interval = item.interval_hours as number;
@@ -200,8 +214,8 @@ export const maintenanceStatusTone = (status: MaintenanceStatusKind): TokenName 
 
 /** A schedule item's kinds, as the add form offers them, and the badge on its row. */
 export const MAINTENANCE_SCHEDULE_TYPES: { value: MaintenanceItem['schedule_type']; label: string; badge: string }[] = [
-  { value: 'hobbs', label: 'Hobbs', badge: 'HOBBS' },
-  { value: 'tach', label: 'Tach', badge: 'TACH' },
+  { value: 'hobbs', label: METER_NAMES.hobbs, badge: 'HOBBS' },
+  { value: 'tach', label: METER_NAMES.tach, badge: 'TACH' },
   { value: 'calendar', label: 'Calendar', badge: 'CAL' },
 ];
 

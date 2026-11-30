@@ -10,7 +10,7 @@
 import { useEffect, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getDutyRecordCounts, patchSettings } from '@wingbeat/core/api/settings';
@@ -23,6 +23,7 @@ import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { onMapViewPicked } from '@/lib/map-view-pick';
 import { Placeholder } from '@/lib/placeholder';
+import { NAME_FIELD } from '@/lib/text-fields';
 import { TIMEZONES } from '@/lib/timezones';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
 
@@ -104,7 +105,7 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
         <Form modifiers={[disabled(busy)]}>
           <Section title="Name" footer={problemFor('name')}>
             <TextField text={nameField} placeholder="Name" onTextChange={(name) => set({ name })}
-              modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+              modifiers={NAME_FIELD} />
           </Section>
           <Section title="Timezone"
             footer={problemFor('timezone') ?? <Text>The operator’s timezone: every date and time is read in it, the duty log’s too.</Text>}>

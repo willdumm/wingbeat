@@ -18,39 +18,16 @@ import {
   tileUrlPlaceholder, OVERLAY_BASEMAP_CHOICES, overlayBasemapChoice, overlayBasemapDefaults, overlayRequest,
   tileLayerFields, type OverlayBasemapChoice,
 } from '@wingbeat/core/settings';
-import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { LoadedRows } from '@/lib/loaded-rows';
-import { Placeholder } from '@/lib/placeholder';
-import { useIntParam } from '@/lib/route-params';
-import { TileLayerSections } from '@/lib/tile-layer-form';
+import { ModalCancel } from '@/lib/placeholder';
+import { TileLayerModal, TileLayerSections } from '@/lib/tile-layer-form';
 import { useBusy } from '@/lib/use-busy';
 import { useLoaded } from '@/lib/use-loaded';
 
 export default function OverlayScreen() {
-  const router = useRouter();
-  const id = useIntParam('id');
-  const { client } = useAccounts();
-  const { bootstrap } = useBootstrap();
-  const admin = bootstrap?.me.role === 'admin';
-  // Only an edit needs the row.
-  const overlays = useLoaded(admin && id != null ? getOverlays : null);
-
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
-  const placeholder = (text?: string) => <>{cancel}<Placeholder text={text} /></>;
-  if (!bootstrap?.instance || !client) return placeholder();
-  if (!admin) return placeholder('Only an admin can change the overlays.');
-  if (id == null) return <OverlayForm client={client} editing={null} />;
-  if (overlays.failed && !overlays.data) return placeholder(`Couldn’t load the overlay: ${overlays.failed}`);
-  if (!overlays.data) return placeholder();
-  const editing = overlays.data.overlays.find((o) => o.id === id);
-  if (!editing) return placeholder('This overlay isn’t on the server any more.');
-  return <OverlayForm client={client} editing={editing} />;
+  return <TileLayerModal noun="overlay" load={getOverlays} rows={(d) => d.overlays} Form={OverlayForm} />;
 }
 
 function OverlayForm({ client, editing }: { client: ApiClient; editing: TileOverlay | null }) {
@@ -76,9 +53,7 @@ function OverlayForm({ client, editing }: { client: ApiClient; editing: TileOver
   return (
     <>
       <Stack.Screen options={{ title: editing ? 'Edit Overlay' : 'Add Overlay' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || typeof body === 'string'} onPress={save}>
           {editing ? 'Save' : 'Add'}

@@ -1,5 +1,6 @@
 /**
- * The basemap and overlay forms' shared fields (settings/basemap.tsx, settings/overlay.tsx):
+ * The basemap and overlay modals' shared guard (TileLayerModal) and fields (settings/basemap.tsx,
+ * settings/overlay.tsx):
  * the label, the URL, the attribution and the max native zoom, as core's TileLayerFields, and,
  * for a raster layer, the web's Look up details (GET /api/tile-metadata; core's
  * tileLookupResult fills only the empty fields), whose status line is the last section's footer.
@@ -7,14 +8,44 @@
  * there too, for a layer being edited or once the fields have changed. The text fields wait
  * while a lookup runs, so nothing typed meanwhile is overwritten.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ComponentType } from 'react';
 import { Button, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { disabled, keyboardType, textContentType } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getTileMetadata } from '@wingbeat/core/api/overlays';
 import { TILE_LOOKUP_BUSY, TILE_LOOKUP_NO_URL, tileLookupError, tileLookupResult, type TileLayerFields } from '@wingbeat/core/settings';
+import { useAccounts } from './accounts-context';
+import { isAdmin, useBootstrap } from './bootstrap-context';
+import { ModalPlaceholder } from './placeholder';
+import { useIntParam } from './route-params';
+import { NO_CAPS } from './text-fields';
+import { useLoaded } from './use-loaded';
 
-const NO_CAPS = [textInputAutocapitalization('never'), autocorrectionDisabled()];
+/**
+ * A basemap's or overlay's modal: an admin's form for a new one or, with route param id, for
+ * that one once `load` (module level, as useLoaded needs) has listed it.
+ */
+export function TileLayerModal<D, R extends { id: number }>({ noun, load, rows, Form }: {
+  noun: 'basemap' | 'overlay';
+  load: (client: ApiClient) => Promise<D>;
+  rows: (data: D) => R[];
+  Form: ComponentType<{ client: ApiClient; editing: R | null }>;
+}) {
+  const id = useIntParam('id');
+  const { client } = useAccounts();
+  const { bootstrap } = useBootstrap();
+  const admin = isAdmin(bootstrap);
+  // Only an edit needs the row.
+  const loaded = useLoaded(admin && id != null ? load : null);
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!admin) return <ModalPlaceholder text={`Only an admin can change the ${noun}s.`} />;
+  if (id == null) return <Form client={client} editing={null} />;
+  if (loaded.failed && !loaded.data) return <ModalPlaceholder text={`Couldn’t load the ${noun}: ${loaded.failed}`} />;
+  if (!loaded.data) return <ModalPlaceholder />;
+  const editing = rows(loaded.data).find((r) => r.id === id);
+  if (!editing) return <ModalPlaceholder text={`This ${noun} isn’t on the server any more.`} />;
+  return <Form client={client} editing={editing} />;
+}
 
 export function TileLayerSections({ client, initial, editing, fields, onChange, urlLabel, urlPlaceholder, lookup, problem }: {
   client: ApiClient;

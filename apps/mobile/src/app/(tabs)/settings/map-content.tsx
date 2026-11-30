@@ -19,10 +19,10 @@ import {
   BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
-import { MenuRow } from '@/lib/menu-row';
+import { EditDeleteRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { SettingsLink } from '@/lib/settings-link';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
@@ -33,7 +33,7 @@ export default function MapContentScreen() {
   const { client } = useAccounts();
   const { bootstrap, reload: reloadBootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const admin = bootstrap?.me.role === 'admin';
+  const admin = isAdmin(bootstrap);
   const basemaps = useLoaded(admin ? getBasemaps : null);
   const overlays = useLoaded(admin ? getOverlays : null);
 
@@ -104,7 +104,7 @@ export default function MapContentScreen() {
   );
 }
 
-/** A basemap's or overlay's row: MenuRow's, with `children` as more menu items. */
+/** A basemap's or overlay's row: EditDeleteRow's, with `children` as more menu items. */
 function TileLayerRow({ title, detail, trailing, onOpen, onDelete, children }: {
   title: string;
   detail: string;
@@ -114,8 +114,8 @@ function TileLayerRow({ title, detail, trailing, onOpen, onDelete, children }: {
   children?: ReactNode;
 }) {
   return (
-    <MenuRow onOpen={onOpen} onDelete={onDelete} menu={children}>
+    <EditDeleteRow onOpen={onOpen} onDelete={onDelete} menu={children}>
       <DetailRow title={title} detail={detail} trailing={trailing} />
-    </MenuRow>
+    </EditDeleteRow>
   );
 }

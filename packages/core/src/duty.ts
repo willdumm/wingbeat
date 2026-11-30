@@ -798,9 +798,10 @@ export function dutyDayKeys(from: string, through: string): string[] | string {
   return keys;
 }
 
-/** What's wrong with the day form's duty start and end (HH:MM, or null), or null. */
-export function dutyTimesError(start: string | null, end: string | null): string | null {
-  if ((start == null) !== (end == null)) return 'Enter both duty start and end, or neither.';
+/** What's wrong with a form's duty start and end (HH:MM, or null), or null; oneMissing is for only one of them. */
+export function dutyTimesError(start: string | null, end: string | null,
+                               oneMissing = 'Enter both duty start and end, or neither.'): string | null {
+  if ((start == null) !== (end == null)) return oneMissing;
   if (start != null && start === end) return 'The duty end must differ from its start.';
   return null;
 }
@@ -841,8 +842,8 @@ export function defaultDutyFields(tz: string, now: number, entries: DefaultDuty[
  */
 export function defaultDutyRequest(f: DefaultDutyFields, editing: DefaultDuty | null, baseHistoryId: number): DefaultDutyRequest | string {
   if (!f.from) return 'Enter the date it applies from.';
-  if ((f.start == null) !== (f.end == null)) return 'Enter both times, or neither for no default.';
-  if (f.start != null && f.start === f.end) return 'The duty end must differ from its start.';
+  const timesError = dutyTimesError(f.start, f.end, 'Enter both times, or neither for no default.');
+  if (timesError) return timesError;
   const body: DefaultDutyRequest = { effective_date: f.from, duty_start: f.start, duty_end: f.end, base_history_id: baseHistoryId };
   if (editing) body.replaces = editing.effective_date;
   return body;

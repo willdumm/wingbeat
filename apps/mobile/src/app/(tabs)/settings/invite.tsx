@@ -6,9 +6,7 @@
 import { useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, Section, Text, TextField } from '@expo/ui/swift-ui';
-import {
-  autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization,
-} from '@expo/ui/swift-ui/modifiers';
+import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import { createInvite } from '@wingbeat/core/api/users';
 import { inviteLinkTitle, inviteRequest, ROLE_CHOICES, type Role } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
@@ -16,6 +14,7 @@ import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
+import { NAME_FIELD } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
 
 export default function InviteScreen() {
@@ -50,7 +49,7 @@ export default function InviteScreen() {
         <Form modifiers={[disabled(busy)]}>
           <Section title="Name">
             <TextField placeholder="Their name" onTextChange={setName}
-              modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+              modifiers={NAME_FIELD} />
           </Section>
           {sendsEmail && (
             <Section title="Email" footer={<Text>Optional. The invite is emailed to it; leave it blank to share the link yourself.</Text>}>

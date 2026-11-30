@@ -379,7 +379,7 @@ export function aircraftInfoRenderScript(): string {
     // Admins get the set/update/correction-factor controls, bound by _acBindTimer.
 
     function _acTimerHtml(type, a, estimated, isAdmin) {
-      var cap = type === 'hobbs' ? 'Hobbs' : 'Tach';
+      var cap = METER_NAMES[type];
       var tv  = a[type + '_time'];
       var rat = a[type + '_recorded_at'];
       var cf  = (a[type + '_correction'] !== null && a[type + '_correction'] !== undefined) ? a[type + '_correction'] : 1.0;
@@ -594,11 +594,8 @@ export function aircraftInfoScript(): string {
     }
 
     function _acShowCfOverlay(type, proposal, currentCf) {
-      var cap = type === 'hobbs' ? 'hobbs' : 'tach';
       var msg = (proposal.unusual ? '<span class="ac-cf-unusual">&#9888; Unusual value &mdash;</span> ' : '') +
-        'Based on your meter readings over the past <strong>' + proposal.flightHours.toFixed(1) + '</strong> flight hours, ' +
-        'the estimated correction factor for ' + cap + ' is <strong>' + proposal.factor.toFixed(3) + '</strong>' +
-        ' (currently ' + currentCf.toFixed(3) + '). Update the correction factor?';
+        escHtml(correctionProposalText(type, proposal, currentCf));
       document.getElementById('aircraft-info-cf-message').innerHTML = msg;
       document.getElementById('aircraft-info-cf-overlay').classList.remove('hidden');
     }
@@ -723,7 +720,7 @@ export function aircraftInfoScript(): string {
         });
         document.getElementById('ac-' + type + '-cf-save-btn').addEventListener('click', async function() {
           var val = correctionFactorInput(document.getElementById('ac-' + type + '-cf-input').value);
-          if (val === null) { alert('Enter a value between 0.1 and 3.0'); return; }
+          if (val === null) { alert(CORRECTION_FACTOR_RANGE); return; }
           var ok = await _acSaveAircraft(correctionFactorRequest(type, val));
           if (ok) _acInfoRender();
         });

@@ -8,7 +8,7 @@
 import { useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, Section, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { createPilot, updatePilot, type Pilot } from '@wingbeat/core/api/pilots';
 import { pilotNameRequest } from '@wingbeat/core/settings';
@@ -19,6 +19,7 @@ import { usePilotActions } from '@/lib/pilot-actions';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { SettingsLink } from '@/lib/settings-link';
+import { NAME_FIELD } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
 
 export default function PilotScreen() {
@@ -62,7 +63,7 @@ function PilotForm({ client, pilot }: { client: ApiClient; pilot: Pilot | null }
         <Form modifiers={[disabled(busy)]}>
           <Section title="Name">
             <TextField text={field} placeholder="Pilot name" onTextChange={setName}
-              modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+              modifiers={NAME_FIELD} />
           </Section>
           {pilot && (
             <Section footer={<Text>Hidden pilots aren’t offered in the filters and lists. Their flights and duty log stay.</Text>}>

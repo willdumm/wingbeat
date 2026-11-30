@@ -27,6 +27,9 @@ import type { AircraftCreateRequest } from './api/aircraft-requests';
 import type { ApplyAssignmentRequest, TestFeedRequest, TrackerCreateRequest, TrackerUpdateRequest } from './api/trackers-requests';
 import type { TestFeedResponse } from './api/trackers';
 import type { WebhookCreateRequest, WebhookUpdateRequest } from './api/webhooks-requests';
+import type { Webhook } from './api/webhooks';
+import type { Me } from './api/bootstrap';
+import type { TrackerPushEvent } from './api/push-requests';
 import type { BasemapOrderRequest, BasemapRequest } from './api/basemaps-requests';
 import type { OverlayRequest } from './api/overlays-requests';
 import type { TileMetadataResponse } from './api/overlays';
@@ -220,6 +223,9 @@ export const deviceLabel = (session: { device_name: string | null }): string => 
 export const deviceDetail = (tz: string, session: { last_seen_at: number }): string =>
   'Last seen ' + fmtTzDate(tz, session.last_seen_at);
 
+/** What deleting an account leaves behind, after what it signs out. */
+export const DELETE_ACCOUNT_KEEPS = 'Flights, duty days and edit history stay with the operator.';
+
 /** Over a device link (POST /api/me/device-link), which signs another device in for 15 minutes. */
 export const DEVICE_LINK_TITLE = 'Sign-in link — valid for 15 minutes';
 
@@ -342,6 +348,34 @@ export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode
   return f.accessCode ? { source_url, credentials: { password: f.accessCode } } : { source_url };
 }
 
+/**
+ * The tracker types, by `type`: the name shown for it, and how to find its feed URL (steps, then
+ * a note). InReach is the only one, so it's what a new tracker is.
+ */
+export const TRACKER_TYPES: Readonly<Record<string, { name: string; urlSteps: readonly string[]; urlNote: string }>> = {
+  inreach: {
+    name: 'InReach',
+    urlSteps: [
+      'Log in to explore.garmin.com and click MAPSHARE.',
+      'Make sure MapShare is toggled on.',
+      'Click MapShare Settings to find or set your Access Code (it can be left blank).',
+      'Click Feeds → copy the Raw KML Data link. It looks like https://share.garmin.com/Feed/Share/yourname.',
+      'Enter this as the MapShare URL, and enter the access code if one is set.',
+    ],
+    urlNote: 'If you have a professional account or LiveTrack, see the Garmin documentation or contact the site admin.',
+  },
+};
+export const NEW_TRACKER_TYPE = 'inreach';
+
+/** A tracker type's name, or the type itself for one this build doesn't know. */
+export const trackerTypeName = (type: string): string => TRACKER_TYPES[type]?.name ?? type;
+
+/** How to find a tracker type's feed URL, as numbered lines of plain text ('' for an unknown type). */
+export function trackerUrlHelp(type: string): string {
+  const t = TRACKER_TYPES[type];
+  return t ? [...t.urlSteps.map((s, i) => `${i + 1}. ${s}`), t.urlNote].join('\n') : '';
+}
+
 /** Test Feed's status line before it can run. */
 export const TEST_FEED_NO_URL = 'Enter the MapShare URL first.';
 
@@ -373,6 +407,18 @@ export function trackerAssignmentsAdded(
   return {
     aircraft: !!body.assigned_aircraft && body.assigned_aircraft !== tracker.assigned_aircraft,
     pilot: body.assigned_pilot != null && body.assigned_pilot !== tracker.assigned_pilot,
+  };
+}
+
+/** A tracker's name and assignments after an update with body: what the body leaves out is kept. */
+export function trackerAfterUpdate(
+  tracker: { name: string; assigned_aircraft: string | null; assigned_pilot: number | null },
+  body: TrackerUpdateRequest,
+): { name: string; assigned_aircraft: string | null; assigned_pilot: number | null } {
+  return {
+    name: body.name ?? tracker.name,
+    assigned_aircraft: body.assigned_aircraft !== undefined ? body.assigned_aircraft : tracker.assigned_aircraft,
+    assigned_pilot: body.assigned_pilot !== undefined ? body.assigned_pilot : tracker.assigned_pilot,
   };
 }
 
@@ -555,7 +601,7 @@ export const dutyMethodRemoveQuestion = (entries: DutyMethodEntry[], entry: Duty
 
 // ── Users and invites ──
 
-export type Role = 'admin' | 'viewer';
+export type Role = Me['role'];
 const roleLabel = (role: Role) => (role === 'admin' ? 'Admin' : 'Viewer');
 
 /** The roles an invite can give, as the invite form offers them. */
@@ -668,8 +714,8 @@ export function gapAlertRequest(f: GapAlertFields): GapAlertRequest | string {
 /** The Pushover token's PATCH /api/settings body (blank clears it). */
 export const pushoverTokenRequest = (token: string): { pushover_api_token: string } => ({ pushover_api_token: token.trim() });
 
-export type WebhookType = 'webhook' | 'pushover';
-export type WebhookEvent = 'takeoff' | 'landing' | 'gap';
+export type WebhookType = Webhook['type'];
+export type WebhookEvent = TrackerPushEvent;
 
 /** A target's kinds, as the add form offers them. */
 export const WEBHOOK_TYPE_CHOICES: { value: WebhookType; label: string }[] = [
@@ -683,6 +729,11 @@ export const WEBHOOK_EVENT_CHOICES: { value: WebhookEvent; label: string }[] = [
   { value: 'landing', label: 'Landing' },
   { value: 'gap', label: 'Signal gap' },
 ];
+
+/** How Pushover is set up, above its token. */
+export const PUSHOVER_ABOUT = 'Pushover setup is two steps. First, register one free application at pushover.net/apps/build ' +
+  'and enter its token here: every Pushover target on this instance shares it. Then add a target for each person who ' +
+  'should get alerts, using their own Pushover user key (from their pushover.net dashboard), not the token.';
 
 /** What the targets get, above their list. */
 export const NOTIFICATION_TARGETS_ABOUT = 'Each target gets takeoff, landing and signal-gap events, as a JSON webhook POST or a Pushover notification.';

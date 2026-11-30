@@ -215,6 +215,18 @@ describe('the Trackers page', () => {
     assert.equal(settings.applyAssignmentOffer(saved, { aircraft: true, pilot: true }, { without_aircraft: 1, without_pilot: 1 }, pilots).message,
       '1 existing flight from Cub inReach has no aircraft or pilot. Assign it to N1 / Sam Lee too?');
     assert.equal(settings.applyAssignmentOffer(saved, added, { without_aircraft: 0, without_pilot: 5 }, pilots), null);
+    // What the offer is asked with: the body's changes over the tracker's, a left-out field kept and null cleared.
+    assert.deepEqual(settings.trackerAfterUpdate({ ...tracker, assigned_pilot: 2 }, { assigned_aircraft: 'N1', assigned_pilot: null }),
+      { name: tracker.name, assigned_aircraft: 'N1', assigned_pilot: null });
+    assert.deepEqual(settings.trackerAfterUpdate({ ...tracker, assigned_pilot: 2 }, { name: 'Renamed' }),
+      { name: 'Renamed', assigned_aircraft: tracker.assigned_aircraft, assigned_pilot: 2 });
+  });
+
+  test('tracker types: a name and the feed URL how-to, a type this build doesn’t know as itself', () => {
+    assert.equal(settings.trackerTypeName(settings.NEW_TRACKER_TYPE), 'InReach');
+    assert.equal(settings.trackerTypeName('spot'), 'spot');
+    assert.match(settings.trackerUrlHelp('inreach'), /^1\. Log in to explore\.garmin\.com[^]*\n5\. [^]*\nIf you have a professional account/);
+    assert.equal(settings.trackerUrlHelp('spot'), '');
   });
 
   test('Test Feed: only a typed access code; the answer, a refusal and no answer as its status line', async () => {

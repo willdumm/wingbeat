@@ -12,30 +12,23 @@ import { useState, type ReactNode } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, SecureField, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import type { Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import { createTracker, testTrackerFeed, type Tracker } from '@wingbeat/core/api/trackers';
 import {
-  aircraftLabel, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
-  trackerCreateQuestion, trackerCreateRequest, trackerUpdateRequest, type TrackerFields,
+  aircraftLabel, NEW_TRACKER_TYPE, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
+  trackerCreateQuestion, trackerCreateRequest, trackerTypeName, trackerUpdateRequest, trackerUrlHelp, type TrackerFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
+import { NAME_FIELD, NO_CAPS } from '@/lib/text-fields';
 import { useTrackerActions } from '@/lib/tracker-actions';
 import { useBusy } from '@/lib/use-busy';
-
-/** The web's tracker types; the add form's is the only one. */
-const TYPE_NAMES: Record<string, string> = { inreach: 'InReach' };
-const NEW_TYPE = 'inreach';
-
-/** The web's "How to get this URL" steps, for an InReach feed. */
-const INREACH_HELP = 'On explore.garmin.com, open MapShare and make sure it’s on. Under Feeds, copy the Raw KML Data link ' +
-  '(https://share.garmin.com/Feed/Share/yourname). The access code is in MapShare Settings, if one is set.';
 
 export default function TrackerScreen() {
   const id = useIntParam('id');
@@ -87,12 +80,12 @@ function TrackerFieldSections({ type, state, editing, children }: {
     <>
       <Section title="Name">
         <TextField text={nameField} placeholder="Display name" onTextChange={set.setName}
-          modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+          modifiers={NAME_FIELD} />
       </Section>
-      <Section title="MapShare URL" footer={<Text>{type === 'inreach' ? INREACH_HELP : ''}</Text>}>
-        <LabeledContent label="Type"><Text>{TYPE_NAMES[type] ?? type}</Text></LabeledContent>
+      <Section title="MapShare URL" footer={<Text>{trackerUrlHelp(type)}</Text>}>
+        <LabeledContent label="Type"><Text>{trackerTypeName(type)}</Text></LabeledContent>
         <TextField text={urlField} placeholder="https://share.garmin.com/Feed/Share/…" onTextChange={set.setSourceUrl}
-          modifiers={[keyboardType('url'), textInputAutocapitalization('never'), autocorrectionDisabled()]} />
+          modifiers={[keyboardType('url'), ...NO_CAPS]} />
         {children}
       </Section>
       {type === 'inreach' && (
@@ -165,7 +158,7 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
   const feed = state.fields.sourceUrl + '\n' + state.fields.accessCode;
   const testStatus = test?.feed === feed ? test.status : '';
 
-  const body = trackerCreateRequest(NEW_TYPE, state.fields);
+  const body = trackerCreateRequest(NEW_TRACKER_TYPE, state.fields);
   const create = () => body && run('Couldn’t add the tracker', async () => {
     await createTracker(client, body);
     await reload();
@@ -201,7 +194,7 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
-          <TrackerFieldSections type={NEW_TYPE} state={state} editing={false}>
+          <TrackerFieldSections type={NEW_TRACKER_TYPE} state={state} editing={false}>
             <Button label="Test Feed" systemImage="antenna.radiowaves.left.and.right" modifiers={[disabled(testing)]} onPress={testFeed} />
             {!!testStatus && <Text>{testStatus}</Text>}
           </TrackerFieldSections>

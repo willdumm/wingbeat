@@ -34,6 +34,7 @@ import { formatLocalDateTime } from '../shared/format';
 import { synthesizeTrack } from './tracks';
 import { demoMarkup, demoStylesheets } from './demos';
 import { FALLBACK_BASEMAP } from '@wingbeat/core/basemaps';
+import { STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
 
 // The demo's raster basemap: core's USGS Topo. (USGS retired its Imagery Topo service, and
 // its imagery-only one has no tiles at Kodiak's overview zooms.)
@@ -544,7 +545,7 @@ function showcaseDriverScript(): string {
       const layerControls = root.getElementById('layer-controls');
       const sgContainer = root.getElementById('streamgraph-container');
       const sgChart = root.getElementById('streamgraph-chart');
-      const sgOpts = { mode: 'time', normalized: false, interval: 'auto', showHomeBase: true };
+      const sgOpts = ${JSON.stringify(STREAM_DEFAULT_OPTIONS)};
 
       let filters = { dateFrom: null, dateTo: null, trackerIds: [], pilotIds: [], aircraftTails: [] };
       let filteredFlights = COMPLETED_FLIGHTS;
