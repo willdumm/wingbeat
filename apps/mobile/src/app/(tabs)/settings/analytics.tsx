@@ -6,7 +6,8 @@
  * tab's filter, which the web's dashboard and analytics pages share too; the toolbar's filter
  * button opens the same sheet.
  *
- * The Heatmaps row above them opens the web page's map (analytics-map.tsx).
+ * The rows above them open the web page's map (Heatmaps, analytics-map.tsx) and its stream
+ * graph (analytics-stream.tsx).
  */
 import { useMemo, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
@@ -92,6 +93,8 @@ export default function AnalyticsScreen() {
         <Form>
           <Section>
             <SettingsLink title="Heatmaps" systemImage="flame" onPress={() => router.push('/settings/analytics-map')} />
+            <SettingsLink title="Stream Graph" systemImage="chart.line.uptrend.xyaxis"
+              onPress={() => router.push('/settings/analytics-stream')} />
           </Section>
           <LoadedRows loaded={regions} what="the regions">
             {/* Keyed by account: another account's month doesn't open. */}

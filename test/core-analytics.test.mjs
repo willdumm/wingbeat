@@ -1,7 +1,7 @@
 // @wingbeat/core/analytics, imported directly: the stream graph's buckets (operator days,
 // weeks from Monday, months) and each bucket's region totals, and the map layers' points.
-// The timezone and the regions are parameters; the page's globals bind the timezone
-// (checked through the shipped bundle at the end).
+// The timezone and the regions are parameters (the page's stream graph binds the timezone
+// through @wingbeat/core/streamgraph's globals, see test/core-streamgraph.test.mjs).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -143,7 +143,7 @@ describe('map layer points', () => {
   });
 });
 
-test('reads the clock only from its parameters, and the page’s globals bind the operator timezone', () => {
+test('reads the clock only from its parameters, and the page’s globals are core’s', () => {
   const s = at('2026-10-20 23:30');
   const e = at('2026-11-03 12:00');
   const flights = [flight(KODIAK, KATMAI, '2026-10-20 23:30', 2, [{ lat: 57.8, lon: -152.4 }, { lat: 57.809, lon: -152.4 }]),
@@ -160,9 +160,8 @@ test('reads the clock only from its parameters, and the page’s globals bind th
     Date.now = realNow;
   }
   assert.equal(buckets.length, 15);
+  assert.equal(data.length, 15);
   const engine = loadEngine();
-  assert.deepEqual(plain(engine.sgGenerateBuckets(s, e, 'day')), buckets);
-  assert.deepEqual(plain(engine.sgComputeDataIn(REGIONS, buckets, s, e, flights, 'time')), data);
   assert.deepEqual(plain(engine.routeHeatFeature(flights)).geometry.coordinates, route.map(([lat, lon]) => [lon, lat]));
   assert.deepEqual(plain(engine.endpointHeatFeatures(REGIONS, flights, 'time')).map((f) => [...f.geometry.coordinates.toReversed(), f.properties.weight]), heat);
 });

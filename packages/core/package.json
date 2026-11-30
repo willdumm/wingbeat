@@ -70,6 +70,7 @@
     "./region-editor": "./src/region-editor.ts",
     "./regions": "./src/regions.ts",
     "./settings": "./src/settings.ts",
+    "./streamgraph": "./src/streamgraph.ts",
     "./time": "./src/time.ts",
     "./tokens": "./src/tokens.ts"
   },

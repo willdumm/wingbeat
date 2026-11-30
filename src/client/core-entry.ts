@@ -33,8 +33,7 @@ import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 import type { Regions } from '@wingbeat/core/regions';
 import * as accounting from '@wingbeat/core/accounting';
 import type { AccountingFlight } from '@wingbeat/core/accounting';
-import * as analytics from '@wingbeat/core/analytics';
-import type { StreamInterval } from '@wingbeat/core/analytics';
+import * as streamgraph from '@wingbeat/core/streamgraph';
 import * as elevation from '@wingbeat/core/elevation';
 import * as mapStyle from '@wingbeat/core/map-style';
 import * as mapFeatures from '@wingbeat/core/map-features';
@@ -199,14 +198,10 @@ Object.assign(globalThis, {
   // ── alerts: the dashboard's alerts feed (its rows' HTML is in alerts.ts) ──
   computeAlertsFor: (lists: AlertLists) => alerts.computeAlerts(tz(), now(), lists),
   alertText: alerts.alertText,
-  // ── regions: distances and which region a point is in (the analytics page holds REGIONS
-  // and wraps the …In functions under their old names) ──
+  // ── regions: distances and a circle's ring (the analytics page holds REGIONS and passes
+  // it to the …In functions) ──
   haversineKm: regions.haversineKm,
   circleRing: regions.circleRing,
-  isHomeBaseRegion: regions.isHomeBaseRegion,
-  regionDisplayName: regions.regionDisplayName,
-  OTHER_REGION: regions.OTHER_REGION,
-  homeBaseNamesIn: regions.homeBaseNames,
   // ── accounting: the overall totals, the months and a total's region rows ──
   accountingOverallIn: accounting.accountingOverall,
   accountingMonthsIn: (r: Regions, flights: AccountingFlight[]) => accounting.accountingMonths(tz(), r, flights),
@@ -215,10 +210,15 @@ Object.assign(globalThis, {
   accountingMonthLabel: accounting.accountingMonthLabel,
   ACCOUNTING_NO_COMPLETED: accounting.ACCOUNTING_NO_COMPLETED,
   ACCOUNTING_NO_FLIGHTS: accounting.ACCOUNTING_NO_FLIGHTS,
-  // ── analytics: the stream graph's buckets and data (the map layers' points: map-features) ──
-  sgResolveInterval: analytics.sgResolveInterval,
-  sgGenerateBuckets: (s: number, e: number, iv: StreamInterval) => analytics.sgGenerateBuckets(tz(), s, e, iv),
-  sgComputeDataIn: analytics.sgComputeData,
+  // ── streamgraph: the stream graph's model up to now (analytics' buckets), its colors and its geometry ──
+  streamGraphIn: (r: Regions, flights: AccountingFlight[], opts: streamgraph.StreamOptions) =>
+    streamgraph.streamGraph(tz(), r, flights, now(), opts),
+  streamHomeBaseLabel: streamgraph.streamHomeBaseLabel,
+  streamBandPaths: streamgraph.streamBandPaths,
+  streamYTicks: streamgraph.streamYTicks,
+  streamXTicks: streamgraph.streamXTicks,
+  streamBucketAt: streamgraph.streamBucketAt,
+  streamBucketValues: streamgraph.streamBucketValues,
   // ── elevation: DEM tile math, Terrarium decoding and the tint's color ramp ──
   demZoomFor: elevation.demZoomFor,
   latLngToTilePixel: elevation.latLngToTilePixel,

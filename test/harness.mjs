@@ -79,8 +79,9 @@ const EXPORTS = [
   'isInFlight', 'isGpsFresh', 'nextLivePoll', 'nearestPointIdx', 'pickedPointDetails', '_maintenanceStatus', '_estimatedMeter', 'computeAlertsFor',
   'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionFactorRequest', 'correctionProposal',
   // the core bundle (@wingbeat/core/regions, accounting, analytics)
-  'haversineKm', 'homeBaseNamesIn', 'accountingOverallIn', 'accountingMonthsIn', 'accountingRegionRowsIn', 'accountingHoursLabel', 'accountingMonthLabel',
-  'sgGenerateBuckets', 'sgComputeDataIn', 'endpointHeatFeatures', 'routeHeatFeature', 'flightLineFeatures', 'regionBoundFeatures',
+  'haversineKm', 'accountingOverallIn', 'accountingMonthsIn', 'accountingRegionRowsIn', 'accountingHoursLabel', 'accountingMonthLabel',
+  'streamGraphIn', 'streamHomeBaseLabel', 'streamBandPaths', 'streamYTicks', 'streamXTicks', 'streamBucketAt', 'streamBucketValues',
+  'endpointHeatFeatures', 'routeHeatFeature', 'flightLineFeatures', 'regionBoundFeatures',
   // the core bundle (@wingbeat/core/elevation)
   'latLngToTilePixel', 'decodeTerrarium',
   // the core bundle (@wingbeat/core/settings, time's date formats)

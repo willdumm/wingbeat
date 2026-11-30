@@ -1,8 +1,8 @@
 /**
  * The data half of the analytics page: the stream graph's buckets (operator days, weeks
  * and months) and each bucket's region totals, and the map layers' points (the route
- * density's interpolated track points, the endpoint heat's weighted endpoints). The SVG
- * and the map layers stay on the page.
+ * density's interpolated track points, the endpoint heat's weighted endpoints). The rest of
+ * the stream graph (its model, colors and geometry) is streamgraph.ts.
  *
  * Takes the operator's timezone (`tz`) and the regions (see regions.ts) as parameters.
  */
