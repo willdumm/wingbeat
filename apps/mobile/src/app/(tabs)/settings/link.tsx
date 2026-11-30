@@ -8,12 +8,15 @@ import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Form, Host, HStack, RNHostView, Section, ShareLink, Spacer, Text } from '@expo/ui/swift-ui';
 import { font, textSelection } from '@expo/ui/swift-ui/modifiers';
 import { CopyButton } from '@/lib/copy-button';
+import { copyText } from '@/lib/clipboard';
 import { Placeholder } from '@/lib/placeholder';
 import { QrCode } from '@/lib/qr-code';
+import { stringParam } from '@/lib/route-params';
 
 export default function LinkScreen() {
   const router = useRouter();
-  const { url, title, footer } = useLocalSearchParams<{ url?: string; title?: string; footer?: string }>();
+  const params = useLocalSearchParams();
+  const url = stringParam(params.url), title = stringParam(params.title) ?? undefined, footer = stringParam(params.footer);
   if (!url) return <Placeholder />;
   return (
     <>
@@ -35,7 +38,8 @@ export default function LinkScreen() {
               <Spacer />
               <CopyButton text={url} />
             </HStack>
-            <ShareLink item={url} />
+            {/* Without the clipboard, CopyButton is a ShareLink already. */}
+            {copyText && <ShareLink item={url} />}
           </Section>
         </Form>
       </Host>

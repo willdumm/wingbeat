@@ -3216,7 +3216,7 @@ export function settingsModalScript(): string {
         const url = window.location.origin + data.url;
         const row = btn.closest('.settings-aircraft-row');
         _settingsOpenInlineForm(row);
-        const card = settingsCreateLinkPanel(url, 'Sign-in link — valid for 15 minutes', () => {
+        const card = settingsCreateLinkPanel(url, DEVICE_LINK_TITLE, () => {
           _settingsCloseInlineForm(row, card);
           btn.textContent = 'Get link';
           btn.disabled = false;
@@ -3352,7 +3352,7 @@ export function settingsModalScript(): string {
             const showLink = () => {
               const url = window.location.origin + invitePath(invite);
               _settingsOpenInlineForm(row);
-              const panel = settingsCreateLinkPanel(url, 'Invite link for ' + invite.invited_name, () => {
+              const panel = settingsCreateLinkPanel(url, inviteLinkTitle({ name: invite.invited_name }, false), () => {
                 _settingsCloseInlineForm(row, panel);
               });
               row.appendChild(panel);

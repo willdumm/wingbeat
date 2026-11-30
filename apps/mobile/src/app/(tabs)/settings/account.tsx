@@ -13,9 +13,10 @@ import { disabled } from '@expo/ui/swift-ui/modifiers';
 import {
   addMyEmail, createDeviceLink, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
 } from '@wingbeat/core/api/me';
-import { deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
+import { DEVICE_LINK_TITLE, deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
 import { DELETE_ACCOUNT_KEEPS, useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
+import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { EmailSection } from '@/lib/email-section';
@@ -76,8 +77,8 @@ export default function AccountScreen() {
     router.push({
       pathname: '/settings/link',
       params: {
-        url: `https://${active.host}${url}`,
-        title: 'Sign-in link, valid for 15 minutes',
+        url: origin(active.host) + url,
+        title: DEVICE_LINK_TITLE,
         footer: `Scan it with the other phone’s camera, or in Wingbeat with Add Account → Scan a Code. It signs in as ${active.user.name}.`,
       },
     });

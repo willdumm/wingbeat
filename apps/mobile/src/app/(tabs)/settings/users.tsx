@@ -5,13 +5,14 @@
  * (user.tsx), or an invite's link (link.tsx); touch and hold, or a swipe, deletes a user or
  * revokes an invite. + opens the invite form (invite.tsx).
  */
-import { Fragment, useCallback, useRef } from 'react';
-import { Stack, useFocusEffect, useRouter } from 'expo-router';
+import { Fragment, useEffect, useRef } from 'react';
+import { Stack, useIsFocused, useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { deleteInvite, deleteUser, getInvites, getUsers, type Invite, type User } from '@wingbeat/core/api/users';
-import { inviteDetail, invitePath, userDeletable, userDeleteQuestion, userDetail, userEditable } from '@wingbeat/core/settings';
+import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDeleteQuestion, userDetail, userEditable } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
+import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
@@ -24,25 +25,27 @@ export default function UsersScreen() {
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const users = useLoaded(getUsers);
-  const invites = useLoaded(getInvites);
+  // A viewer, here by a stale link, is shown why there's nothing, without asking for it.
+  const admin = bootstrap?.me.role === 'admin';
+  const users = useLoaded(admin ? getUsers : null);
+  const invites = useLoaded(admin ? getInvites : null);
 
-  // useLoaded loads them when the page opens; this is for coming back to it.
-  const shown = useRef(false);
-  const { reload: reloadUsers } = users;
-  const { reload: reloadInvites } = invites;
-  useFocusEffect(useCallback(() => {
-    if (shown.current) { reloadUsers(); reloadInvites(); }
-    shown.current = true;
-  }, [reloadUsers, reloadInvites]));
+  // useLoaded loads them when the page opens (and for another account); this is for coming
+  // back to it.
+  const focused = useIsFocused();
+  const wasFocused = useRef(focused);
+  useEffect(() => {
+    if (focused && !wasFocused.current) { users.reload(); invites.reload(); }
+    wasFocused.current = focused;
+  }, [focused]);
 
   if (!bootstrap?.instance || !client || !active) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can manage users." />;
+  if (!admin) return <Placeholder text="Only an admin can manage users." />;
   const tz = bootstrap.instance.timezone;
   const openUser = (u: User) => router.push({ pathname: '/settings/user', params: { id: String(u.id) } });
   const openInvite = (i: Invite) => router.push({
     pathname: '/settings/link',
-    params: { url: `https://${active.host}${invitePath(i)}`, title: `Invite link for ${i.invited_name}` },
+    params: { url: origin(active.host) + invitePath(i), title: inviteLinkTitle({ name: i.invited_name }, false) },
   });
 
   const removeUser = (u: User) => confirmDestructive(run, 'Remove User?', userDeleteQuestion(u), 'Remove', 'Couldn’t remove the user',

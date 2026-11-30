@@ -167,6 +167,9 @@ export const deviceLabel = (session: { device_name: string | null }): string => 
 export const deviceDetail = (tz: string, session: { last_seen_at: number }): string =>
   'Last seen ' + fmtTzDate(tz, session.last_seen_at);
 
+/** Over a device link (POST /api/me/device-link), which signs another device in for 15 minutes. */
+export const DEVICE_LINK_TITLE = 'Sign-in link — valid for 15 minutes';
+
 /** The rename's PATCH body: the name trimmed, where an empty one clears it. */
 export const deviceRenameRequest = (name: string): SessionRenameRequest => ({ device_name: name.trim() });
 
@@ -455,8 +458,11 @@ async function drainGeocoding(steps: TrackerImportSteps, summary: string): Promi
 
 // ── Users and invites ──
 
-type Role = 'admin' | 'viewer';
+export type Role = 'admin' | 'viewer';
 const roleLabel = (role: Role) => (role === 'admin' ? 'Admin' : 'Viewer');
+
+/** The roles an invite can give, as the invite form offers them. */
+export const ROLE_CHOICES: { value: Role; label: string }[] = (['viewer', 'admin'] as const).map((value) => ({ value, label: roleLabel(value) }));
 
 /** A user as the Users page lists them, with what the server says about them. */
 interface UserRowFields {
@@ -523,6 +529,6 @@ export function inviteRequest(f: { name: string; role: Role; email: string }, se
   return email ? { name, role: f.role, email } : { name, role: f.role };
 }
 
-/** Over a new invite's link: where it was emailed, or whom it's for. */
+/** Over an invite's link: where a new one was emailed, or whom it's for (an open invite's: `{ name: invited_name }`, false). */
 export const inviteLinkTitle = (body: { name: string; email?: string | null }, emailed: boolean | undefined): string =>
   emailed ? 'Invite emailed to ' + body.email + '. Its link, to share another way:' : 'Invite link for ' + body.name;

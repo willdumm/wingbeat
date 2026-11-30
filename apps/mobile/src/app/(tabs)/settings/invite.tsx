@@ -10,15 +10,13 @@ import {
   autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import { createInvite } from '@wingbeat/core/api/users';
-import { inviteLinkTitle, inviteRequest } from '@wingbeat/core/settings';
+import { inviteLinkTitle, inviteRequest, ROLE_CHOICES, type Role } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
+import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
-
-type Role = 'viewer' | 'admin';
-const ROLES: { value: Role; label: string }[] = [{ value: 'viewer', label: 'Viewer' }, { value: 'admin', label: 'Admin' }];
 
 export default function InviteScreen() {
   const router = useRouter();
@@ -36,7 +34,7 @@ export default function InviteScreen() {
     const data = await createInvite(client, body);
     router.replace({
       pathname: '/settings/link',
-      params: { url: `https://${active.host}${data.url}`, title: inviteLinkTitle(body, data.emailed) },
+      params: { url: origin(active.host) + data.url, title: inviteLinkTitle(body, data.emailed) },
     });
   });
 
@@ -62,7 +60,7 @@ export default function InviteScreen() {
             </Section>
           )}
           <Section title="Role" footer={<Text>Admins can change the settings here; viewers can’t.</Text>}>
-            <ChoicePicker label="Role" value={role} onChange={setRole} choices={ROLES} style="segmented" />
+            <ChoicePicker label="Role" value={role} onChange={setRole} choices={ROLE_CHOICES} style="segmented" />
           </Section>
         </Form>
       </Host>

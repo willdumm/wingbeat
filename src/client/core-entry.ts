@@ -258,6 +258,7 @@ Object.assign(globalThis, {
   invitePath: settings.invitePath,
   inviteRequest: settings.inviteRequest,
   inviteLinkTitle: settings.inviteLinkTitle,
+  DEVICE_LINK_TITLE: settings.DEVICE_LINK_TITLE,
   deviceLabel: settings.deviceLabel,
   deviceDetail: (session: { last_seen_at: number }) => settings.deviceDetail(tz(), session),
   deviceRenameRequest: settings.deviceRenameRequest,

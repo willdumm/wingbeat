@@ -26,10 +26,11 @@ export default function UserScreen() {
   const { client } = useAccounts();
   const { bootstrap, reload } = useBootstrap();
   const [busy, run] = useBusy();
-  const users = useLoaded(getUsers);
+  const admin = bootstrap?.me.role === 'admin';
+  const users = useLoaded(admin ? getUsers : null);
 
   if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can manage users." />;
+  if (!admin) return <Placeholder text="Only an admin can manage users." />;
   if (users.failed && !users.data) return <Placeholder text={`Couldn’t load the users: ${users.failed}`} />;
   if (!users.data) return <Placeholder />;
   const user = users.data.users.find((u) => u.id === id);
