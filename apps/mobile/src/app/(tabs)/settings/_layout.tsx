@@ -27,6 +27,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="notifications" options={{ title: 'Notifications' }} />
       <Stack.Screen name="notification-target" options={{ presentation: 'modal', title: 'Add Target' }} />
       <Stack.Screen name="map-content" options={{ title: 'Map Content' }} />
+      <Stack.Screen name="export-flights" options={{ presentation: 'modal', title: 'Export Flights' }} />
       <Stack.Screen name="basemap" options={{ presentation: 'modal', title: 'Basemap' }} />
       <Stack.Screen name="overlay" options={{ presentation: 'modal', title: 'Overlay' }} />
       <Stack.Screen name="named-points" options={{ title: 'Named Points' }} />

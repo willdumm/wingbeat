@@ -1,7 +1,7 @@
 // @wingbeat/core/flight-export, imported directly: the admin flights export's rows (times
 // in UTC and the operator's timezone, duration, names, ends with their elevation and
 // speed, flags), its date range, and
-// the CSV and JSON it writes.
+// the CSV and JSON it writes, and the export form's file (or why there's none).
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,5 +96,24 @@ describe('flightsCsv and flightsJson', () => {
   test('file names', () => {
     assert.equal(x.flightExportFileName('csv'), 'flights-all.csv');
     assert.equal(x.flightExportFileName('json', '2026-01-01', null), 'flights-2026-01-01-to-now.json');
+  });
+});
+
+describe('flightExportFile', () => {
+  const now = at('2026-11-17 08:00');
+
+  test('CSV with a byte-order mark, JSON as flightsJson writes it, each named for its range', () => {
+    const csv = x.flightExportFile(TZ, now, [tracked, manual], 'csv', { from: '2026-07-02' });
+    assert.deepEqual([csv.name, csv.type], ['flights-2026-07-02-to-now.csv', 'text/csv;charset=utf-8']);
+    assert.equal(csv.text, '﻿' + x.flightsCsv(x.flightExportRows(TZ, [tracked])));
+    const json = x.flightExportFile(TZ, now, [tracked, manual], 'json');
+    assert.deepEqual([json.name, json.type], ['flights-all.json', 'application/json']);
+    assert.equal(json.text, x.flightsJson(TZ, now, x.flightExportRows(TZ, [tracked, manual])));
+  });
+
+  test('dates out of order, or no flights in the range: why there’s no file', () => {
+    assert.equal(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04', to: '2026-07-03' }), 'From must be on or before To.');
+    assert.equal(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04' }), 'No flights in that range.');
+    assert.equal(x.flightExportFile(TZ, now, [], 'json'), 'No flights in that range.');
   });
 });

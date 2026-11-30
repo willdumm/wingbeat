@@ -8,6 +8,7 @@ import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
+import { FLIGHT_EXPORT_ABOUT, FLIGHT_EXPORT_FORM_HINT } from '@wingbeat/core/flight-export';
 import {
   BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
   MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
@@ -458,7 +459,7 @@ function settingsPages(): SettingsPage[] {
                   <div class="settings-row">
                     <div class="settings-row-info">
                       <div class="settings-row-title">Export flights</div>
-                      <div class="settings-row-desc">Times, pilot, aircraft and start and end places, as CSV or JSON. No tracks.</div>
+                      <div class="settings-row-desc">${escapeHtml(FLIGHT_EXPORT_ABOUT)}</div>
                     </div>
                     <button id="settings-export-flights" class="btn-secondary">Export</button>
                   </div>
@@ -2721,7 +2722,7 @@ export function settingsModalScript(): string {
       } catch (_) {}
     });
 
-    // Export flights: the completed effective flights (flightExportRows, @wingbeat/core/
+    // Export flights: the completed effective flights (flightExportFile, @wingbeat/core/
     // flight-export) between two optional operator dates, downloaded as CSV or JSON.
     document.getElementById('settings-export-flights').addEventListener('click', () => {
       if (!flightStore) return;
@@ -2729,7 +2730,7 @@ export function settingsModalScript(): string {
         id: 'flight-export-modal',
         title: 'Export flights',
         bodyHtml:
-          '<p class="form-modal-hint">One row per flight, in the flight list’s corrected form. Leave a date ' +
+          '<p class="form-modal-hint">${escapeHtml(FLIGHT_EXPORT_FORM_HINT)} Leave a date ' +
             'empty to export from the first flight or through the last.</p>' +
           '<div class="form-field">' + segmentedHtml('format', [['csv', 'CSV'], ['json', 'JSON']], 'csv',
             { label: 'Format' }) + '</div>' +
@@ -2749,16 +2750,10 @@ export function settingsModalScript(): string {
       modal.querySelector('[data-act="export"]').addEventListener('click', () => {
         const from = modal.querySelector('#flight-x-from').value || null;
         const to = modal.querySelector('#flight-x-to').value || null;
-        if (from && to && from > to) { errorEl.textContent = 'From must be on or before To.'; return; }
-        const opts = { from, to, trackers: trackerList || [], aircraft: aircraftList || [] };
-        const rows = flightExportRows(flightStore.getCompleted(), opts);
-        if (!rows.length) { errorEl.textContent = 'No flights in that range.'; return; }
-        const fmt = format();
-        const blob = fmt === 'csv'
-          // A byte-order mark, or Excel reads the UTF-8 (names, remarks) as the system's code page.
-          ? new Blob(['\\uFEFF' + flightsCsv(rows)], { type: 'text/csv;charset=utf-8' })
-          : new Blob([flightsJson(rows, opts)], { type: 'application/json' });
-        downloadBlob(blob, flightExportFileName(fmt, from, to));
+        const file = flightExportFile(flightStore.getCompleted(), format(),
+          { from, to, trackers: trackerList || [], aircraft: aircraftList || [] });
+        if (typeof file === 'string') { errorEl.textContent = file; return; }
+        downloadBlob(new Blob([file.text], { type: file.type }), file.name);
         close();
       });
     });

@@ -103,6 +103,7 @@ export default function SettingsScreen() {
             {active.user.role === 'admin' && (
               <SettingsLink title="Map Content" systemImage="map" onPress={() => router.push('/settings/map-content')} />
             )}
+            <SettingsLink title="Export Flights" systemImage="square.and.arrow.up" onPress={() => router.push('/settings/export-flights')} />
             {/* The web's own analytics page, not one of its settings pages: after them. */}
             <SettingsLink title="Analytics" systemImage="chart.bar.xaxis" onPress={() => router.push('/settings/analytics')} />
           </Section>
