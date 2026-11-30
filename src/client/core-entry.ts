@@ -207,11 +207,13 @@ Object.assign(globalThis, {
   regionDisplayName: regions.regionDisplayName,
   OTHER_REGION: regions.OTHER_REGION,
   homeBaseNamesIn: regions.homeBaseNames,
-  // ── accounting: region hours and stops, per operator month ──
-  computeRegionHoursIn: accounting.computeRegionHours,
-  computeRegionStopsIn: accounting.computeRegionStops,
-  computeMonthlyAccountingIn: (r: Regions, flights: AccountingFlight[]) => accounting.computeMonthlyAccounting(tz(), r, flights),
-  tzLongMonthLabel: time.tzLongMonthLabel,
+  // ── accounting: the overall totals, the months and a total's region rows ──
+  accountingOverallIn: accounting.accountingOverall,
+  accountingMonthsIn: (r: Regions, flights: AccountingFlight[]) => accounting.accountingMonths(tz(), r, flights),
+  accountingRegionRowsIn: accounting.accountingRegionRows,
+  accountingHoursLabel: accounting.accountingHoursLabel,
+  accountingMonthLabel: accounting.accountingMonthLabel,
+  ACCOUNTING_NO_FLIGHTS: accounting.ACCOUNTING_NO_FLIGHTS,
   // ── analytics: the stream graph's buckets and data, the map layers' points ──
   sgResolveInterval: analytics.sgResolveInterval,
   sgGenerateBuckets: (s: number, e: number, iv: StreamInterval) => analytics.sgGenerateBuckets(tz(), s, e, iv),

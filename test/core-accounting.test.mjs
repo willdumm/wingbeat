@@ -11,6 +11,7 @@ import { REGIONS, KODIAK, SPINE, KATMAI, AWAY } from './regions-fixture.mjs';
 
 const accounting = await importCore('accounting');
 const time = await importCore('time');
+const regions = await importCore('regions');
 
 const at = (s) => time.tzLocalToEpoch(TZ, ...s.split(' '));
 // A flight from a to b ([lat, lon], or [null, null] for a manual flight's unpicked
@@ -88,11 +89,47 @@ describe('computeMonthlyAccounting', () => {
   });
 });
 
-test('the page’s global binds the operator timezone', () => {
+describe('the accounting tables', () => {
+  const flights = [
+    flight(KODIAK, KATMAI, '2026-10-31 20:00', 2),
+    flight(KODIAK, SPINE, '2026-11-01 08:00', 1),
+    flight(SPINE, KODIAK, '2026-11-02 08:00', 1),
+  ];
+
+  test('the months with hours or stops, newest first', () => {
+    const months = accounting.accountingMonths(TZ, REGIONS, flights);
+    assert.deepEqual(months.map((m) => [m.key, m.totalHours, m.totalStops]), [['2026-11', 2, 2], ['2026-10', 2, 1]]);
+    assert.equal(accounting.accountingMonthLabel('2026-11'), 'November 2026');
+    assert.deepEqual(accounting.accountingMonths(TZ, REGIONS, []), []);
+  });
+
+  test('a total’s rows: the home bases’ stops first, then the regions by hours, stop shares away from base', () => {
+    const [nov] = accounting.accountingMonths(TZ, REGIONS, flights);
+    const rows = accounting.accountingRegionRows(REGIONS, nov);
+    assert.ok(regions.homeBaseNames(REGIONS).includes(rows[0].region));
+    assert.deepEqual(rows.map(({ region, ...r }) => r), [
+      { hours: null, hoursPct: null, stops: 1, stopsPct: null },
+      { hours: 2, hoursPct: 100, stops: 1, stopsPct: 100 },
+    ]);
+    assert.equal(rows[1].region, 'Kodiak Spine');
+  });
+
+  test('the overall totals take completed flights, or say why there are none', () => {
+    assert.deepEqual(accounting.accountingOverall(REGIONS, [{ ...flights[0], end_time: null }]), { empty: 'No completed flights' });
+    const all = accounting.accountingOverall(REGIONS, flights);
+    assert.deepEqual([all.totalHours, all.totalStops], [4, 3]);
+  });
+
+  test('hours: one decimal under 10', () => {
+    assert.equal(accounting.accountingHoursLabel(2.25), '2.3 h');
+    assert.equal(accounting.accountingHoursLabel(12.6), '13 h');
+  });
+});
+
+test('the page’s globals are core’s, the months in the operator timezone', () => {
   const flights = [flight(KODIAK, KATMAI, '2026-10-31 20:00', 2), flight(SPINE, KATMAI, '2026-11-01 08:00', 1)];
   const engine = loadEngine();
-  assert.deepEqual(plain([...engine.computeMonthlyAccountingIn(REGIONS, flights)]),
-    [...accounting.computeMonthlyAccounting(TZ, REGIONS, flights)]);
-  assert.deepEqual(plain(engine.computeRegionHoursIn(REGIONS, flights)), accounting.computeRegionHours(REGIONS, flights));
-  assert.equal(engine.tzLongMonthLabel(2026, 10), 'October 2026');
+  assert.deepEqual(plain(engine.accountingMonthsIn(REGIONS, flights)), accounting.accountingMonths(TZ, REGIONS, flights));
+  assert.deepEqual(plain(engine.accountingOverallIn(REGIONS, flights)), accounting.accountingOverall(REGIONS, flights));
+  assert.equal(engine.accountingMonthLabel('2026-10'), 'October 2026');
 });

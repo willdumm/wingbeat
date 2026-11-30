@@ -2515,7 +2515,7 @@ layers need no Android counterpart; only the chrome around the map does.
 | Meter readings (hobbs, tach) | Done (`settings/meter-reading.tsx`) | a `Form`: decimal `TextField`, `DatePicker` | `TextField`, the date picker | `maintenance` (`estimatedMeter`) |
 | Add, edit and delete an item | Done (admins: a tap opens `settings/maintenance-item.tsx`, a modal; touch and hold or swipe to delete; Add Maintenance Item at the section's end) | a `Form` in a sheet; `SwipeActions` to delete | a long-press menu | `maintenance` |
 
-**Analytics** (phase 11)
+**Analytics** (phase 11; decided 2026-11-30: a page under Settings, not a tab)
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
@@ -2790,6 +2790,8 @@ phases 8–10 as needed):**
       it's kept on the phone (per account) like the theme.
     - Map content builds regions last; named points, overlays and basemaps come first.
     - Export Flights hands the file to the share sheet.
+    - Analytics (the web's own page: accounting, heatmaps, the stream graph) is a page under
+      Settings, the user's call (2026-11-30), not a fifth tab or a Flights page.
     - A page the app hasn't built yet is hidden, not a link to the web: each phone that opens
       the web adds a browser session to Devices. Decided in step 2: the instance's section
       keeps one "Open on the Web" row (a device link) until its pages are built, since an
