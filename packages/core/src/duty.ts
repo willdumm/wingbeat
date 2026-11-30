@@ -13,6 +13,7 @@
  */
 import type { EffectiveFlight, FlightCorrection, FlightEdit } from './flight-edits';
 import { flightRemarks } from './flight-edits';
+import type { DefaultDutyRequest } from './api/duty-requests';
 import { MAX_DUTY_DAYS_PER_REQUEST } from './record-limits';
 import {
   fmtDuration, tzAddDays, tzAddMonths, tzDateKey, tzDateLabel, tzLocalToEpoch, tzShortDate,
@@ -807,6 +808,62 @@ export function dutyTimesError(start: string | null, end: string | null): string
 /** The day form's line about the pilot's default duty on its date (dutyDefaultOn's). */
 export function dutyDefaultHint(def: DutyTimes): string {
   return 'Default duty ' + def.duty_start + '–' + def.duty_end + ' applies on a flying day with no times recorded.';
+}
+
+// ── The pilot's default duty, by date ──
+
+/** What the default duty form is for. */
+export const DEFAULT_DUTY_ABOUT = 'Used for a day with flights and no duty times or rest recorded, shown as ' +
+  '“(default)”; under §135.267(c) it’s the regularly assigned duty period. A change applies from its ' +
+  'Effective from date: past months keep the default that was in force then. ' +
+  'The earliest entry also covers the days before it. To correct a mistake, edit the entry instead.';
+
+/** An entry's times, as its form's list shows them: "08:00–17:00", or "No default". */
+export const defaultDutyTimes = (e: DefaultDuty): string => (e.duty_start ? e.duty_start + '–' + e.duty_end : 'No default');
+
+/** The default duty form's fields: the YYYY-MM-DD it applies from, and HH:MM times (null: no default). */
+export interface DefaultDutyFields { from: string; start: string | null; end: string | null }
+
+/** The form filled for editing (an entry), or for a new entry from today with no times. */
+export function defaultDutyFields(tz: string, now: number, editing: DefaultDuty | null): DefaultDutyFields {
+  if (editing) return { from: editing.effective_date, start: editing.duty_start, end: editing.duty_end };
+  return { from: unixToTzDateStr(tz, now), start: null, end: null };
+}
+
+/**
+ * The form's PUT body, sent as of the duty log's history id (baseHistoryId), editing's date
+ * as replaces (a new date moves it); or why it can't be sent.
+ */
+export function defaultDutyRequest(f: DefaultDutyFields, editing: DefaultDuty | null, baseHistoryId: number): DefaultDutyRequest | string {
+  if (!f.from) return 'Enter the date it applies from.';
+  if ((f.start == null) !== (f.end == null)) return 'Enter both times, or neither for no default.';
+  if (f.start != null && f.start === f.end) return 'The duty end must differ from its start.';
+  const body: DefaultDutyRequest = { effective_date: f.from, duty_start: f.start, duty_end: f.end, base_history_id: baseHistoryId };
+  if (editing) body.replaces = editing.effective_date;
+  return body;
+}
+
+/** The question before a save that replaces another entry with that date, or null. */
+export const defaultDutyReplaceQuestion = (entries: DefaultDuty[], editing: DefaultDuty | null, from: string): string | null =>
+  dutyDatedReplaceQuestion(entries, editing, from, defaultDutyTimes);
+
+/** The question before removing an entry; entries newest first (dutyDatedNewestFirst). */
+export const defaultDutyRemoveQuestion = (entries: DefaultDuty[], entry: DefaultDuty): string =>
+  dutyDatedRemoveQuestion('default duty', entries, entry, defaultDutyTimes);
+
+/**
+ * The duty log's line about the default duty: the one in force on the month's last day,
+ * "from Jun 15" when it started during the month ("Default duty 08:00–17:00 from Jun 15",
+ * "No default duty"). '' when there's none and the user can't set one (canEdit).
+ */
+export function defaultDutyLine(entries: DefaultDuty[], data: Pick<DutyData, 'days' | 'year'>, canEdit: boolean): string {
+  const { days } = data;
+  if (!days.length) return canEdit ? 'No default duty' : '';
+  const first = days[0].dateKey, last = days[days.length - 1].dateKey;
+  const e = dutyEntryOn(entries, last);
+  const from = e && e.effective_date > first && e.effective_date <= last ? ' from ' + tzShortDate(e.effective_date, data.year) : '';
+  if (e && e.duty_start) return 'Default duty ' + e.duty_start + '–' + e.duty_end + from;
+  return canEdit || from ? 'No default duty' + from : '';
 }
 
 /**

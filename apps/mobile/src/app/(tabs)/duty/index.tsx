@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { currentDutyMonth, dutyMonthIndex, dutyMonthOf, dutyPeriodLabel } from '@wingbeat/core/duty';
+import { currentDutyMonth, defaultDutyLine, dutyMonthIndex, dutyMonthOf, dutyPeriodLabel } from '@wingbeat/core/duty';
 import { tzAddDays, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { errorText } from '@/lib/api';
@@ -29,7 +29,8 @@ import { useNow } from '@/lib/use-now';
  * opens Custom (export.tsx) to pick the months. An admin plans or edits a day in the day
  * form (day.tsx): from a day, an Upcoming row, or the header's + (tomorrow, since rest is
  * designated ahead, as the web's Plan duty or rest). The + menu also adds a manual flight
- * (flight.tsx) for the pilot, today; the day form adds one on its day.
+ * (flight.tsx) for the pilot, today; the day form adds one on its day. The line under the
+ * month says the pilot's default duty, which an admin changes in default.tsx.
  * The alerts screen opens a pilot's with params pilot, which picks them. It's in the Duty tab's
  * stack, or in Settings' when that tab is hidden (duty-tab.ts).
  */
@@ -60,10 +61,11 @@ export default function DutyScreen() {
   const current = tz ? dutyMonthIndex(...currentDutyMonth(tz, now)) : 0;
   const index = Math.min(shown ?? current, current);
   const [year, month] = dutyMonthOf(index);
-  const view = useMemo(() => {
+  const data = useMemo(() => {
     if (!tz || !store || !pilot || !log) return null;
-    return dutyMonthView(tz, dutyMonth(tz, now, completedFlights(store), store.getUnmatched(), pilot, year, month, log));
+    return dutyMonth(tz, now, completedFlights(store), store.getUnmatched(), pilot, year, month, log);
   }, [tz, store, generation, pilot?.id, pilot?.name, log, year, month, now]);
+  const view = useMemo(() => (tz && data ? dutyMonthView(tz, data) : null), [tz, data]);
   const exportOptions = useMemo(() => (tz && store && pilot && log
     ? dutyExportOptions(tz, completedFlights(store), pilot.id, index, current) : []),
   [tz, store, generation, pilot?.id, log, index, current]);
@@ -77,6 +79,13 @@ export default function DutyScreen() {
   const openDay = tab.isAdmin && log
     ? (date: string) => router.push({ pathname: `${base}/day`, params: { pilot: String(pilot.id), date } }) : null;
   const today = () => unixToTzDateStr(tab.tz, Math.floor(Date.now() / 1000));
+  const defaultLine = data && log ? {
+    text: defaultDutyLine(log.default_duties, data, tab.isAdmin),
+    change: tab.isAdmin ? {
+      label: log.default_duties.length ? 'Change' : 'Set',
+      onPress: () => router.push({ pathname: `${base}/default`, params: { pilot: String(pilot.id) } }),
+    } : null,
+  } : null;
   const notice = pdf.status ?? (failed
     ? (log ? 'Couldn’t refresh the duty records; showing the copy saved earlier.' : 'Couldn’t load the duty records. Pull down to try again.')
     : (log ? null : 'Loading…'));
@@ -130,6 +139,7 @@ export default function DutyScreen() {
       </Stack.Toolbar>
       <DutyList
         view={view}
+        defaultLine={defaultLine}
         period={dutyPeriodLabel({ year, month })}
         onPrev={() => setShown(index - 1)}
         onNext={index < current ? () => setShown(index + 1 >= current ? null : index + 1) : null}
