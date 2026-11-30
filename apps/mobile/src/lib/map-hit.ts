@@ -23,7 +23,8 @@ export function nearestIndex(places: { lat: number; lon: number }[], lngLat: [nu
   let bestDistance = TAP_REACH;
   places.forEach((p, i) => {
     const d = screenDistance(lngLat, p, zoom);
-    if (d <= bestDistance) { best = i; bestDistance = d; }
+    // Inclusive of TAP_REACH, and the first of equally near ones (as core's nearestPoint).
+    if (best === -1 ? d <= TAP_REACH : d < bestDistance) { best = i; bestDistance = d; }
   });
   return best;
 }

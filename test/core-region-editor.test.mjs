@@ -83,6 +83,8 @@ describe('the map', () => {
     assert.notEqual(t.nearestPoint(from(-152, 57), 2, target), target);
     assert.equal(t.nearestPoint(from(-152, 57), 2, null, [pidAt(t, -153, 58)]), pidAt(t, -153, 58));
     assert.equal(t.nearestPoint(from(-152, 56), 1), target, 'reach is inclusive');
+    const twin = t.addPoint(57, -152);
+    assert.equal(t.nearestPoint(from(-152, 57), 1, null, [target, twin]), target, 'the first of equally near ones');
   });
 
   test('edgeMidpoint', () => {
@@ -297,7 +299,7 @@ describe('saving', () => {
     assert.equal(t.dirty.size, 0);
   });
 
-  test('a region changed while its write is out stays changed', async () => {
+  test('a region changed while its write is out is written again', async () => {
     const t = load();
     const { West } = lids(t);
     t.rename(West, 'W');
@@ -307,14 +309,18 @@ describe('saving', () => {
       update: () => new Promise((resolve) => { finish = resolve; }),
     });
     t.moveVertex(pidAt(t, -153, 58), 58.5, -153);
+    await Promise.resolve();
+    const bodies = [];
+    const first = finish;
+    finish = null;
+    first();
+    // The second round's write.
+    while (!finish) await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(t.save({}), saving, 'still the one save');
     finish();
     await saving;
-    assert.deepEqual([...t.dirty], [West]);
-    const bodies = [];
-    await t.save({ create: async () => ({ id: 0 }), update: async (id, body) => { bodies.push(body.geojson.coordinates[0]); } });
-    assert.equal(bodies.length, 1);
-    assert.ok(bodies[0].some(([lon, lat]) => lon === -153 && lat === 58.5));
     assert.equal(t.dirty.size, 0);
+    assert.ok(t.polygon(West).coordinates[0].some(([lon, lat]) => lon === -153 && lat === 58.5));
   });
 });
 

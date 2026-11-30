@@ -398,7 +398,10 @@ export function regionsEditorScript(): string {
 
     // The panel's name into the selected region, so it isn't lost on deselect.
     function _rgTakeName() {
-      if (_rgSelected !== null) _rgTopo.rename(_rgSelected, document.getElementById('rg-panel-name').value);
+      if (_rgSelected === null) return;
+      // A blank name isn't taken: the field shows the region's again.
+      _rgTopo.rename(_rgSelected, document.getElementById('rg-panel-name').value);
+      document.getElementById('rg-panel-name').value = _rgTopo.region(_rgSelected).name;
     }
 
     function _rgHidePanel() {

@@ -24,6 +24,7 @@ import { Button, LabeledContent, Section, Text, TextField, useNativeState } from
 import { buttonStyle, disabled, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { createRegion, deleteRegion, getRegions, updateRegion } from '@wingbeat/core/api/regions';
+import { plural } from '@wingbeat/core/format';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import {
@@ -78,8 +79,8 @@ interface Editor {
   change: (fn: () => void) => void;
   select: (lid: string) => void;
   finishDraw: (ring: string[]) => void;
-  /** Save, while there are changes. */
-  saveButton: ReactNode;
+  /** Save, while there are changes (false when there are none). */
+  saveButton: ReactNode | false;
 }
 
 export default function RegionsScreen() {
@@ -134,6 +135,8 @@ export default function RegionsScreen() {
   // repeats it once that has rendered.
   const [leave, setLeave] = useState<(() => void) | null>(null);
   usePreventRemove(dirty && !leave, ({ repeat }) => {
+    // Another action is out (busy isn't counted, so a second would end it early): stay.
+    if (busy) return;
     const go = () => setLeave(() => repeat);
     if (!topo || !client) { go(); return; }
     const ask = (title: string, message: string) => Alert.alert(title, message, [
@@ -279,7 +282,7 @@ function pressElsewhere({ topo, setMode, select }: Editor, selectedLid: string |
 function drawSheet({ topo, setMode, finishDraw }: Editor, ring: string[]): Sheet {
   return {
     title: 'New Region',
-    summary: ring.length === 1 ? '1 corner' : ring.length + ' corners',
+    summary: plural(ring.length, 'corner', 'corners'),
     leading: (
       <Button label="Cancel" systemImage="xmark" modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]}
         onPress={() => { topo.discardDraft(ring); setMode(LIST); }} />
@@ -383,7 +386,7 @@ const writes = (client: ApiClient) => ({
   update: (id: number, body: Parameters<typeof updateRegion>[2]) => updateRegion(client, id, body),
 });
 
-/** The region's name, as typed, and why the changes can't be saved. */
+/** The region's name, as typed, and why the changes can't be saved (or that a blank name isn't taken). */
 function NameField({ name, onChange, problem, busy }: {
   /** As stored; the text field starts from it. */
   name: string;
@@ -392,10 +395,14 @@ function NameField({ name, onChange, problem, busy }: {
   busy: boolean;
 }) {
   const field = useNativeState(name);
+  const [blank, setBlank] = useState(!name);
+  // RegionTopology.rename ignores a blank name, so the region keeps its own.
+  const note = problem ?? (blank && name ? `A blank name isn’t saved: the region stays “${name}”.` : null);
   return (
-    <Section footer={problem ? <Text>{problem}</Text> : undefined}>
+    <Section footer={note ? <Text>{note}</Text> : undefined}>
       <LabeledContent label="Name">
-        <TextField text={field} placeholder="Kodiak (Base)" onTextChange={onChange} modifiers={[disabled(busy)]} />
+        <TextField text={field} placeholder="Kodiak (Base)" modifiers={[disabled(busy)]}
+          onTextChange={(text) => { setBlank(!text.trim()); onChange(text); }} />
       </LabeledContent>
     </Section>
   );

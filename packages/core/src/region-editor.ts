@@ -182,7 +182,8 @@ export class RegionTopology {
     for (const pid of pids) {
       if (pid === except) continue;
       const d = distance(this.points.get(pid)!);
-      if (d <= bestDistance) { best = pid; bestDistance = d; }
+      // Inclusive of reach, and the first of equally near ones.
+      if (best === null ? d <= reach : d < bestDistance) { best = pid; bestDistance = d; }
     }
     return best;
   }
@@ -313,12 +314,19 @@ export class RegionTopology {
   }
 
   /**
-   * Writes the changed regions (a new one is created, and takes its id). Each is no longer
-   * changed once its write succeeds, unless it changed again meanwhile; a failed one throws,
-   * after the others have finished. While a save is out, another returns it.
+   * Writes the changed regions (a new one is created, and takes its id), again while any
+   * changed meanwhile, so once it resolves none is changed. Each is no longer changed once its
+   * write succeeds, unless it changed again; a failed one throws, after the others of its round
+   * have finished. While a save is out, another returns it.
    */
   save(writes: RegionWrites): Promise<void> {
-    this.saving ??= this.writeDirty(writes).finally(() => { this.saving = null; });
+    this.saving ??= (async () => {
+      try {
+        do await this.writeDirty(writes); while (this.dirty.size > 0);
+      } finally {
+        this.saving = null;
+      }
+    })();
     return this.saving;
   }
 
