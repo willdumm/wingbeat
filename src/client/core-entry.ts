@@ -140,6 +140,10 @@ Object.assign(globalThis, {
   // ── edit-history: the forms' "Last changed by …" and conflict text ──
   editConflictText: (conflict: { at: number; user_name?: string | null }) => editHistory.editConflictText(tz(), conflict),
   lastEditText: (h: EditHistoryRow, prev?: EditHistoryRow | null) => editHistory.lastEditText(tz(), h, prev),
+  flightHistoryRef: editHistory.flightHistoryRef,
+  dutyDayHistoryRef: editHistory.dutyDayHistoryRef,
+  defaultDutyHistoryRef: editHistory.defaultDutyHistoryRef,
+  DUTY_METHOD_HISTORY_REF: editHistory.DUTY_METHOD_HISTORY_REF,
   // ── filters: the flight filter's state and test (persisted by filters.ts) ──
   emptyFilterState: filters.emptyFilterState,
   normalizeFilterState: filters.normalizeFilterState,

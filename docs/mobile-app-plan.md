@@ -2495,7 +2495,7 @@ layers need no Android counterpart; only the chrome around the map does.
 | Add a manual flight | Done, from the Duty tab, where the web's duty log reaches it through Edit flights (admins: the header's + menu, or Add Flight on This Day in the day form; `duty/flight.tsx`, fields in `flight-form-fields.tsx`, choices in `flight-form.ts`), on the day for the duty log's pilot; origin and destination any text, suggesting the named points that match what's typed, as the web's field with its suggestions | the flight `Form` in a modal sheet, from a toolbar `+` `Menu` | `FloatingActionButton` | `flight-edits`, `corrections` (`readFlightForm`, `flightSaveRequest`) |
 | Bulk edit ("Edit flights") | Phase 11 | the list's edit mode, multi-select and a bottom toolbar | long-press to select, a contextual top bar | `corrections` |
 | Edit history | Phase 11 | a `List` in the detail's sheet | `LazyColumn` | `edit-history` |
-| Edit conflict (409) | Phase 11 | an `Alert` with Reload and Overwrite | the same (`AlertDialog`) | `corrections` (`base_history_id`) |
+| Edit conflict (409) | Done (the flight form and the day form; 2026-11-29): a save sends `base_history_id`, and a 409, or a newer change in the record's history when the form opens, shows an `Alert` whose only way on is Reload, as the web's has no "save anyway" (decided 2026-11-29). Under the remark or note, "Last changed by …" | an `Alert` with Reload | the same (`AlertDialog`) | `corrections` (`base_history_id`), `edit-history` (`flightHistoryRef`, `dutyDayHistoryRef`, `lastEditText`) |
 
 **Duty log** (phase 6)
 
@@ -2749,7 +2749,7 @@ phases 8–10 as needed):**
     dates and "Map all" landed during phase 5 (see the parity table). The order for the rest
     (accepted 2026-11-29; all of it on one branch, `app-parity`):
     1. **Flight edit conflicts:** the 409 flow (the edit sends `base_history_id`; a 409 opens
-       an `Alert` with Reload and Overwrite). Then restoring removed flights, which needs the
+       an `Alert` with Reload only, as the web has no "save anyway": decided 2026-11-29). Then restoring removed flights, which needs the
        app to list them (the web's Show removed).
     2. **The settings layout** (below): every section in the web's order, unbuilt pages
        hidden, and push notifications moved under This device.

@@ -719,7 +719,7 @@ export function pilotDutyScript(): string {
       }
       const onConflict = conflict => showEditConflict(errorEl, conflict, { reload, changed: isDirty });
       // A change newer than the log is shown as a conflict right away.
-      showLastEdit($('[data-duty-last-edit]'), 'pilot_default_duty', String(pilotId))
+      showLastEdit($('[data-duty-last-edit]'), defaultDutyHistoryRef(pilotId))
         .then(h => { if (h && h.id > baseHistoryId && !errorEl.textContent) onConflict(h); });
       // The pilot list's "Default duty" line follows.
       function saved(resp) {
@@ -953,7 +953,7 @@ export function pilotDutyScript(): string {
         $('#duty-d-note').value = (rec && rec.note) || '';
         // A change newer than the log is shown as a conflict right away.
         const base = baseHistoryId;
-        showLastEdit($('[data-duty-last-edit]'), 'duty_days', _dutyPilotId + '/' + $('#duty-d-date').value)
+        showLastEdit($('[data-duty-last-edit]'), dutyDayHistoryRef(_dutyPilotId, $('#duty-d-date').value))
           .then(h => { if (h && h.id > base && !errorEl.textContent) onConflict(h); });
         restHint.textContent = dutyRestHint(rec);
         updateClear();

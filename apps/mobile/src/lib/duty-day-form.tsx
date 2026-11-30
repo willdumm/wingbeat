@@ -22,7 +22,7 @@ function NoteField({ initial, onChange }: { initial: string; onChange: (note: st
   return <TextField text={note} placeholder="Note" axis="vertical" maxLength={MAX_DUTY_NOTE_LENGTH} onTextChange={onChange} />;
 }
 
-export function DutyDayFields({ form, fill, onChange, onFrom, onTimes, hint, onAddFlight, onClear }: {
+export function DutyDayFields({ form, fill, onChange, onFrom, onTimes, hint, lastEdit, onAddFlight, onClear }: {
   form: DutyDayForm;
   /** Changed when the caller refills the form. */
   fill: number;
@@ -34,6 +34,8 @@ export function DutyDayFields({ form, fill, onChange, onFrom, onTimes, hint, onA
   onTimes: (on: boolean) => void;
   /** Under the day type: the rest designation, or the pilot's default duty. */
   hint: string | null;
+  /** Under the note: who last changed the day ("Last changed by …"), or ''. */
+  lastEdit: string;
   /** Opens the flight form on the date. */
   onAddFlight: () => void;
   /** null when none of the days has a record. */
@@ -65,7 +67,7 @@ export function DutyDayFields({ form, fill, onChange, onFrom, onTimes, hint, onA
             </>
           )}
         </Section>
-        <Section title="Note">
+        <Section title="Note" footer={lastEdit ? <Text>{lastEdit}</Text> : undefined}>
           <NoteField key={fill} initial={form.note} onChange={(note) => onChange({ note })} />
         </Section>
         <Section>

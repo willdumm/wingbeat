@@ -8,9 +8,10 @@ import {
   flightFlagsRequest, flightFormFieldsOf, flightFormTarget, flightFormTimesOf, flightSaveRequest, flightTimesChanged, readFlightForm,
   type FlightFormFields as Fields, type FlightFormTarget,
 } from '@wingbeat/core/corrections';
-import { editConflictText } from '@wingbeat/core/edit-history';
+import { flightHistoryRef } from '@wingbeat/core/edit-history';
 import { fmtDuration } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
+import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
 import { flightFormChoices, newFlightFields, placeCoords, placesOf, trackerNotes, type Place } from '@/lib/flight-form';
 import { FlightFormFields, type FlightFormAction } from '@/lib/flight-form-fields';
 import { useFlights } from '@/lib/flights-context';
@@ -38,7 +39,8 @@ const confirm = (title: string, message: string, ok: string, destructive = false
  * which puts the flight in the duty log.
  *
  * An edit sends the store's history id it was filled as of (base_history_id), so a change
- * another admin made since is refused, and the Alert offers to reload the flight.
+ * another admin made since is refused, and the Alert offers to reload the flight. The flight's
+ * history, under the remark, shows such a change as soon as the form opens.
  */
 export default function FlightFormScreen() {
   const router = useRouter();
@@ -75,6 +77,9 @@ export default function FlightFormScreen() {
   };
   // An edit's form, filled once its flight is in the store, and again after a Reload.
   useEffect(() => { if (id != null && !fields) refill(); }, [flight, !fields]);
+  const reload = () => { store?.refresh().catch(() => {}).then(() => setFields(null)); };
+  const tz = tab.ready ? tab.tz : '';
+  const lastEdit = useLastEdit(tz, flight && fields ? flightHistoryRef(flight) : null, base, (h) => alertEditConflict(tz, h, reload));
 
   const editing = id != null;
   const title = <Stack.Screen options={{ title: editing ? 'Edit Flight' : 'Add Flight' }} />;
@@ -91,7 +96,6 @@ export default function FlightFormScreen() {
   if (!editing && !date) return placeholder('This link doesn’t name a day.');
   if (placesFailed) return placeholder('Couldn’t load the named points.');
   if (!places || !fields) return placeholder();
-  const tz = tab.tz;
   const times = flightFormTimesOf(tz, fields);
   const choices = flightFormChoices(fields, tab.bootstrap.aircraft, tab.bootstrap.pilots, target.tracked);
   const removed = !!flight?.edit?.excluded;
@@ -106,10 +110,7 @@ export default function FlightFormScreen() {
     } catch (err) {
       setSaving(false);
       if (err instanceof ApiHttpError && err.conflict) {
-        Alert.alert('Changed Since Loaded', editConflictText(tz, err.conflict) + ' Reload it to see the change; your edits here are discarded.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Reload', onPress: () => { store.refresh().catch(() => {}).then(() => setFields(null)); } },
-        ]);
+        alertEditConflict(tz, err.conflict, reload);
       } else {
         Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
       }
@@ -160,7 +161,7 @@ export default function FlightFormScreen() {
         timesHint={[times?.hint ?? '', ...notes?.times ?? []].filter(Boolean).join('\n')}
         placesHint={notes?.places.join('\n') ?? ''}
         onChange={(patch) => setFields((f) => (f ? { ...f, ...patch } : f))}
-        actions={actions} actionsHint={notes?.flight ?? ''} />
+        actions={actions} actionsHint={notes?.flight ?? ''} lastEdit={lastEdit} />
     </>
   );
 }

@@ -1,0 +1,46 @@
+/**
+ * The edit forms' side of "Edit conflicts" (src/index.ts): the "Last changed by …" line from
+ * the record's history, and the Alert when the record changed since the form was filled,
+ * whether a save's 409 says so or the history shows it when the form opens. As on the web
+ * (src/shared/edit-history.ts), the only way on is Reload, so the user sees the other change
+ * before making their own.
+ */
+import { useEffect, useRef, useState } from 'react';
+import { Alert } from 'react-native';
+import type { EditConflict } from '@wingbeat/core/api/client';
+import { getEditHistory } from '@wingbeat/core/api/edit-history';
+import { editConflictText, lastEditText, type HistoryRef } from '@wingbeat/core/edit-history';
+import { useAccounts } from './accounts-context';
+
+/** Offers to reload a form whose record changed since it was filled (conflict: the newer change). */
+export function alertEditConflict(tz: string, conflict: Pick<EditConflict, 'at' | 'user_name'>, reload: () => void): void {
+  Alert.alert('Changed Since Loaded', editConflictText(tz, conflict) + ' Reload it to see the change; your edits here are discarded.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Reload', onPress: reload },
+  ]);
+}
+
+/**
+ * The record's "Last changed by …" line ('' when it has no history or the fetch failed),
+ * fetched whenever ref's key or base changes. A change newer than base (the history id the
+ * form was filled as of) calls onNewer with it, so the conflict shows before the user edits.
+ */
+export function useLastEdit(tz: string, ref: HistoryRef | null, base: number, onNewer: (h: EditConflict) => void): string {
+  const { client } = useAccounts();
+  const [text, setText] = useState('');
+  const newer = useRef(onNewer);
+  newer.current = onNewer;
+  const key = ref && ref.entities.join(',') + ':' + ref.key;
+  useEffect(() => {
+    setText('');
+    if (!client || !ref) return;
+    let live = true;
+    getEditHistory(client, ref.entities, ref.key, 2).then(({ history: [h, prev] }) => {
+      if (!live || !h) return;
+      setText(lastEditText(tz, h, prev));
+      if (h.id > base) newer.current(h);
+    }, () => {});
+    return () => { live = false; };
+  }, [client, key, base]);
+  return text;
+}

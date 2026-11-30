@@ -70,7 +70,7 @@ export interface FlightFormAction {
   onPress: () => void;
 }
 
-export function FlightFormFields({ fields, fill, choices, places, timesHint, placesHint = '', onChange, actions = [], actionsHint = '' }: {
+export function FlightFormFields({ fields, fill, choices, places, timesHint, placesHint = '', onChange, actions = [], actionsHint = '', lastEdit = '' }: {
   fields: Fields;
   /** Changed when the caller refills the form. */
   fill: number;
@@ -86,6 +86,8 @@ export function FlightFormFields({ fields, fill, choices, places, timesHint, pla
   /** The buttons under the form (none while saving), and the text under them. */
   actions?: FlightFormAction[];
   actionsHint?: string;
+  /** Under the remark: who last changed the flight ("Last changed by …"), or ''. */
+  lastEdit?: string;
 }) {
   return (
     <Host style={{ flex: 1 }}>
@@ -112,7 +114,7 @@ export function FlightFormFields({ fields, fill, choices, places, timesHint, pla
             <ChoicePicker label="Pay" style="segmented" choices={PAYS} value={fields.pay} onChange={(pay) => onChange({ pay })} />
           )}
         </Section>
-        <Section title="Remark">
+        <Section title="Remark" footer={lastEdit ? <Text>{lastEdit}</Text> : undefined}>
           <RemarkField key={fill} initial={fields.remark} onChange={(remark) => onChange({ remark })} />
         </Section>
         {(actions.length > 0 || actionsHint) && (

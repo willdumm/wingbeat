@@ -4,9 +4,10 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { ApiHttpError, apiErrorMessage } from '@wingbeat/core/api/client';
 import { clearDutyDays, putDutyDays } from '@wingbeat/core/api/duty';
 import { dutyDayKeys, dutyDefaultHint, dutyDefaultOn, dutyRestHint, dutySaveConfirmText } from '@wingbeat/core/duty';
-import { editConflictText } from '@wingbeat/core/edit-history';
+import { dutyDayHistoryRef } from '@wingbeat/core/edit-history';
 import { useAccounts } from '@/lib/accounts-context';
 import { useDutyTab } from '@/lib/duty-tab';
+import { alertEditConflict, useLastEdit } from '@/lib/edit-conflict';
 import { dutyDayFormOf, dutyDayRequest, dutyDaysRecorded, dutyTimesSuggested, type DutyDayForm } from '@/lib/duty';
 import { DutyDayFields } from '@/lib/duty-day-form';
 import { Placeholder } from '@/lib/placeholder';
@@ -30,7 +31,8 @@ const confirm = (title: string, message: string, ok: string) => new Promise<bool
  *
  * The form is filled from the pilot's log, again when it's refetched while unchanged. A
  * save sends what the log was as of (base_history_id), so a change another admin made
- * since is refused, and the Alert offers to reload.
+ * since is refused, and the Alert offers to reload. The day's history, under the note, shows
+ * such a change as soon as the form opens (or moves to another date).
  */
 export default function DutyDayScreen() {
   const router = useRouter();
@@ -59,6 +61,10 @@ export default function DutyDayScreen() {
     const from = form?.from ?? date;
     if (log && from && (!form || (!changed && log.last_history_id !== base))) refill(from, form?.through ?? null);
   }, [log?.last_history_id]);
+  const reloadForm = () => { setChanged(false); reload(); };
+  const tz = tab.ready ? tab.tz : '';
+  const lastEdit = useLastEdit(tz, form && pilotId != null ? dutyDayHistoryRef(pilotId, form.from) : null, base,
+    (h) => alertEditConflict(tz, h, reloadForm));
 
   // Before any placeholder, so there's always a way out.
   const cancel = (
@@ -72,7 +78,6 @@ export default function DutyDayScreen() {
   if (pilotId == null || !date) return placeholder('This link doesn’t name a pilot and a day.');
   if (!log && failed) return placeholder('Couldn’t load the duty records.');
   if (!log || !form) return placeholder();
-  const tz = tab.tz;
 
   const edit = (patch: Partial<DutyDayForm>) => {
     setChanged(true);
@@ -92,10 +97,7 @@ export default function DutyDayScreen() {
     } catch (err) {
       setSaving(false);
       if (err instanceof ApiHttpError && err.conflict) {
-        Alert.alert('Changed Since Loaded', editConflictText(tz, err.conflict) + ' Reload it to see the change; your edits here are discarded.', [
-          { text: 'Cancel', style: 'cancel' },
-          { text: 'Reload', onPress: () => { setChanged(false); reload(); } },
-        ]);
+        alertEditConflict(tz, err.conflict, reloadForm);
       } else {
         Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
       }
@@ -129,6 +131,7 @@ export default function DutyDayScreen() {
         onFrom={(from) => refill(from, form.through == null ? null : form.through < from ? from : form.through)}
         onTimes={(on) => edit({ times: on ? dutyTimesSuggested(log, form.from) : null })}
         hint={hint}
+        lastEdit={lastEdit}
         onAddFlight={() => router.replace({ pathname: `${dutyTab.base}/flight`, params: { pilot: String(pilotId), date: form.from } })}
         onClear={dutyDaysRecorded(log, form) && !saving ? clear : null}
       />

@@ -3742,7 +3742,7 @@ export function settingsModalScript(): string {
       document.getElementById('settings-duty-method-cancel').hidden = !entry;
       const errorEl = document.getElementById('settings-duty-method-error');
       const base = _dutyMethods.last_history_id;
-      showLastEdit(document.getElementById('settings-duty-method-last-edit'), 'duty_method', 'tenant')
+      showLastEdit(document.getElementById('settings-duty-method-last-edit'), DUTY_METHOD_HISTORY_REF)
         .then(h => { if (h && h.id > base && !errorEl.textContent) _dutyMethodConflict(h); });
     }
 
