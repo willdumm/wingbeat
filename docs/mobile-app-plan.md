@@ -2520,10 +2520,10 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| Heatmaps (time, stops; weighting) | Phase 11 | MapLibre `HeatmapLayer`, a Layers-style menu for the mode | the same, `DropdownMenu` | `analytics` (`endpointHeatPoints`, `interpolateRoutePoints`) |
+| Heatmaps (time, stops; weighting) | Done (`settings/analytics-map.tsx`, the Analytics page's Heatmaps row: LiveMap with the four layers in its `layers` slot and `regions`; a Heatmaps tool toggles them and picks Time or Stops, the endpoint heat on to start; the toolbar's filter button) | MapLibre `HeatmapLayer`, a Layers-style menu for the mode | the same, `DropdownMenu` | `map-features` (`endpointHeatFeatures`, `routeHeatFeature`, `flightLineFeatures`, `regionBoundFeatures`; the web's layers use them too) |
 | Stream graph (interval, scale, home base) | Phase 11 | Swift Charts. `@expo/ui`'s `Chart` takes one series of points and may not stack areas: check, and otherwise draw it in RN (SVG or Skia) on both | no `@expo/ui` chart: the RN drawing | `analytics` (`sgComputeData`, …) |
 | Accounting (monthly hours and stops by region), overall totals | Done (`settings/analytics.tsx`: an Overall section, then a Months section, each month a `DisclosureGroup` opening to its regions, one at a time as the web's selected month) | `List` / `Grid` | `LazyColumn` | `accounting` |
-| Region info popup | Phase 11 | the location sheet's pattern | same | `regions` |
+| Region info popup | Done (the heatmap map: a tap inside a region, while the outlines are shown, shows its name in a pill at the top, `MapPill`, which the elevation readout uses too; core's `findRegion`, so a home base wins where regions overlap) | the location sheet's pattern | same | `regions` |
 | The shared filter section | Done (Analytics reads the Flights tab's filter, as the web's two pages share theirs; its toolbar button opens the same sheet, `settings/filters.tsx`) | the Flights filter `Form` | same | `filters` |
 
 **Settings** (phase 11's layout, in "Phases" item 11: the web's groups, pages and order; a

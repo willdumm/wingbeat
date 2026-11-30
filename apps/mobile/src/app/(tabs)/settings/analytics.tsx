@@ -2,7 +2,7 @@
  * Settings → Analytics, the web's analytics page (docs/mobile-app-plan.md, phase 11: a page
  * under Settings): the flight-hour accounting by region (core's accounting): the overall
  * totals, then each month, newest first, which a tap opens to its regions, as the web's
- * selected month. It reads the active trackers' completed flights, filtered by the Flights
+ * selected month. Heatmaps opens the web page's map (analytics-map.tsx). It reads the active trackers' completed flights, filtered by the Flights
  * tab's filter, which the web's dashboard and analytics pages share too; the toolbar's filter
  * button opens the same sheet.
  */
@@ -22,6 +22,7 @@ import { DetailRow, RowTag } from '@/lib/detail-row';
 import { FilterToolbarButton } from '@/lib/filter-button';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
+import { SettingsLink } from '@/lib/settings-link';
 import { useLoaded } from '@/lib/use-loaded';
 
 const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
@@ -87,6 +88,9 @@ export default function AnalyticsScreen() {
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form>
+          <Section>
+            <SettingsLink title="Heatmaps" systemImage="flame" onPress={() => router.push('/settings/analytics-map')} />
+          </Section>
           <LoadedRows loaded={regions} what="the regions">
             {/* Keyed by account: another account's month doesn't open. */}
             {(data) => <AccountingSections key={active?.id} tz={tz} regions={data.regions} flights={flights} filtered={filtered} />}

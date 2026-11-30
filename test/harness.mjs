@@ -80,7 +80,7 @@ const EXPORTS = [
   'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionFactorRequest', 'correctionProposal',
   // the core bundle (@wingbeat/core/regions, accounting, analytics)
   'haversineKm', 'homeBaseNamesIn', 'accountingOverallIn', 'accountingMonthsIn', 'accountingRegionRowsIn', 'accountingHoursLabel', 'accountingMonthLabel',
-  'sgGenerateBuckets', 'sgComputeDataIn', 'interpolateRoutePoints', 'endpointHeatPointsIn',
+  'sgGenerateBuckets', 'sgComputeDataIn', 'endpointHeatFeatures', 'routeHeatFeature', 'flightLineFeatures', 'regionBoundFeatures',
   // the core bundle (@wingbeat/core/elevation)
   'latLngToTilePixel', 'decodeTerrarium',
   // the core bundle (@wingbeat/core/settings, time's date formats)

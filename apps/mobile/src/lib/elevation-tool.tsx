@@ -16,10 +16,11 @@ import { useAccounts } from './accounts-context';
 import { ChoicePicker } from './choice-list';
 import { ElevationReader, type ElevationReaderRef } from './elevation-reader';
 import { nearestPick, type TrackPick } from './live';
+import { MapPill } from './map-pill';
 import type { MapTool } from './map-tools';
 import { accountPrefKey, ELEVATION_OPACITIES, ELEVATION_RANGES_M, parseElevationPref } from './prefs';
 import { useStoredState } from './stored-state';
-import { px, shadow, useTokens } from './theme';
+import { useTokens } from './theme';
 
 interface Reference {
   lngLat: [number, number];
@@ -162,18 +163,12 @@ export function ElevationChrome({ tool, center, top, side, onReadoutHeight }: {
       </View>
       <View pointerEvents="none" style={{ position: 'absolute', top, left: side, right: side, alignItems: 'flex-end' }}
         onLayout={(ev) => onReadoutHeight(ev.nativeEvent.layout.height)}>
-        <View style={{
-          paddingVertical: px(t['space-1']), paddingHorizontal: px(t['space-3']),
-          borderRadius: px(t['radius-pill']), backgroundColor: t['surface-float'], borderWidth: 1, borderColor: t['glass-border'],
-          boxShadow: shadow(t['shadow-md']),
-        }}>
-          <Text style={{ fontSize: 15, fontWeight: '600', color: t['text-primary'], fontVariant: ['tabular-nums'] }}>
-            {here}
-            <Text style={{ fontWeight: '400', color: t['text-muted'] }}>
-              {tool.reference ? ' · ref ' + toFeet(tool.reference.m) : ' · tap to set reference'}
-            </Text>
+        <MapPill>
+          {here}
+          <Text style={{ fontWeight: '400', color: t['text-muted'] }}>
+            {tool.reference ? ' · ref ' + toFeet(tool.reference.m) : ' · tap to set reference'}
           </Text>
-        </View>
+        </MapPill>
       </View>
     </>
   );

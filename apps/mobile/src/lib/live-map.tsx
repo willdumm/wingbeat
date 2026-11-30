@@ -74,6 +74,8 @@ interface LiveMapProps {
   tracks: GeoJSON.FeatureCollection;
   /** Polygons under the tracks (Settings' regions), in each one's `color` and `width` (core's RegionShape). */
   regions?: GeoJSON.FeatureCollection;
+  /** Sources of the screen's own (Analytics' heat and flight lines), over the regions and under the tracks. */
+  layers?: ReactNode;
   /** A map editor's marks over everything: dots (editorDotLayer's properties) and a dashed line being drawn. */
   editorMarks?: GeoJSON.FeatureCollection;
   /** Tools after Layers. */
@@ -110,7 +112,7 @@ interface LiveMapProps {
   ref?: Ref<LiveMapRef>;
 }
 
-export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
+export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, layers, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
   const t = useTokens();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
@@ -294,6 +296,7 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
             <Layer {...regionOutlineLayer()} />
           </GeoJSONSource>
         )}
+        {layers}
         <GeoJSONSource id="tracks" data={tracks}>
           <Layer {...trackLayer()} />
           <Layer {...trailLayer()} />

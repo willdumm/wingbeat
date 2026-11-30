@@ -11,6 +11,7 @@ import { REGIONS, KODIAK, SPINE, KATMAI } from './regions-fixture.mjs';
 
 const analytics = await importCore('analytics');
 const time = await importCore('time');
+const mapFeatures = await importCore('map-features');
 
 const at = (s) => time.tzLocalToEpoch(TZ, ...s.split(' '));
 const utc = (iso) => Date.parse(iso) / 1000;
@@ -113,6 +114,33 @@ describe('map layer points', () => {
     assert.deepEqual(analytics.endpointHeatPoints(REGIONS, flights, 'time'), [[...KATMAI, 2], [...SPINE, 0.5]]);
     assert.deepEqual(analytics.endpointHeatPoints(REGIONS, flights, 'stops'), [[...KODIAK, 1], [...KATMAI, 1], [...SPINE, 1]]);
   });
+
+  test('the features: heat Points with their weight, one route MultiPoint, [lon, lat]', () => {
+    const flights = [flight(KODIAK, KATMAI, '2026-10-01 09:00', 2)];
+    assert.deepEqual(mapFeatures.endpointHeatFeatures(REGIONS, flights, 'stops').map((f) => [f.geometry.coordinates, f.properties]),
+      [[[KODIAK[1], KODIAK[0]], { weight: 1 }], [[KATMAI[1], KATMAI[0]], { weight: 1 }]]);
+    assert.deepEqual(mapFeatures.routeHeatFeature([{ points: [{ lat: 57.8, lon: -152.4 }] }]),
+      { type: 'Feature', properties: { weight: 1 }, geometry: { type: 'MultiPoint', coordinates: [[-152.4, 57.8]] } });
+    assert.equal(mapFeatures.routeHeatFeature([{ points: [] }, {}]), null);
+  });
+
+  test('flight lines: a track of two points or more, in the color', () => {
+    const lines = mapFeatures.flightLineFeatures([{ points: [{ lat: 1, lon: 2 }, { lat: 3, lon: 4 }] }, { points: [{ lat: 1, lon: 2 }] }, { points: null }], 'c');
+    assert.deepEqual(lines.map((f) => [f.geometry.coordinates, f.properties]), [[[[2, 1], [4, 3]], { color: 'c' }]]);
+  });
+
+  test('region bounds: polygons only, with their display names and their place among them', () => {
+    const square = [[[0, 0], [1, 0], [1, 1], [0, 0]]];
+    const bounds = mapFeatures.regionBoundFeatures({ features: [
+      { properties: { Name: 'Kodiak (Base)' }, geometry: { type: 'Polygon', coordinates: square } },
+      { properties: { Name: 'Pin' }, geometry: { type: 'Point', coordinates: [0, 0] } },
+      { properties: {}, geometry: null },
+      { properties: { Name: 'Islands' }, geometry: { type: 'MultiPolygon', coordinates: [square] } },
+    ] }, 'c');
+    assert.deepEqual(bounds.map((f) => [f.geometry.type, f.properties]),
+      [['Polygon', { color: 'c', name: 'Kodiak', idx: 0 }], ['MultiPolygon', { color: 'c', name: 'Islands', idx: 1 }]]);
+    assert.deepEqual(mapFeatures.regionBoundFeatures(null, 'c'), []);
+  });
 });
 
 test('reads the clock only from its parameters, and the page’s globals bind the operator timezone', () => {
@@ -135,6 +163,6 @@ test('reads the clock only from its parameters, and the page’s globals bind th
   const engine = loadEngine();
   assert.deepEqual(plain(engine.sgGenerateBuckets(s, e, 'day')), buckets);
   assert.deepEqual(plain(engine.sgComputeDataIn(REGIONS, buckets, s, e, flights, 'time')), data);
-  assert.deepEqual(plain(engine.interpolateRoutePoints(flights)), route);
-  assert.deepEqual(plain(engine.endpointHeatPointsIn(REGIONS, flights, 'time')), heat);
+  assert.deepEqual(plain(engine.routeHeatFeature(flights)).geometry.coordinates, route.map(([lat, lon]) => [lon, lat]));
+  assert.deepEqual(plain(engine.endpointHeatFeatures(REGIONS, flights, 'time')).map((f) => [...f.geometry.coordinates.toReversed(), f.properties.weight]), heat);
 });

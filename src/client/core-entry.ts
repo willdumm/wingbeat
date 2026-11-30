@@ -215,12 +215,10 @@ Object.assign(globalThis, {
   accountingMonthLabel: accounting.accountingMonthLabel,
   ACCOUNTING_NO_COMPLETED: accounting.ACCOUNTING_NO_COMPLETED,
   ACCOUNTING_NO_FLIGHTS: accounting.ACCOUNTING_NO_FLIGHTS,
-  // ── analytics: the stream graph's buckets and data, the map layers' points ──
+  // ── analytics: the stream graph's buckets and data (the map layers' points: map-features) ──
   sgResolveInterval: analytics.sgResolveInterval,
   sgGenerateBuckets: (s: number, e: number, iv: StreamInterval) => analytics.sgGenerateBuckets(tz(), s, e, iv),
   sgComputeDataIn: analytics.sgComputeData,
-  interpolateRoutePoints: analytics.interpolateRoutePoints,
-  endpointHeatPointsIn: analytics.endpointHeatPoints,
   // ── elevation: DEM tile math, Terrarium decoding and the tint's color ramp ──
   demZoomFor: elevation.demZoomFor,
   latLngToTilePixel: elevation.latLngToTilePixel,
@@ -240,6 +238,10 @@ Object.assign(globalThis, {
   flightTrackFeatures: mapFeatures.flightTrackFeatures,
   dayTrackFeatures: mapFeatures.dayTrackFeatures,
   groundTrailFeatures: mapFeatures.groundTrailFeatures,
+  endpointHeatFeatures: mapFeatures.endpointHeatFeatures,
+  routeHeatFeature: mapFeatures.routeHeatFeature,
+  flightLineFeatures: mapFeatures.flightLineFeatures,
+  regionBoundFeatures: mapFeatures.regionBoundFeatures,
   trackLayer: mapLayers.trackLayer,
   trailLayer: mapLayers.trailLayer,
   positionLayer: mapLayers.positionLayer,

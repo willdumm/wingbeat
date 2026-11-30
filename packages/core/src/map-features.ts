@@ -1,15 +1,18 @@
 /**
  * What both clients' maps draw, as GeoJSON for map-layers.ts's layers: flights' tracks with
- * their start and end dots, a day's flights with their numbers, ground trails, and the bounds
- * the map fits. Coordinates are [lon, lat].
+ * their start and end dots, a day's flights with their numbers, ground trails, the analytics
+ * map's heat, lines and region outlines, and the bounds the map fits. Coordinates are [lon, lat].
  */
+import type { AccountingFlight } from './accounting';
+import { endpointHeatPoints, interpolateRoutePoints } from './analytics';
 import { dayFlightNumbers, type GroundTrail } from './live';
+import { regionDisplayName } from './regions';
 
 export type LngLat = [number, number];
 /** [west, south, east, north], as MapLibre takes it. */
 export type Bounds = [number, number, number, number];
 
-export interface MapFeature<G extends 'LineString' | 'Point', P = Record<string, unknown>> {
+export interface MapFeature<G extends 'LineString' | 'MultiPoint' | 'Point', P = Record<string, unknown>> {
   type: 'Feature';
   id?: string | number;
   geometry: { type: G; coordinates: G extends 'Point' ? LngLat : LngLat[] };
@@ -125,4 +128,45 @@ export function groundTrailFeatures(
     line: lineFeature(trail.line, { color, trail: true as const }, 'trail-' + trackerId),
     pilot: pointFeature(trail.pilot, { color, pilot: true as const }, 'pilot-' + trackerId),
   };
+}
+
+/** The endpoint heat's points (endpointHeatPoints), each with its `weight`, for endpointHeatLayer. */
+export function endpointHeatFeatures(
+  regions: Parameters<typeof endpointHeatPoints>[0], flights: AccountingFlight[], mode: 'time' | 'stops',
+): MapFeature<'Point', { weight: number }>[] {
+  return endpointHeatPoints(regions, flights, mode).map(([lat, lon, weight]) => pointFeature({ lat, lon }, { weight }));
+}
+
+/**
+ * The route density's points (interpolateRoutePoints) for routeHeatLayer, or null when there
+ * are none. One MultiPoint, not a Feature per point: a few hundred flights interpolate to
+ * hundreds of thousands of points, and MapLibre copies each Feature to its worker.
+ */
+export function routeHeatFeature(flights: Parameters<typeof interpolateRoutePoints>[0]): MapFeature<'MultiPoint', { weight: 1 }> | null {
+  const points = interpolateRoutePoints(flights);
+  if (!points.length) return null;
+  return { type: 'Feature', properties: { weight: 1 }, geometry: { type: 'MultiPoint', coordinates: points.map(([lat, lon]) => [lon, lat]) } };
+}
+
+/** Every flight's track in color, for flightLinesLayer; manual flights have none. */
+export function flightLineFeatures(flights: { points?: readonly Position[] | null }[], color: string): MapFeature<'LineString', { color: string }>[] {
+  return flights.filter((f) => (f.points ?? []).length > 1).map((f) => lineFeature(f.points!, { color }));
+}
+
+type RegionPolygon = { type: 'Polygon'; coordinates: LngLat[][] } | { type: 'MultiPolygon'; coordinates: LngLat[][][] };
+
+/**
+ * The regions' polygons (a feature of another type is left out) in color, for regionFillLayer
+ * and regionOutlineLayer, each with its display `name` and its `idx` among them.
+ */
+export function regionBoundFeatures(
+  regions: { features: { properties: { Name?: string | null }; geometry?: { type?: string; coordinates: unknown } | null }[] } | null,
+  color: string,
+): { type: 'Feature'; geometry: RegionPolygon; properties: { color: string; name: string; idx: number } }[] {
+  return (regions?.features ?? [])
+    .filter((f) => f.geometry?.type === 'Polygon' || f.geometry?.type === 'MultiPolygon')
+    .map((f, idx) => ({
+      type: 'Feature', geometry: f.geometry as RegionPolygon,
+      properties: { color, name: regionDisplayName(f.properties.Name), idx },
+    }));
 }

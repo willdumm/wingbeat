@@ -3,8 +3,8 @@
  * boundaries, each drawn on a MapLibre map passed in (addMapShape() in shared/maplibre.ts,
  * core's layer specs from @wingbeat/core/map-layers), plus the legend wiring that toggles
  * them. The docs-site showcase (src/showcase/) draws the same layers from sample data. Needs
- * REGIONS (region.ts); the points come from @wingbeat/core/analytics (endpointHeatPointsIn,
- * interpolateRoutePoints).
+ * REGIONS (region.ts); the features come from @wingbeat/core/map-features (endpointHeatFeatures,
+ * routeHeatFeature, flightLineFeatures, regionBoundFeatures), as the app's.
  */
 export function analyticsScriptsLayers(): string {
   return `
@@ -15,27 +15,18 @@ export function analyticsScriptsLayers(): string {
     // Heat at flight endpoints, weighted by attributed flight hours (mode 'time') or by
     // stop count (mode 'stops').
     function addEndpointHeat(mapObj, flights, mode) {
-      const placed = endpointHeatPointsIn(REGIONS, flights, mode);
-      if (placed.length === 0) return null;
-      return addMapShape(mapObj, placed.map(p => pointFeature({ lat: p[0], lon: p[1] }, { weight: p[2] })), [endpointHeatLayer()],
-        { z: 3, source: endpointHeatSource() });
+      const features = endpointHeatFeatures(REGIONS, flights, mode);
+      if (features.length === 0) return null;
+      return addMapShape(mapObj, features, [endpointHeatLayer()], { z: 3, source: endpointHeatSource() });
     }
 
-    // One MultiPoint, not a Feature per point: a few hundred flights interpolate to
-    // hundreds of thousands of points, and MapLibre copies each Feature to its worker.
     function addRouteHeat(mapObj, flights) {
-      const points = interpolateRoutePoints(flights);
-      if (points.length === 0) return null;
-      const feature = { type: 'Feature', properties: { weight: 1 },
-        geometry: { type: 'MultiPoint', coordinates: points.map(p => [p[1], p[0]]) } };
-      return addMapShape(mapObj, [feature], [routeHeatLayer()], { z: 1 });
+      const feature = routeHeatFeature(flights);
+      return feature ? addMapShape(mapObj, [feature], [routeHeatLayer()], { z: 1 }) : null;
     }
 
     function addFlightLines(mapObj, flights) {
-      const color = getAccentColor();
-      const features = flights
-        .filter(f => (f.points ?? []).length > 1)   // manual flights: no track
-        .map(f => lineFeature(f.points, { color }));
+      const features = flightLineFeatures(flights, getAccentColor());
       return features.length ? addMapShape(mapObj, features, [flightLinesLayer()], { z: 2 }) : null;
     }
 
@@ -56,13 +47,9 @@ export function analyticsScriptsLayers(): string {
     // The regions' outlines, with a region's name at its center while the pointer is over it
     // (or after a tap on it).
     function addRegionBounds(mapObj, regions) {
-      const polygons = ((regions && regions.features) || [])
-        .filter(f => f.geometry && (f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon'));
+      const polygons = regionBoundFeatures(regions, getAccentColor());
       if (!polygons.length) return null;
-      const color = getAccentColor();
-      const shape = addMapShape(mapObj,
-        polygons.map((f, i) => ({ type: 'Feature', properties: { color, idx: i }, geometry: f.geometry })),
-        [regionFillLayer(), regionOutlineLayer()]);
+      const shape = addMapShape(mapObj, polygons, [regionFillLayer(), regionOutlineLayer()]);
       const fillId = shape.id + '-region-fill';
       let tip = null, tipIdx = null;
       function hideTip() {
@@ -79,7 +66,7 @@ export function analyticsScriptsLayers(): string {
         tipIdx = idx;
         tip = new maplibregl.Popup({ closeButton: false, closeOnClick: false, anchor: 'center', className: 'map-hover-tip' })
           .setLngLat(_regionCenter(f.geometry))
-          .setHTML(escHtml(regionDisplayName(f.properties.Name)))
+          .setHTML(escHtml(f.properties.name))
           .addTo(mapObj);
       }
       mapObj.on('mousemove', onPointer);
