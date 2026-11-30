@@ -151,3 +151,52 @@ test('the page’s globals bind the operator timezone and the clock', () => {
   const flights = [{ aircraft_tail: 'N1', start_time: NOW - 7200, end_time: NOW - 3600 }];
   assert.equal(engine._estimatedMeter(10, NOW - 86400, 2, 'N1', flights), 12);
 });
+
+describe('the schedule item form', () => {
+  const OIL = { id: 'a', name: 'Oil', schedule_type: 'hobbs', interval_hours: 50, last_done_value: 1200.5 };
+  const ANNUAL = { id: 'b', name: 'Annual', schedule_type: 'calendar', interval_months: 12, last_done_at: at('2026-03-15 00:00') };
+
+  test('fields: a new item’s, a meter item’s, a calendar item’s', () => {
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ)), { name: '', schedule_type: 'hobbs', interval: '', last_done: '' });
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ, OIL)), { name: 'Oil', schedule_type: 'hobbs', interval: '50', last_done: '1200.5' });
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ, ANNUAL)), { name: 'Annual', schedule_type: 'calendar', interval: '12', last_done: '2026-03-15' });
+    assert.equal(m.maintenanceItemFields(TZ, { ...ANNUAL, last_done_at: null }).last_done, '');
+  });
+
+  test('problem: a name, an interval, a last reading that’s a number or blank', () => {
+    const f = { name: 'Oil', schedule_type: 'tach', interval: '50', last_done: '' };
+    assert.equal(m.maintenanceItemProblem(f), null);
+    assert.equal(m.maintenanceItemProblem({ ...f, name: ' ' }), 'Enter a name for the maintenance item.');
+    assert.equal(m.maintenanceItemProblem({ ...f, interval: '0' }), 'Enter a valid interval in hours.');
+    assert.equal(m.maintenanceItemProblem({ ...f, interval: '' }), 'Enter a valid interval in hours.');
+    assert.match(m.maintenanceItemProblem({ ...f, last_done: 'x' }), /as a number, or leave it blank/);
+    const cal = { name: 'Annual', schedule_type: 'calendar', interval: '0', last_done: '' };
+    assert.equal(m.maintenanceItemProblem(cal), 'Enter a valid interval in months.');
+    assert.equal(m.maintenanceItemProblem({ ...cal, interval: '12' }), null);
+  });
+
+  test('the item keeps the base’s other fields, and a blank last done clears it', () => {
+    const edited = m.maintenanceItem(TZ, { name: ' Oil change ', schedule_type: 'hobbs', interval: '25', last_done: '' }, { ...OIL, extra: 1 });
+    assert.deepEqual(plain(edited), { id: 'a', name: 'Oil change', schedule_type: 'hobbs', interval_hours: 25, extra: 1 }, 'no last reading');
+    const annual = m.maintenanceItem(TZ, { name: 'Annual', schedule_type: 'calendar', interval: '12', last_done: '2026-03-15' }, { id: 'b' });
+    assert.equal(annual.last_done_at, ANNUAL.last_done_at);
+    assert.equal(annual.interval_months, 12);
+  });
+
+  test('requests: an edit in place, an add at the end, a delete; the question', () => {
+    const renamed = { ...OIL, name: 'Oil change' };
+    assert.deepEqual(plain(m.maintenanceItemRequest([OIL, ANNUAL], renamed)).maintenance_schedule.map((it) => it.name), ['Oil change', 'Annual']);
+    assert.deepEqual(plain(m.maintenanceItemRequest(null, OIL)).maintenance_schedule.map((it) => it.id), ['a']);
+    assert.deepEqual(plain(m.maintenanceItemRequest([OIL], ANNUAL)).maintenance_schedule.map((it) => it.id), ['a', 'b']);
+    assert.deepEqual(plain(m.maintenanceItemDeleteRequest([OIL, ANNUAL], 'a')).maintenance_schedule.map((it) => it.id), ['b']);
+    assert.equal(m.maintenanceItemDeleteQuestion(OIL), 'Delete “Oil”?');
+    assert.notEqual(m.maintenanceItemId(), m.maintenanceItemId());
+    assert.deepEqual(m.MAINTENANCE_SCHEDULE_TYPES.map((t) => t.badge), ['HOBBS', 'TACH', 'CAL']);
+  });
+
+  test('the page’s globals are core’s, in the operator’s timezone', () => {
+    const engine = loadEngine({ settings: { timezone: TZ } });
+    assert.equal(engine.maintenanceItemFields(ANNUAL).last_done, '2026-03-15');
+    assert.equal(engine.maintenanceItemProblem({ name: '', schedule_type: 'hobbs', interval: '1', last_done: '' }), 'Enter a name for the maintenance item.');
+  });
+});

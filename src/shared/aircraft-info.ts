@@ -376,8 +376,8 @@ export function aircraftInfoRenderScript(): string {
     }
 
     function _acBadgeHtml(schedType) {
-      var labels = { hobbs: 'HOBBS', tach: 'TACH', calendar: 'CAL' };
-      return '<span class="ac-badge ac-badge-' + escHtml(schedType) + '">' + escHtml(labels[schedType] || schedType) + '</span>';
+      var type = MAINTENANCE_SCHEDULE_TYPES.find(function(t) { return t.value === schedType; });
+      return '<span class="ac-badge ac-badge-' + escHtml(schedType) + '">' + escHtml(type ? type.badge : schedType) + '</span>';
     }
 
     // ── Timer section (hobbs or tach) ──
@@ -553,18 +553,6 @@ export function aircraftInfoScript(): string {
       if (!value) return Math.floor(Date.now() / 1000);
       var parts = value.split('T');
       return tzLocalToEpoch(parts[0], parts[1].slice(0, 5));
-    }
-
-    function _acDateToTs(dateStr) {
-      if (!dateStr) return null;
-      var parts = dateStr.split('-');
-      if (parts.length !== 3) return null;
-      return tzLocalToEpoch(dateStr);
-    }
-
-    function _acTsToDateInput(ts) {
-      if (!ts) return '';
-      return unixToTzDateStr(ts);
     }
 
     // ── API save ──
@@ -778,24 +766,25 @@ export function aircraftInfoScript(): string {
     // ── Maintenance schedule bindings ──
 
     function _acScheduleEditHtml(item) {
-      var isMeter = item.schedule_type === 'hobbs' || item.schedule_type === 'tach';
+      var isMeter = item.schedule_type !== 'calendar';
+      var f = maintenanceItemFields(item);
       return '<div class="ac-sched-edit-form" data-item-id="' + escHtml(item.id) + '">' +
         '<div class="ac-form-field">' +
           '<label class="ac-field-label">Name</label>' +
-          '<input type="text" class="ac-input ac-sched-edit-name" value="' + escHtml(item.name) + '" />' +
+          '<input type="text" class="ac-input ac-sched-edit-name" value="' + escHtml(f.name) + '" />' +
         '</div>' +
         (isMeter
           ? '<div class="ac-form-field">' +
               '<label class="ac-field-label">Interval (hours)</label>' +
-              '<input type="number" class="ac-input ac-sched-edit-interval-hours" style="width:10rem;" value="' + escHtml(item.interval_hours || '') + '" step="0.1" min="0.1" />' +
+              '<input type="number" class="ac-input ac-sched-edit-interval-hours" style="width:10rem;" value="' + escHtml(f.interval) + '" step="0.1" min="0.1" />' +
               '<label class="ac-field-label" style="margin-top:0.25rem;">Last done at (meter reading)</label>' +
-              '<input type="number" class="ac-input ac-sched-edit-last-meter" style="width:10rem;" value="' + escHtml(item.last_done_value !== undefined ? item.last_done_value : '') + '" step="0.1" min="0" />' +
+              '<input type="number" class="ac-input ac-sched-edit-last-meter" style="width:10rem;" value="' + escHtml(f.last_done) + '" step="0.1" min="0" />' +
             '</div>'
           : '<div class="ac-form-field">' +
               '<label class="ac-field-label">Interval (months)</label>' +
-              '<input type="number" class="ac-input ac-sched-edit-interval-months" style="width:10rem;" value="' + escHtml(item.interval_months || '') + '" step="1" min="1" />' +
+              '<input type="number" class="ac-input ac-sched-edit-interval-months" style="width:10rem;" value="' + escHtml(f.interval) + '" step="1" min="1" />' +
               '<label class="ac-field-label" style="margin-top:0.25rem;">Last done</label>' +
-              '<input type="date" class="ac-input ac-input-date ac-sched-edit-last-date" value="' + _acTsToDateInput(item.last_done_at) + '" />' +
+              '<input type="date" class="ac-input ac-input-date ac-sched-edit-last-date" value="' + escHtml(f.last_done) + '" />' +
             '</div>') +
         '<div class="ac-form-actions">' +
           '<button class="ac-save-btn ac-sched-edit-save">Save</button>' +
@@ -817,33 +806,23 @@ export function aircraftInfoScript(): string {
       addTypeEl.addEventListener('change', _acUpdateAddFields);
       _acUpdateAddFields();
 
-      document.getElementById('ac-add-submit').addEventListener('click', async function() {
-        var name = document.getElementById('ac-add-name').value.trim();
-        if (!name) { alert('Enter a name for the maintenance item.'); return; }
-        var schedType = addTypeEl.value;
-        var newItem = {
-          id: crypto.randomUUID(),
-          name: name,
-          schedule_type: schedType,
-        };
-        if (schedType === 'hobbs' || schedType === 'tach') {
-          var ih = parseFloat(document.getElementById('ac-add-interval-hours').value);
-          if (isNaN(ih) || ih <= 0) { alert('Enter a valid interval in hours.'); return; }
-          newItem.interval_hours = ih;
-          var lm = parseFloat(document.getElementById('ac-add-last-meter').value);
-          if (!isNaN(lm)) newItem.last_done_value = lm;
-        } else {
-          var im = parseInt(document.getElementById('ac-add-interval-months').value, 10);
-          if (isNaN(im) || im < 1) { alert('Enter a valid interval in months.'); return; }
-          newItem.interval_months = im;
-          var ld = _acDateToTs(document.getElementById('ac-add-last-date').value);
-          if (ld) newItem.last_done_at = ld;
-        }
+      // Saves an item (core's maintenanceItem), or says why it can't.
+      async function _acSaveItem(fields, base) {
+        var problem = maintenanceItemProblem(fields);
+        if (problem) { alert(problem); return; }
         var a = _acInfoAircraft;
-        var schedule = (a.maintenance_schedule || []).slice();
-        schedule.push(newItem);
-        var ok = await _acSaveAircraft({ maintenance_schedule: schedule });
+        var ok = await _acSaveAircraft(maintenanceItemRequest(a.maintenance_schedule, maintenanceItem(fields, base)));
         if (ok) _acInfoRender();
+      }
+
+      document.getElementById('ac-add-submit').addEventListener('click', function() {
+        var isMeter = addTypeEl.value !== 'calendar';
+        _acSaveItem({
+          name: document.getElementById('ac-add-name').value,
+          schedule_type: addTypeEl.value,
+          interval: document.getElementById(isMeter ? 'ac-add-interval-hours' : 'ac-add-interval-months').value,
+          last_done: document.getElementById(isMeter ? 'ac-add-last-meter' : 'ac-add-last-date').value,
+        }, { id: maintenanceItemId() });
       });
 
       // Edit / delete buttons
@@ -861,27 +840,14 @@ export function aircraftInfoScript(): string {
           var formNode = editForm.firstElementChild;
           rowEl.replaceWith(formNode);
 
-          formNode.querySelector('.ac-sched-edit-save').addEventListener('click', async function() {
-            var newName = formNode.querySelector('.ac-sched-edit-name').value.trim();
-            if (!newName) { alert('Name cannot be empty.'); return; }
-            var isMeter = item.schedule_type === 'hobbs' || item.schedule_type === 'tach';
-            var updated = Object.assign({}, item, { name: newName });
-            if (isMeter) {
-              var ih2 = parseFloat(formNode.querySelector('.ac-sched-edit-interval-hours').value);
-              if (!isNaN(ih2) && ih2 > 0) updated.interval_hours = ih2;
-              var lm2 = parseFloat(formNode.querySelector('.ac-sched-edit-last-meter').value);
-              updated.last_done_value = isNaN(lm2) ? undefined : lm2;
-            } else {
-              var im2 = parseInt(formNode.querySelector('.ac-sched-edit-interval-months').value, 10);
-              if (!isNaN(im2) && im2 >= 1) updated.interval_months = im2;
-              var ld2 = _acDateToTs(formNode.querySelector('.ac-sched-edit-last-date').value);
-              updated.last_done_at = ld2 || undefined;
-            }
-            var newSchedule = (a.maintenance_schedule || []).map(function(it) {
-              return it.id === itemId ? updated : it;
-            });
-            var ok2 = await _acSaveAircraft({ maintenance_schedule: newSchedule });
-            if (ok2) _acInfoRender();
+          formNode.querySelector('.ac-sched-edit-save').addEventListener('click', function() {
+            var isMeter = item.schedule_type !== 'calendar';
+            _acSaveItem({
+              name: formNode.querySelector('.ac-sched-edit-name').value,
+              schedule_type: item.schedule_type,
+              interval: formNode.querySelector(isMeter ? '.ac-sched-edit-interval-hours' : '.ac-sched-edit-interval-months').value,
+              last_done: formNode.querySelector(isMeter ? '.ac-sched-edit-last-meter' : '.ac-sched-edit-last-date').value,
+            }, item);
           });
 
           formNode.querySelector('.ac-sched-edit-cancel').addEventListener('click', function() {
@@ -896,9 +862,8 @@ export function aircraftInfoScript(): string {
           var a = _acInfoAircraft;
           var item = (a.maintenance_schedule || []).find(function(it) { return it.id === itemId; });
           if (!item) return;
-          if (!confirm('Delete "' + item.name + '"?')) return;
-          var newSchedule = (a.maintenance_schedule || []).filter(function(it) { return it.id !== itemId; });
-          var ok3 = await _acSaveAircraft({ maintenance_schedule: newSchedule });
+          if (!confirm(maintenanceItemDeleteQuestion(item))) return;
+          var ok3 = await _acSaveAircraft(maintenanceItemDeleteRequest(a.maintenance_schedule, itemId));
           if (ok3) _acInfoRender();
         });
       });

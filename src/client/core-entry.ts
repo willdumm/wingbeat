@@ -185,6 +185,14 @@ Object.assign(globalThis, {
   meterReadingRequest: maintenance.meterReadingRequest,
   correctionFactorRequest: maintenance.correctionFactorRequest,
   correctionProposal: maintenance.correctionProposal,
+  MAINTENANCE_SCHEDULE_TYPES: maintenance.MAINTENANCE_SCHEDULE_TYPES,
+  maintenanceItemFields: (item?: MaintenanceItem) => maintenance.maintenanceItemFields(tz(), item),
+  maintenanceItemProblem: maintenance.maintenanceItemProblem,
+  maintenanceItem: (f: maintenance.MaintenanceItemFields, base: MaintenanceItem | { id: string }) => maintenance.maintenanceItem(tz(), f, base),
+  maintenanceItemId: maintenance.maintenanceItemId,
+  maintenanceItemRequest: maintenance.maintenanceItemRequest,
+  maintenanceItemDeleteRequest: maintenance.maintenanceItemDeleteRequest,
+  maintenanceItemDeleteQuestion: maintenance.maintenanceItemDeleteQuestion,
   _maintenanceStatus: (item: MaintenanceItem, estHobbs: number | null, estTach: number | null) =>
     maintenance.maintenanceStatus(tz(), now(), item, estHobbs, estTach),
   // ── alerts: the dashboard's alerts feed (its rows' HTML is in alerts.ts) ──

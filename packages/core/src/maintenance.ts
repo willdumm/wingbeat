@@ -3,11 +3,12 @@
  * recorded reading plus the aircraft's flight hours since, times its correction factor),
  * calendar due dates in the operator's timezone, and each schedule item's status; and the
  * aircraft page's meter forms: a reading and a correction factor as typed, the body that
- * records a reading, and the correction factor a new reading proposes.
+ * records a reading, and the correction factor a new reading proposes; and the schedule
+ * item form: its fields as typed, why they can't be saved, and the item and body they save.
  *
  * Takes the operator's timezone (`tz`) and the clock (`now`, Unix seconds) as parameters.
  */
-import { tzAddMonths, tzDayEndUnix, tzDaysInMonth, tzShortMonthLabel, unixToTzDateStr } from './time';
+import { tzAddMonths, tzDayEndUnix, tzDaysInMonth, tzLocalToEpoch, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { AircraftUpdateRequest } from './api/aircraft-requests';
 
 /** A maintenance schedule item (aircraft.maintenance_schedule). */
@@ -191,3 +192,87 @@ export function maintenanceStatus(tz: string, now: number, item: MaintenanceItem
     : 'Due ' + tzShortMonthLabel(due.year, due.month);
   return { status, remaining_days: remDays, due_label: label };
 }
+
+/** A schedule item's kinds, as the add form offers them, and the badge on its row. */
+export const MAINTENANCE_SCHEDULE_TYPES: { value: MaintenanceItem['schedule_type']; label: string; badge: string }[] = [
+  { value: 'hobbs', label: 'Hobbs', badge: 'HOBBS' },
+  { value: 'tach', label: 'Tach', badge: 'TACH' },
+  { value: 'calendar', label: 'Calendar', badge: 'CAL' },
+];
+
+/**
+ * A schedule item's form, as typed: the interval in hours (a meter item) or months (a
+ * calendar one), and when it was last done: the meter reading then, or the operator day
+ * (YYYY-MM-DD). The last two can be blank.
+ */
+export interface MaintenanceItemFields {
+  name: string;
+  schedule_type: MaintenanceItem['schedule_type'];
+  interval: string;
+  last_done: string;
+}
+
+const isMeterItem = (type: MaintenanceItem['schedule_type']): boolean => type !== 'calendar';
+
+/** The form's fields for an item (a new Hobbs item's when there's none). */
+export function maintenanceItemFields(tz: string, item?: MaintenanceItem): MaintenanceItemFields {
+  if (!item) return { name: '', schedule_type: 'hobbs', interval: '', last_done: '' };
+  const text = (v: number | null | undefined) => (v == null ? '' : String(v));
+  return isMeterItem(item.schedule_type)
+    ? { name: item.name, schedule_type: item.schedule_type, interval: text(item.interval_hours), last_done: text(item.last_done_value) }
+    : {
+      name: item.name, schedule_type: item.schedule_type, interval: text(item.interval_months),
+      last_done: item.last_done_at ? unixToTzDateStr(tz, item.last_done_at) : '',
+    };
+}
+
+/** Why the form can't be saved, or null. */
+export function maintenanceItemProblem(f: MaintenanceItemFields): string | null {
+  if (!f.name.trim()) return 'Enter a name for the maintenance item.';
+  if (isMeterItem(f.schedule_type)) {
+    const hours = parseFloat(f.interval);
+    if (!(hours > 0)) return 'Enter a valid interval in hours.';
+    if (f.last_done.trim() && !isFinite(parseFloat(f.last_done))) return 'Enter the meter reading at the last service as a number, or leave it blank.';
+    return null;
+  }
+  return parseInt(f.interval, 10) >= 1 ? null : 'Enter a valid interval in months.';
+}
+
+/** A new item's id. */
+export function maintenanceItemId(): string {
+  const uuid = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto?.randomUUID?.();
+  return uuid ?? Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2);
+}
+
+/** The item the form saves (one maintenanceItemProblem passes): base's other fields, with the form's. */
+export function maintenanceItem(tz: string, f: MaintenanceItemFields, base: Pick<MaintenanceItem, 'id'> & Partial<MaintenanceItem>): MaintenanceItem {
+  const item: MaintenanceItem = { ...base, name: f.name.trim(), schedule_type: f.schedule_type };
+  const lastDone = f.last_done.trim();
+  if (isMeterItem(f.schedule_type)) {
+    item.interval_hours = parseFloat(f.interval);
+    item.last_done_value = lastDone ? parseFloat(lastDone) : undefined;
+  } else {
+    item.interval_months = parseInt(f.interval, 10);
+    item.last_done_at = lastDone ? tzLocalToEpoch(tz, lastDone) : undefined;
+  }
+  return item;
+}
+
+/** The PUT body that stores the schedule. */
+const scheduleRequest = (items: MaintenanceItem[]): AircraftUpdateRequest => ({ maintenance_schedule: items.map((it) => ({ ...it })) });
+
+/** The PUT body that saves an item: in its place in the schedule, or added at the end. */
+export function maintenanceItemRequest(schedule: MaintenanceItem[] | null, item: MaintenanceItem): AircraftUpdateRequest {
+  const items = schedule ?? [];
+  return scheduleRequest(items.some((it) => it.id === item.id)
+    ? items.map((it) => (it.id === item.id ? item : it))
+    : [...items, item]);
+}
+
+/** The PUT body that deletes an item. */
+export function maintenanceItemDeleteRequest(schedule: MaintenanceItem[] | null, id: string): AircraftUpdateRequest {
+  return scheduleRequest((schedule ?? []).filter((it) => it.id !== id));
+}
+
+/** The question before deleting an item. */
+export const maintenanceItemDeleteQuestion = (item: Pick<MaintenanceItem, 'name'>): string => 'Delete “' + item.name + '”?';
