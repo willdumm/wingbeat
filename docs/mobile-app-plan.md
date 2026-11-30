@@ -651,8 +651,8 @@ How it's built, for the steps that follow:
   `importDefaultFrom` (the tracker history import, in operator days; `tracker-import.ts`) and
   `timezoneChangeWarning` (`general.ts`); `time.ts` has `fmtTzDate` ("Nov 3, 2026") and
   `fmtTzDateTime` ("Nov 3, 2026, 14:05 AKST"), which Settings now uses for last seen,
-  invite expiry, webhook last triggered and the feed test, so `settings.ts` is off the
-  device-time scan's `KNOWN`. **The timezone warning:** a new admin route,
+  invite expiry, webhook last triggered and the feed test, so core's Settings logic is off
+  the device-time scan's `KNOWN`. **The timezone warning:** a new admin route,
   `GET /api/settings/duty-records`, counts duty days and default duties; Global Settings'
   Save, when the timezone differs from the loaded one, fetches the counts and `confirm()`s
   the warning (dismiss: nothing is saved). Tests: `core-settings`, a

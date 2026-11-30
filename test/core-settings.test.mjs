@@ -25,6 +25,7 @@ const settings = await importCore([
   'settings/trackers',
   'settings/users',
 ]);
+const { aircraftLabel } = await importCore('format');
 const duty = await importCore('duty');
 const { fmtTzDateTime, tzLocalToEpoch } = await importCore('time');
 const at = (date, hhmm = '12:00') => tzLocalToEpoch(TZ, date, hhmm);
@@ -143,9 +144,9 @@ describe('the Account page’s devices and email addresses', () => {
 
 describe('the Aircraft page', () => {
   test('a row: the tail, then the name when there is one', () => {
-    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: 'Cub' }), 'N123AB – Cub');
-    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: null }), 'N123AB');
-    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: '' }), 'N123AB');
+    assert.equal(aircraftLabel({ tail_number: 'N123AB', name: 'Cub' }), 'N123AB – Cub');
+    assert.equal(aircraftLabel({ tail_number: 'N123AB', name: null }), 'N123AB');
+    assert.equal(aircraftLabel({ tail_number: 'N123AB', name: '' }), 'N123AB');
   });
 
   test('adding one: the tail trimmed and upper-cased, a blank name null; a blank tail sends nothing', () => {

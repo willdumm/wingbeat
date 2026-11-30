@@ -3,7 +3,7 @@
  * signed in on (rename, sign out), Add Phone (a device link's QR code, the web's Get link),
  * their email addresses when the instance sends email (email-section.tsx), and signing the
  * active account out of this phone or deleting it (account-actions.ts). The rows' names,
- * details and request bodies are core's (settings.ts), as the web's.
+ * details and request bodies are core's (settings/account.ts), as the web's.
  */
 import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';

@@ -6,8 +6,7 @@
  */
 import { flightFormTimes, flightTrackedTimes, FLIGHT_MAX_SECS } from './flight-edits';
 import type { EffectiveFlight, FlightFormTimes } from './flight-edits';
-import { plural } from './format';
-import { aircraftLabel } from './settings/aircraft';
+import { aircraftLabel, plural } from './format';
 import { unixToTzDateStr, unixToTzTime } from './time';
 import type { AssignmentRequest, BulkFlagsRequest, CorrectionRequest, FlightRef } from './api/corrections-requests';
 

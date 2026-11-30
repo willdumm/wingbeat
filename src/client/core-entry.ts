@@ -40,6 +40,7 @@ import * as mapStyle from '@wingbeat/core/map-style';
 import * as mapFeatures from '@wingbeat/core/map-features';
 import * as mapLayers from '@wingbeat/core/map-layers';
 import * as regionEditor from '@wingbeat/core/region-editor';
+import { aircraftLabel } from '@wingbeat/core/format';
 import * as settingsAccount from '@wingbeat/core/settings/account';
 import * as settingsAircraft from '@wingbeat/core/settings/aircraft';
 import * as settingsDutyLimits from '@wingbeat/core/settings/duty-limits';
@@ -327,7 +328,7 @@ Object.assign(globalThis, {
   emailAddRequest: settingsAccount.emailAddRequest,
   pilotDetail: (pilot: { default_duties: DefaultDuty[] }) => settingsPilots.pilotDetail(tz(), now(), pilot),
   pilotNameRequest: settingsPilots.pilotNameRequest,
-  aircraftLabel: settingsAircraft.aircraftLabel,
+  aircraftLabel,
   aircraftNameInput: settingsAircraft.aircraftNameInput,
   aircraftAddRequest: settingsAircraft.aircraftAddRequest,
   trackerDetail: settingsTrackers.trackerDetail,
