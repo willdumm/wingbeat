@@ -150,7 +150,8 @@ describe('the Trackers page', () => {
     });
     assert.equal(settings.trackerUpdateRequest({ ...fields, name: ' ' }), null);
     assert.equal(settings.trackerCreateRequest('inreach', { ...fields, sourceUrl: '' }), null);
-    assert.equal(settings.trackerCreateRequest('inreach', { ...fields, aircraft: 'N1' }).type, 'inreach');
+    assert.equal(settings.trackerCreateRequest(' InReach ', { ...fields, aircraft: 'N1' }).type, 'inreach');
+    assert.equal(settings.trackerCreateRequest(' ', fields), null);
   });
 
   test('adding one with an offered assignment left at none asks first', () => {

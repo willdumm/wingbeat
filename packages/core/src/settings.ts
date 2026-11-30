@@ -177,10 +177,11 @@ export function trackerUpdateRequest(f: TrackerFields): (TrackerUpdateRequest & 
   return body;
 }
 
-/** The add form's POST body for a tracker of type, or null while the name or the feed URL is blank. */
+/** The add form's POST body for a tracker of type, or null while the type, the name or the feed URL is blank. */
 export function trackerCreateRequest(type: string, f: TrackerFields): TrackerCreateRequest | null {
   const body = trackerUpdateRequest(f);
-  return body && { ...body, type };
+  const t = type.trim().toLowerCase();
+  return body && t ? { ...body, type: t } : null;
 }
 
 /**
