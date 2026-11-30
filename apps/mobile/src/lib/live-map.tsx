@@ -96,6 +96,10 @@ interface LiveMapProps {
   onPress?: (lngLat: [number, number], zoom: number) => void;
   /** A long press on the map, where. */
   onLongPress?: (lngLat: [number, number]) => void;
+  /** The map's center and zoom as it moves (General's Set from Map). */
+  onViewChange?: (view: { center: [number, number]; zoom: number }) => void;
+  /** How far the map zooms out and in; MapLibre's limits by default. */
+  zoomRange?: [number, number];
   /** The track points drawn, which the elevation tool's reference snaps to. */
   picks?: TrackPick[];
   /**
@@ -112,7 +116,7 @@ interface LiveMapProps {
   ref?: Ref<LiveMapRef>;
 }
 
-export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, layers, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
+export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, layers, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, onViewChange, zoomRange, picks = [], ref }: LiveMapProps) {
   const t = useTokens();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
@@ -258,6 +262,7 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
   const onView = ({ nativeEvent: v }: { nativeEvent: ViewState }) => {
     zoom.current = v.zoom;
     elevation.readCenter();
+    onViewChange?.({ center: [v.center[0], v.center[1]], zoom: v.zoom });
     const key = groupsKey(endMarkerGroups(ends, v));
     if (key === lastKey.current && view) return;
     lastKey.current = key;
@@ -292,7 +297,7 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
         onRegionDidChange={(e) => { onGesture(e); onView(e); }}
         onPress={(e) => (elevation.on ? elevation.press(e.nativeEvent.lngLat, zoom.current) : onPress?.(e.nativeEvent.lngLat, zoom.current))}
         onLongPress={onLongPress && ((e) => onLongPress(e.nativeEvent.lngLat))}>
-        <Camera ref={camera} initialViewState={initialView} />
+        <Camera ref={camera} initialViewState={initialView} minZoom={zoomRange?.[0]} maxZoom={zoomRange?.[1]} />
         <Images images={IMAGES} />
         <ElevationLayers tool={elevation} />
         {regions && (

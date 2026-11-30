@@ -3,11 +3,11 @@
  * as the web's General page. Save sends them as the web's does (core's generalSettingsRequest;
  * generalSettingsProblem's reason it can't is the footer of the section it's about), asking
  * first when a new timezone would move the duty log's records (timezoneChangeWarning), and
- * reloads bootstrap, where the app's copy of them comes from. The web's "Set from map" has no
- * equivalent here. Show Setup Checklist un-hides Get Started (core's setupDismissRequest) and
- * opens it.
+ * reloads bootstrap, where the app's copy of them comes from. Set from Map (map-view.tsx) fills
+ * the map view's fields from a map, as the web's does, for Save to send. Show Setup Checklist
+ * un-hides Get Started (core's setupDismissRequest) and opens it.
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
@@ -15,12 +15,13 @@ import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getDutyRecordCounts, patchSettings } from '@wingbeat/core/api/settings';
 import {
-  generalSettingsProblem, generalSettingsRequest, setupDismissRequest, timezoneChangeWarning, timezoneChoices,
+  generalSettingsProblem, generalSettingsRequest, MAP_VIEW_PICKED, mapViewFields, setupDismissRequest, timezoneChangeWarning, timezoneChoices,
   type GeneralFields, type GeneralSettingsRequest,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
+import { onMapViewPicked } from '@/lib/map-view-pick';
 import { Placeholder } from '@/lib/placeholder';
 import { TIMEZONES } from '@/lib/timezones';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
@@ -60,6 +61,13 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
   }));
   const [fields, setFields] = useState(initial);
   const set = (change: Partial<GeneralFields>) => setFields((f) => ({ ...f, ...change }));
+  // How many times Set from Map has filled the map view's fields: they're remounted with its
+  // values (a field reads its text once), and the section says to save.
+  const [picks, setPicks] = useState(0);
+  useEffect(() => onMapViewPicked((view) => {
+    set(mapViewFields(view));
+    setPicks((n) => n + 1);
+  }), []);
 
   const body = generalSettingsRequest(fields);
   const saved = generalSettingsRequest(initial);
@@ -103,10 +111,13 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
             <TimezonePicker value={fields.timezone} onChange={(timezone) => set({ timezone })} />
           </Section>
           <Section title="Default Map View"
-            footer={problemFor('lat', 'lng', 'zoom') ?? <Text>Where the map starts for everyone, before any flights are shown.</Text>}>
-            <NumberField label="Latitude" initial={initial.lat} onChange={(lat) => set({ lat })} />
-            <NumberField label="Longitude" initial={initial.lng} onChange={(lng) => set({ lng })} />
-            <NumberField label="Zoom" initial={initial.zoom} onChange={(zoom) => set({ zoom })} />
+            footer={problemFor('lat', 'lng', 'zoom')
+              ?? <Text>{picks ? MAP_VIEW_PICKED : 'Where the map starts for everyone, before any flights are shown.'}</Text>}>
+            <NumberField key={`lat-${picks}`} label="Latitude" initial={fields.lat} onChange={(lat) => set({ lat })} />
+            <NumberField key={`lng-${picks}`} label="Longitude" initial={fields.lng} onChange={(lng) => set({ lng })} />
+            <NumberField key={`zoom-${picks}`} label="Zoom" initial={fields.zoom} onChange={(zoom) => set({ zoom })} />
+            <Button label="Set from Map" systemImage="scope"
+              onPress={() => router.push({ pathname: '/settings/map-view', params: { lat: fields.lat, lng: fields.lng, zoom: fields.zoom } })} />
           </Section>
           <Section footer={<Text>The first-run steps for a new instance.</Text>}>
             <Button label="Show Setup Checklist" onPress={showChecklist} />

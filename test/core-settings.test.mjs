@@ -649,3 +649,23 @@ describe('Map content’s named points', () => {
     assert.equal(settings.namedPointCreateRequest({ name: '', radius: '3' }, 57.6, -153.9), 'Enter a name.');
   });
 });
+
+describe('General’s Set from map', () => {
+  const saved = { lat: 57.79, lng: -152.4, zoom: 9 };
+
+  test('the map starts at the fields’ view, each part from the saved view where its field isn’t a number', () => {
+    assert.deepEqual(plain(settings.mapViewPickerStart({ lat: '61.2', lng: '-149.9', zoom: '11' }, saved)), { center: [-149.9, 61.2], zoom: 10 });
+    assert.deepEqual(plain(settings.mapViewPickerStart({ lat: '61,2', lng: '-149,9', zoom: '' }, saved)), { center: [-149.9, 61.2], zoom: 8 });
+    assert.deepEqual(plain(settings.mapViewPickerStart({ lat: '', lng: '-149.9', zoom: '5' }, saved)), { center: [-152.4, 57.79], zoom: 4 });
+  });
+
+  test('a view fills the fields (5 places, the zoom as stored) and reads out to 4', () => {
+    const view = { center: [-149.900312, 61.218056], zoom: 9.46 };
+    assert.deepEqual(plain(settings.mapViewFields(view)), { lat: '61.21806', lng: '-149.90031', zoom: '10.5' });
+    assert.equal(settings.mapViewReadout(view), '61.2181, -149.9003 · zoom 10.5');
+  });
+
+  test('the map zooms as far as the zoom field takes', () => {
+    assert.deepEqual(plain(settings.MAP_VIEW_PICKER_ZOOM), [-1, 21]);
+  });
+});

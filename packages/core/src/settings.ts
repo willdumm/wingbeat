@@ -9,7 +9,7 @@
  * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
  * signal-gap and Pushover bodies, and its targets' rows and add form; and the Map Content
  * page's basemap and overlay rows, forms and Look up details, and its named points' rows and
- * form; and the Get Started checklist's steps. The modal itself, and its requests
+ * form; and the Get Started checklist's steps; and General's Set from map. The modal itself, and its requests
  * (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import {
@@ -18,6 +18,7 @@ import {
 } from './duty';
 import { fmtTzDate, fmtTzDateTime, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { SessionRenameRequest } from './api/me-requests';
+import { defaultMapView, zoomFromStored, zoomToStored, type LngLat } from './map-features';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from './api/settings-requests';
 import type { EmailAddRequest, InviteRequest } from './api/users-requests';
 import type { DutyMethodRequest } from './api/duty-requests';
@@ -147,6 +148,41 @@ export function generalSettingsProblem(f: GeneralFields): GeneralSettingsProblem
     if (!Number.isFinite(n) || n < min || n > max) return { field, message: label + ' must be a number from ' + min + ' to ' + max + '.' };
   }
   return null;
+}
+
+// ── General's Set from map: a map to pan and zoom to the default view, which fills the fields ──
+
+/** What Set from map's map says. */
+export const MAP_VIEW_PICKER_ABOUT = 'Pan and zoom to the view everyone should see when they open the map.';
+/** What General says once Set from map has filled its fields. */
+export const MAP_VIEW_PICKED = 'Map view filled in. Save to apply.';
+
+/** Set from map's zoom limits (the map's zoom): the zoom field's range. */
+export const MAP_VIEW_PICKER_ZOOM = SETTING_NUMBER_RANGES.map_default_zoom.map(zoomFromStored) as [number, number];
+
+/** A map view: its center and the map's zoom (zoomFromStored of the field's). */
+export interface MapView {
+  center: LngLat;
+  zoom: number;
+}
+
+/** Where Set from map's map starts: the General fields' view, each part from the saved view where its field isn't a number. */
+export function mapViewPickerStart(f: Pick<GeneralFields, 'lat' | 'lng' | 'zoom'>, saved: { lat: number; lng: number; zoom: number }): MapView {
+  const view = defaultMapView(saved);
+  const [lat, lng, zoom] = [fieldNumber(f.lat), fieldNumber(f.lng), fieldNumber(f.zoom)];
+  if (Number.isFinite(lat) && Number.isFinite(lng)) view.center = [lng, lat];
+  if (Number.isFinite(zoom)) view.zoom = zoomFromStored(zoom);
+  return view;
+}
+
+/** The General fields for a map view: the center to 5 places, the zoom as stored. */
+export function mapViewFields(view: MapView): Pick<GeneralFields, 'lat' | 'lng' | 'zoom'> {
+  return { lat: view.center[1].toFixed(5), lng: view.center[0].toFixed(5), zoom: String(zoomToStored(view.zoom)) };
+}
+
+/** Set from map's line under the map: "61.2181, -149.9003 · zoom 10.5". */
+export function mapViewReadout(view: MapView): string {
+  return view.center[1].toFixed(4) + ', ' + view.center[0].toFixed(4) + ' · zoom ' + zoomToStored(view.zoom);
 }
 
 /**

@@ -10,6 +10,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="account" options={{ title: 'Account' }} />
       <Stack.Screen name="get-started" options={{ title: 'Get Started' }} />
       <Stack.Screen name="general" options={{ title: 'General' }} />
+      <Stack.Screen name="map-view" options={{ title: 'Default Map View' }} />
       <Stack.Screen name="aircraft" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="aircraft-info" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="meter-reading" options={{ presentation: 'modal', title: 'Reading' }} />
