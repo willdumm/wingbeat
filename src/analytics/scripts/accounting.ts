@@ -23,8 +23,8 @@ export function analyticsScriptsAccounting(): string {
     function renderOverallTotals(container, flights) {
       if (!container) return;
       const totals = accountingOverallIn(REGIONS, flights);
-      if (totals.empty) {
-        container.innerHTML = '<div class="empty-msg">' + escHtml(totals.empty) + '</div>';
+      if (!totals) {
+        container.innerHTML = '<div class="empty-msg">' + ACCOUNTING_NO_COMPLETED + '</div>';
         return;
       }
       let html = '<div class="totals-total">';

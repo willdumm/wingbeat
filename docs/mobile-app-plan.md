@@ -399,7 +399,8 @@ the API client.
   (`geo.ts`, `geocoding.ts`, `segmentation.ts`) and the analytics page then use one
   implementation, so a flight's region can't differ between server and client.
 - `accounting`: `computeWeightedEndpoints`, `computeRegionHours`, `computeRegionStops` and
-  `computeMonthlyAccounting` (`accounting.ts`).
+  `computeMonthlyAccounting` (`accounting.ts`); since phase 11 also the page's tables
+  (`accountingOverall`, `accountingMonths`, `accountingRegionRows` and their labels).
 - `analytics`: the data half of the stream graph (`sgResolveInterval`, `sgGenerateBuckets`,
   `sgComputeData`) and of the map layers (`interpolateRoutePoints`, the endpoint weighting
   in `buildEndpointHeatLayer`). The SVG paths and Leaflet layers stay on the web side.
@@ -826,7 +827,7 @@ production. No migrations. Left over from phase 1:
 | `dashboard/scripts/hover.ts`, `point-picker.ts` | Track point time tooltips | Device time |
 | `shared/aircraft-info.ts` (`_calendarDueDate`, `_acFormatDate`, `_acLocalDatetimeNow`, `_acDateToTs`, `_acTsToDateInput`) | Maintenance due dates and the Hobbs/tach "recorded at" inputs | **A recorded-at time typed in is stored as the device's local time**, and a calendar inspection's due date depends on who's looking |
 | `analytics/scripts/streamgraph.ts` (`sgGenerateBuckets`) | Day, week and month buckets | UTC, so an evening flight counts toward the next day |
-| `analytics/scripts/accounting.ts` (`monthLabel`) | Month label | Device locale only. The bucketing already uses operator months |
+| `analytics/scripts/accounting.ts` (`monthLabel`, now core's `accountingMonthLabel`) | Month label | Device locale only. The bucketing already uses operator months |
 | `shared/settings.ts` | Device last seen, invite expiry, webhook last triggered, feed test's latest point | Device time, no zone shown |
 
 **Keep it fixed:** a test (in `npm test`, `test/device-time.test.mjs`) scans the client

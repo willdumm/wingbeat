@@ -98,7 +98,7 @@ export function accountingMonthLabel(key: string): string {
   return tzLongMonthLabel(y, m);
 }
 
-const sum = (t: RegionTotals): number => Object.values(t).reduce((a, b) => a + b, 0);
+const sumValues = (t: RegionTotals): number => Object.values(t).reduce((a, b) => a + b, 0);
 
 /** Region hours and stops, with their sums. */
 export interface AccountingTotals {
@@ -108,8 +108,13 @@ export interface AccountingTotals {
   totalStops: number;
 }
 
-const totals = (hours: RegionTotals, stops: RegionTotals): AccountingTotals =>
-  ({ hours, stops, totalHours: sum(hours), totalStops: sum(stops) });
+const toAccountingTotals = (hours: RegionTotals, stops: RegionTotals): AccountingTotals =>
+  ({ hours, stops, totalHours: sumValues(hours), totalStops: sumValues(stops) });
+
+/** A month's totals ("YYYY-MM"). */
+export interface AccountingMonth extends AccountingTotals {
+  key: string;
+}
 
 /**
  * A region's row in a total: its hours and share of them (null for a home base, which takes
@@ -148,23 +153,27 @@ export function accountingRegionRows(regions: Regions, t: AccountingTotals): Acc
   return rows;
 }
 
-/** The overall totals of the completed flights, or why there are none. */
-export function accountingOverall(
-  regions: Regions, flights: (Omit<AccountingFlight, 'end_time'> & { end_time: number | null })[],
-): AccountingTotals | { empty: string } {
+/** A flight that may still be in the air (no end time yet). */
+export type AccountingFlightOrOpen = Omit<AccountingFlight, 'end_time'> & { end_time: number | null };
+
+/**
+ * The overall totals of the completed flights; null with none (the page says
+ * ACCOUNTING_NO_COMPLETED). Every flight is a stop somewhere, so a total is never empty.
+ */
+export function accountingOverall(regions: Regions, flights: AccountingFlightOrOpen[]): AccountingTotals | null {
   const completed = flights.filter((f): f is AccountingFlight => f.end_time != null);
-  if (completed.length === 0) return { empty: 'No completed flights' };
-  const t = totals(computeRegionHours(regions, completed), computeRegionStops(regions, completed));
-  return t.totalHours === 0 && t.totalStops === 0 ? { empty: 'No data' } : t;
+  if (completed.length === 0) return null;
+  return toAccountingTotals(computeRegionHours(regions, completed), computeRegionStops(regions, completed));
 }
 
-/** The accounting table's empty text. */
+/** The overall totals' empty text. */
+export const ACCOUNTING_NO_COMPLETED = 'No completed flights';
+/** The months table's empty text. */
 export const ACCOUNTING_NO_FLIGHTS = 'No flights found';
 
-/** The months with hours or stops, newest first. */
-export function accountingMonths(tz: string, regions: Regions, flights: AccountingFlight[]): ({ key: string } & AccountingTotals)[] {
+/** Each month's totals, newest first; a month with flights has stops, so none is empty. */
+export function accountingMonths(tz: string, regions: Regions, flights: AccountingFlight[]): AccountingMonth[] {
   return [...computeMonthlyAccounting(tz, regions, flights)]
     .sort(([a], [b]) => (a < b ? 1 : a > b ? -1 : 0))
-    .map(([key, m]) => ({ key, ...totals(m.hours, m.stops) }))
-    .filter((m) => m.totalHours !== 0 || m.totalStops !== 0);
+    .map(([key, m]) => ({ key, ...toAccountingTotals(m.hours, m.stops) }));
 }

@@ -213,6 +213,7 @@ Object.assign(globalThis, {
   accountingRegionRowsIn: accounting.accountingRegionRows,
   accountingHoursLabel: accounting.accountingHoursLabel,
   accountingMonthLabel: accounting.accountingMonthLabel,
+  ACCOUNTING_NO_COMPLETED: accounting.ACCOUNTING_NO_COMPLETED,
   ACCOUNTING_NO_FLIGHTS: accounting.ACCOUNTING_NO_FLIGHTS,
   // ── analytics: the stream graph's buckets and data, the map layers' points ──
   sgResolveInterval: analytics.sgResolveInterval,
