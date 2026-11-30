@@ -4,15 +4,10 @@
  * (or, in a build without the clipboard module, share: the share sheet has Copy), with Google
  * Maps and Garmin MapShare links.
  */
-import { useEffect, useState } from 'react';
-import { Alert } from 'react-native';
-import { BottomSheet, Button, Form, Group, HStack, Host, LabeledContent, Link, Section, ShareLink, Spacer, Text } from '@expo/ui/swift-ui';
-import { buttonStyle, font, labelStyle, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, textSelection } from '@expo/ui/swift-ui/modifiers';
+import { BottomSheet, Form, Group, HStack, Host, LabeledContent, Link, Section, Spacer, Text } from '@expo/ui/swift-ui';
+import { buttonStyle, font, presentationBackgroundInteraction, presentationDetents, presentationDragIndicator, textSelection } from '@expo/ui/swift-ui/modifiers';
 import type { LocationDetails } from '@wingbeat/core/live';
-import { copyText } from './clipboard';
-
-// Two buttons share a form row: borderless, so a tap fires only the one tapped.
-const ROW_BUTTON = [buttonStyle('borderless'), labelStyle('iconOnly')];
+import { CopyButton } from './copy-button';
 
 /** details: null closes the sheet; onClose: the user dismissed it. */
 export function LocationSheet({ title, details, onClose }: { title: string; details: LocationDetails | null; onClose: () => void }) {
@@ -53,22 +48,6 @@ export function LocationSections({ title, details }: { title?: string; details: 
         {!!details.mapshareUrl && <LinkRow label="Open Garmin MapShare" url={details.mapshareUrl} />}
       </Section>
     </>
-  );
-}
-
-/** Copies text, showing "Copied" for a moment; shares it without the clipboard module. */
-function CopyButton({ text }: { text: string }) {
-  const [copied, setCopied] = useState(false);
-  useEffect(() => {
-    if (!copied) return;
-    const timer = setTimeout(() => setCopied(false), 2000);
-    return () => clearTimeout(timer);
-  }, [copied]);
-  if (!copyText) return <ShareLink item={text} modifiers={ROW_BUTTON} />;
-  const copy = copyText;
-  return (
-    <Button label={copied ? 'Copied' : 'Copy'} systemImage={copied ? 'checkmark' : 'doc.on.doc'} modifiers={[buttonStyle('borderless')]}
-      onPress={() => { copy(text).then(() => setCopied(true), () => Alert.alert('Couldn’t copy')); }} />
   );
 }
 

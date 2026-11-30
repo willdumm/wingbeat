@@ -17,6 +17,10 @@ export default function SettingsLayout() {
       <Stack.Screen name="trackers" options={{ title: 'Trackers' }} />
       <Stack.Screen name="tracker" options={{ title: 'Tracker' }} />
       <Stack.Screen name="tracker-import" options={{ presentation: 'modal', title: 'Import History' }} />
+      <Stack.Screen name="users" options={{ title: 'Users' }} />
+      <Stack.Screen name="user" options={{ title: 'User' }} />
+      <Stack.Screen name="invite" options={{ presentation: 'modal', title: 'Invite Someone' }} />
+      <Stack.Screen name="link" options={{ presentation: 'modal', title: 'Sign-in Link' }} />
       {/* The duty log, as in the Duty tab's stack (duty/_layout.tsx), for when that tab is hidden. */}
       <Stack.Screen name="duty/index" options={{ title: 'Duty' }} />
       <Stack.Screen name="duty/[id]" options={{ title: 'Flight' }} />

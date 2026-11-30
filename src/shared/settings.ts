@@ -3333,21 +3333,14 @@ export function settingsModalScript(): string {
         if (usersRes.status === 'fulfilled') {
           const userList = usersRes.value.users;
           for (const user of userList) {
-            const pilot = user.pilot_id != null ? pilotList.find(p => p.id === user.pilot_id) : null;
-            const subParts = [user.role === 'admin' ? 'Admin' : 'Viewer'];
-            if (user.is_env_admin) subParts.push('Shared account');
-            subParts.push(user.device_count + ' device' + (user.device_count !== 1 ? 's' : ''));
-            if (pilot) subParts.push('Pilot ' + pilot.name);
-            for (const e of user.emails ?? []) subParts.push(e.email);
-            for (const e of user.pending_emails ?? []) subParts.push(e.email + ' (not verified)');
-            const row = _settingsRow(user.name, subParts.join(' · '));
-            const editable = !user.is_env_admin;
+            const row = _settingsRow(user.name, userDetail(user, pilotList));
+            const editable = userEditable(user);
             _settingsFinishRow(row, {
               label: user.name,
               items: [
                 editable && pilotList.length > 0 && { label: 'Designate pilot', onSelect: () => settingsToggleUserPilot(row, user, userList) },
                 editable && window.APP_SETTINGS.email && { label: 'Email addresses', onSelect: () => settingsToggleUserEmails(row, user) },
-                editable && user.id !== _settingsUser?.id && { label: 'Delete', danger: true, onSelect: (btn) => settingsRevokeUser(user, btn) },
+                userDeletable(user, _settingsUser?.id) && { label: 'Delete', danger: true, onSelect: (btn) => settingsRevokeUser(user, btn) },
               ],
             });
             container.appendChild(row);
@@ -3355,10 +3348,9 @@ export function settingsModalScript(): string {
         }
         if (invitesRes.status === 'fulfilled') {
           for (const invite of invitesRes.value.invites) {
-            const row = _settingsRow(invite.invited_name, (invite.invited_role === 'admin' ? 'Admin' : 'Viewer') +
-              (invite.email ? ' · Emailed to ' + invite.email : '') + ' · Expires ' + fmtTzDate(invite.expires_at), { inactive: true });
+            const row = _settingsRow(invite.invited_name, inviteDetail(invite), { inactive: true });
             const showLink = () => {
-              const url = window.location.origin + '/join/' + invite.token;
+              const url = window.location.origin + invitePath(invite);
               _settingsOpenInlineForm(row);
               const panel = settingsCreateLinkPanel(url, 'Invite link for ' + invite.invited_name, () => {
                 _settingsCloseInlineForm(row, panel);
@@ -3399,9 +3391,7 @@ export function settingsModalScript(): string {
       noOpt.value = '';
       noOpt.textContent = 'Not a pilot';
       pilotSel.appendChild(noOpt);
-      const taken = new Set(userList.filter(u => u.id !== user.id && u.pilot_id != null).map(u => u.pilot_id));
-      for (const p of pilotList) {
-        if (p.id !== user.pilot_id && (!p.active || taken.has(p.id))) continue;
+      for (const p of userPilotChoices(user, userList, pilotList)) {
         const opt = document.createElement('option');
         opt.value = p.id;
         opt.textContent = p.name;
@@ -3462,7 +3452,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsRevokeUser(user, btn) {
-      if (!confirm('Remove ' + user.name + '? All their sessions will be deleted.')) return;
+      if (!confirm(userDeleteQuestion(user))) return;
       btn.disabled = true;
       try {
         await deleteUser(user.id);
@@ -3482,15 +3472,17 @@ export function settingsModalScript(): string {
     }
 
     document.getElementById('settings-invite-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-invite-name').value.trim();
-      const role = document.getElementById('settings-invite-role').value;
       const emailInput = document.getElementById('settings-invite-email');
-      const email = window.APP_SETTINGS.email ? emailInput.value.trim() : '';
-      if (!name) return;
+      const body = inviteRequest({
+        name: document.getElementById('settings-invite-name').value,
+        role: document.getElementById('settings-invite-role').value,
+        email: emailInput.value,
+      }, !!window.APP_SETTINGS.email);
+      if (!body) return;
       const submitBtn = document.getElementById('settings-invite-submit');
       submitBtn.disabled = true;
       try {
-        const data = await createInvite(email ? { name, role, email } : { name, role });
+        const data = await createInvite(body);
         const url = window.location.origin + data.url;
         const inner = document.getElementById('settings-invite-form').querySelector('.settings-add-inner');
         const nameInput = document.getElementById('settings-invite-name');
@@ -3498,7 +3490,7 @@ export function settingsModalScript(): string {
         const actionsDiv = inner.querySelector('.settings-add-actions');
         const fields = [nameInput, emailInput, roleSelect, actionsDiv];
         fields.forEach(el => { el.style.display = 'none'; });
-        const title = data.emailed ? 'Invite emailed to ' + email + '. Its link, to share another way:' : 'Invite link for ' + name;
+        const title = inviteLinkTitle(body, data.emailed);
         const card = settingsCreateLinkPanel(url, title, () => {
           nameInput.value = '';
           emailInput.value = '';

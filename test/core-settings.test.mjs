@@ -359,3 +359,48 @@ test('reads the clock only from now, and the page’s globals bind the operator 
     settings.trackerImportWarning({ assigned_aircraft: null, assigned_pilot: 1 }, { aircraft: [1], pilots: [] }));
   assert.equal(typeof engine.runTrackerImport, 'function');
 });
+
+describe('the Users page', () => {
+  const pilots = [{ id: 1, name: 'Sam', active: 1 }, { id: 2, name: 'Lee', active: 1 }, { id: 3, name: 'Old', active: 0 }];
+  const user = { id: 5, name: 'Sam S', role: 'viewer', is_env_admin: 0, pilot_id: 1, device_count: 1,
+    emails: [{ id: 9, email: 'sam@example.com' }], pending_emails: [{ email: 'new@example.com', expires_at: 0 }] };
+
+  test('a user’s row: role, devices, pilot, addresses; the shared account', () => {
+    assert.equal(settings.userDetail(user, pilots), 'Viewer · 1 device · Pilot Sam · sam@example.com · new@example.com (not verified)');
+    assert.equal(settings.userDetail({ id: 0, role: 'admin', is_env_admin: 1, device_count: 3 }, pilots), 'Admin · Shared account · 3 devices');
+  });
+
+  test('who can be changed and deleted: not the shared account, and not yourself', () => {
+    assert.equal(settings.userEditable(user), true);
+    assert.equal(settings.userEditable({ is_env_admin: 1 }), false);
+    assert.equal(settings.userDeletable(user, 4), true);
+    assert.equal(settings.userDeletable(user, 5), false);
+    assert.equal(settings.userDeletable({ id: 0, is_env_admin: 1 }, 4), false);
+    assert.equal(settings.userDeleteQuestion(user), 'Remove Sam S? All their sessions will be deleted.');
+  });
+
+  test('a user’s pilot choices: shown ones no one else is, and their own even if hidden', () => {
+    const users = [user, { id: 6, pilot_id: 2 }];
+    assert.deepEqual(settings.userPilotChoices({ id: 7, pilot_id: null }, users, pilots).map((p) => p.id), []);
+    assert.deepEqual(settings.userPilotChoices({ id: 7, pilot_id: 3 }, users, pilots).map((p) => p.id), [3]);
+    assert.deepEqual(settings.userPilotChoices(user, users, pilots).map((p) => p.id), [1]);
+    assert.deepEqual(settings.userPilotChoices({ id: 6, pilot_id: 2 }, [{ id: 6, pilot_id: 2 }], pilots).map((p) => p.id), [1, 2]);
+  });
+
+  test('an invite’s row and link', () => {
+    const invite = { token: 'abc', invited_role: 'admin', email: 'jo@example.com', expires_at: at('2026-11-10') };
+    assert.equal(settings.inviteDetail(TZ, invite), 'Admin · Emailed to jo@example.com · Expires Nov 10, 2026');
+    assert.equal(settings.inviteDetail(TZ, { ...invite, invited_role: 'viewer', email: null }), 'Viewer · Expires Nov 10, 2026');
+    assert.equal(settings.invitePath(invite), '/join/abc');
+  });
+
+  test('the invite form’s body: the name trimmed, an email only when the instance sends email', () => {
+    assert.equal(settings.inviteRequest({ name: '  ', role: 'viewer', email: '' }, true), null);
+    assert.deepEqual(plain(settings.inviteRequest({ name: ' Jo ', role: 'admin', email: ' jo@example.com ' }, true)),
+      { name: 'Jo', role: 'admin', email: 'jo@example.com' });
+    assert.deepEqual(plain(settings.inviteRequest({ name: 'Jo', role: 'viewer', email: 'jo@example.com' }, false)), { name: 'Jo', role: 'viewer' });
+    assert.deepEqual(plain(settings.inviteRequest({ name: 'Jo', role: 'viewer', email: '   ' }, true)), { name: 'Jo', role: 'viewer' });
+    assert.equal(settings.inviteLinkTitle({ name: 'Jo', email: 'jo@example.com' }, true), 'Invite emailed to jo@example.com. Its link, to share another way:');
+    assert.equal(settings.inviteLinkTitle({ name: 'Jo' }, false), 'Invite link for Jo');
+  });
+});

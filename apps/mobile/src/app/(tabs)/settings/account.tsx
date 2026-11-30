@@ -1,41 +1,30 @@
 /**
  * Settings → Account (under Your Account), the web's Account page: the devices the user is
- * signed in on (rename, sign out), their email addresses when the instance sends email, and
- * signing the active account out of this phone or deleting it (account-actions.ts). The rows'
- * names, details and request bodies are core's (settings.ts), as the web's.
+ * signed in on (rename, sign out), Add Phone (a device link's QR code, the web's Get link),
+ * their email addresses when the instance sends email (email-section.tsx), and signing the
+ * active account out of this phone or deleting it (account-actions.ts). The rows' names,
+ * details and request bodies are core's (settings.ts), as the web's.
  */
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
+import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
 import {
-  Button, ContextMenu, Form, Host, Image, ProgressView, Section, SwipeActions, Text, TextField, type TextFieldRef,
-} from '@expo/ui/swift-ui';
-import {
-  autocorrectionDisabled, disabled, keyboardType, onSubmit, submitLabel, textContentType, textInputAutocapitalization,
-} from '@expo/ui/swift-ui/modifiers';
-import {
-  addMyEmail, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
+  addMyEmail, createDeviceLink, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
 } from '@wingbeat/core/api/me';
-import type { UserEmail } from '@wingbeat/core/api/users';
-import { deviceDetail, deviceLabel, deviceRenameRequest, emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings';
+import { deviceDetail, deviceLabel, deviceRenameRequest } from '@wingbeat/core/settings';
 import { DELETE_ACCOUNT_KEEPS, useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
+import { EmailSection } from '@/lib/email-section';
+import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
-import { useTokens } from '@/lib/theme';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
-import { useLoaded, type Loaded } from '@/lib/use-loaded';
-
-/** A section's rows once loaded; a spinner until then, or why the load failed. */
-function LoadedRows<T>({ loaded, what, children }: { loaded: Loaded<T>; what: string; children: (data: T) => ReactNode }) {
-  if (loaded.data) return children(loaded.data);
-  if (loaded.failed) return <DetailRow title={`Couldn’t load ${what}`} detail={loaded.failed} />;
-  return <ProgressView />;
-}
+import { useLoaded } from '@/lib/use-loaded';
 
 export default function AccountScreen() {
-  const t = useTokens();
   const router = useRouter();
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
@@ -44,8 +33,6 @@ export default function AccountScreen() {
   const sendsEmail = !!bootstrap?.instance?.email;
   const sessions = useLoaded(getSessions);
   const emails = useLoaded(sendsEmail ? getMyEmails : null);
-  const [newEmail, setNewEmail] = useState('');
-  const emailField = useRef<TextFieldRef>(null);
 
   // The page is the account it opened on: removing or deleting that one makes another active.
   const [shownId] = useState(active?.id);
@@ -82,24 +69,19 @@ export default function AccountScreen() {
     },
   );
 
-  const removeEmail = (e: UserEmail) => confirmDestructive(
-    run, `Remove ${e.email}?`, 'It will no longer sign in.', 'Remove', 'Couldn’t remove the address',
-    async () => {
-      await removeMyEmail(client!, e.id);
-      await emails.reload();
-    },
-  );
-
-  const sendEmailLink = () => {
-    const body = emailAddRequest(newEmail);
-    if (!body || busy) return;
-    run('Couldn’t send the verification email', async () => {
-      await addMyEmail(client!, body);
-      await emailField.current?.clear();
-      setNewEmail('');
-      await emails.reload();
+  // The web's Get link: a link that signs another device in as this user, as a QR code for
+  // the other phone's camera or the app's scanner. The browser it opens in is a new device.
+  const addPhone = () => run('Couldn’t get a sign-in link', async () => {
+    const { url } = await createDeviceLink(client!);
+    router.push({
+      pathname: '/settings/link',
+      params: {
+        url: `https://${active.host}${url}`,
+        title: 'Sign-in link, valid for 15 minutes',
+        footer: `Scan it with the other phone’s camera, or in Wingbeat with Add Account → Scan a Code. It signs in as ${active.user.name}.`,
+      },
     });
-  };
+  });
 
   const signOutButton = (s: Session) => (
     <Button role="destructive" label="Sign Out" systemImage="rectangle.portrait.and.arrow.right" onPress={() => signOutDevice(s)} />
@@ -126,44 +108,19 @@ export default function AccountScreen() {
     </SwipeActions>
   );
 
-  const removeButton = (e: UserEmail) => (
-    <Button role="destructive" label="Remove" systemImage="trash" onPress={() => removeEmail(e)} />
-  );
-  const emailRow = (e: UserEmail) => (
-    <SwipeActions key={e.id}>
-      <ContextMenu>
-        <ContextMenu.Items>{removeButton(e)}</ContextMenu.Items>
-        <ContextMenu.Trigger><DetailRow title={e.email} detail="Verified" /></ContextMenu.Trigger>
-      </ContextMenu>
-      <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{removeButton(e)}</SwipeActions.Actions>
-    </SwipeActions>
-  );
-
   return (
     <Host style={{ flex: 1 }}>
       <Form modifiers={[disabled(busy)]}>
         {!active.signedOut && (
           <Section title="Devices" footer={<Text>Tap a device to rename it. Touch and hold or swipe it to sign it out.</Text>}>
             <LoadedRows loaded={sessions} what="your devices">{(d) => d.sessions.map(deviceRow)}</LoadedRows>
+            <Button label="Add Phone" systemImage="qrcode" modifiers={[disabled(!client)]} onPress={addPhone} />
           </Section>
         )}
         {/* As the web's, only when the instance sends email. */}
         {!active.signedOut && sendsEmail && (
-          <Section title="Email Addresses" footer={<Text>Verified email addresses can be used to sign in.</Text>}>
-            <LoadedRows loaded={emails} what="your email addresses">{(d) => (
-              <>
-                {d.emails.map(emailRow)}
-                {d.pending_emails.map((p) => (
-                  <DetailRow key={p.email} title={p.email} detail={pendingEmailDetail(tz, p)}
-                    trailing={<Image systemName="envelope.badge" color={t['text-faint']} />} />
-                ))}
-              </>
-            )}</LoadedRows>
-            <TextField ref={emailField} placeholder="Add an address" onTextChange={setNewEmail}
-              modifiers={[keyboardType('email-address'), textContentType('emailAddress'), textInputAutocapitalization('never'),
-                autocorrectionDisabled(), submitLabel('send'), onSubmit(sendEmailLink)]} />
-            <Button label="Verify Email" modifiers={[disabled(!emailAddRequest(newEmail))]} onPress={sendEmailLink} />
-          </Section>
+          <EmailSection tz={tz} loaded={emails} what="your email addresses" run={run} busy={busy}
+            ops={{ add: (body) => addMyEmail(client!, body), remove: (id) => removeMyEmail(client!, id) }} />
         )}
         <Section footer={<Text>{`${active.user.name} on ${active.host}.`}</Text>}>
           <Button label={active.signedOut ? 'Remove from This Phone' : 'Sign Out'} onPress={() => confirmSignOut(active)} />

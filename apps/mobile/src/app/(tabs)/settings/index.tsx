@@ -89,6 +89,9 @@ export default function SettingsScreen() {
             <SettingsLink title="Aircraft" systemImage="airplane" onPress={() => router.push('/settings/aircraft')} />
             <SettingsLink title="Pilots" systemImage="person.2" onPress={() => router.push('/settings/pilots')} />
             <SettingsLink title="Trackers" systemImage="antenna.radiowaves.left.and.right" onPress={() => router.push('/settings/trackers')} />
+            {active.user.role === 'admin' && (
+              <SettingsLink title="Users" systemImage="person.3" onPress={() => router.push('/settings/users')} />
+            )}
             {/* A browser already signed in goes straight to the dashboard (/join/<token>); the
                 unused link expires in 15 minutes. */}
             <Button label="Open on the Web" systemImage="safari" modifiers={[disabled(!client)]}
