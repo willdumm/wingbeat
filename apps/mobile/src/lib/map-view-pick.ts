@@ -1,8 +1,9 @@
 /**
  * General's Set from Map hands the view it picked back to General's form, which is under it on
  * the Settings stack: the form listens while it's mounted, and the picker calls mapViewPicked.
+ * A pick with General unmounted (no listener) is dropped.
  */
-import type { MapView } from '@wingbeat/core/settings';
+import type { MapView } from '@wingbeat/core/map-features';
 
 let listener: ((view: MapView) => void) | null = null;
 

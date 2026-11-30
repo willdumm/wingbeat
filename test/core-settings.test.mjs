@@ -659,6 +659,11 @@ describe('General’s Set from map', () => {
     assert.deepEqual(plain(settings.mapViewPickerStart({ lat: '', lng: '-149.9', zoom: '5' }, saved)), { center: [-152.4, 57.79], zoom: 4 });
   });
 
+  test('the map starts within its zoom limits', () => {
+    assert.equal(settings.mapViewPickerStart({ lat: '61.2', lng: '-149.9', zoom: '25' }, saved).zoom, 21);
+    assert.equal(settings.mapViewPickerStart({ lat: '61.2', lng: '-149.9', zoom: '-3' }, saved).zoom, -1);
+  });
+
   test('a view fills the fields (5 places, the zoom as stored) and reads out to 4', () => {
     const view = { center: [-149.900312, 61.218056], zoom: 9.46 };
     assert.deepEqual(plain(settings.mapViewFields(view)), { lat: '61.21806', lng: '-149.90031', zoom: '10.5' });

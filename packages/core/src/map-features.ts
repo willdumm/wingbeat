@@ -50,8 +50,14 @@ export const zoomFromStored = (stored: number): number => stored - 1;
 /** A map's zoom as map_default_zoom, to a tenth. */
 export const zoomToStored = (zoom: number): number => Math.round((zoom + 1) * 10) / 10;
 
+/** A map view: its center and the map's zoom (zoomFromStored of map_default_zoom). */
+export interface MapView {
+  center: LngLat;
+  zoom: number;
+}
+
 /** The instance's default view. */
-export function defaultMapView(view: { lat: number; lng: number; zoom: number }): { center: LngLat; zoom: number } {
+export function defaultMapView(view: { lat: number; lng: number; zoom: number }): MapView {
   return { center: [view.lng, view.lat], zoom: zoomFromStored(view.zoom) };
 }
 

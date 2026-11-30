@@ -96,7 +96,7 @@ interface LiveMapProps {
   onPress?: (lngLat: [number, number], zoom: number) => void;
   /** A long press on the map, where. */
   onLongPress?: (lngLat: [number, number]) => void;
-  /** The map's center and zoom as it moves (General's Set from Map). */
+  /** The map's center and zoom as it moves, every frame of a gesture (General's Set from Map). */
   onViewChange?: (view: { center: [number, number]; zoom: number }) => void;
   /** How far the map zooms out and in; MapLibre's limits by default. */
   zoomRange?: [number, number];

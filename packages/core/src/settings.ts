@@ -9,8 +9,8 @@
  * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
  * signal-gap and Pushover bodies, and its targets' rows and add form; and the Map Content
  * page's basemap and overlay rows, forms and Look up details, and its named points' rows and
- * form; and the Get Started checklist's steps; and General's Set from map. The modal itself, and its requests
- * (api/settings.ts, api/trackers.ts, …), stay with the page.
+ * form; and the Get Started checklist's steps; and General's Set from map. The modal itself,
+ * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import {
   dutyDatedRemoveQuestion, dutyDatedReplaceQuestion, dutyDefaultOn, dutyMethodOn,
@@ -18,7 +18,7 @@ import {
 } from './duty';
 import { fmtTzDate, fmtTzDateTime, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { SessionRenameRequest } from './api/me-requests';
-import { defaultMapView, zoomFromStored, zoomToStored, type LngLat } from './map-features';
+import { defaultMapView, zoomFromStored, zoomToStored, type MapView } from './map-features';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from './api/settings-requests';
 import type { EmailAddRequest, InviteRequest } from './api/users-requests';
 import type { DutyMethodRequest } from './api/duty-requests';
@@ -158,20 +158,22 @@ export const MAP_VIEW_PICKER_ABOUT = 'Pan and zoom to the view everyone should s
 export const MAP_VIEW_PICKED = 'Map view filled in. Save to apply.';
 
 /** Set from map's zoom limits (the map's zoom): the zoom field's range. */
-export const MAP_VIEW_PICKER_ZOOM = SETTING_NUMBER_RANGES.map_default_zoom.map(zoomFromStored) as [number, number];
+export const MAP_VIEW_PICKER_ZOOM: [number, number] = [
+  zoomFromStored(SETTING_NUMBER_RANGES.map_default_zoom[0]),
+  zoomFromStored(SETTING_NUMBER_RANGES.map_default_zoom[1]),
+];
 
-/** A map view: its center and the map's zoom (zoomFromStored of the field's). */
-export interface MapView {
-  center: LngLat;
-  zoom: number;
-}
-
-/** Where Set from map's map starts: the General fields' view, each part from the saved view where its field isn't a number. */
+/**
+ * Where Set from map's map starts: the General fields' view, each part from the saved view where
+ * its field isn't a number, and the zoom within the map's limits (MAP_VIEW_PICKER_ZOOM).
+ */
 export function mapViewPickerStart(f: Pick<GeneralFields, 'lat' | 'lng' | 'zoom'>, saved: { lat: number; lng: number; zoom: number }): MapView {
   const view = defaultMapView(saved);
   const [lat, lng, zoom] = [fieldNumber(f.lat), fieldNumber(f.lng), fieldNumber(f.zoom)];
   if (Number.isFinite(lat) && Number.isFinite(lng)) view.center = [lng, lat];
   if (Number.isFinite(zoom)) view.zoom = zoomFromStored(zoom);
+  const [min, max] = MAP_VIEW_PICKER_ZOOM;
+  view.zoom = Math.min(max, Math.max(min, view.zoom));
   return view;
 }
 
