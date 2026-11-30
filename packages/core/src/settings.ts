@@ -3,15 +3,19 @@
  * date, in operator days; the warning before a timezone change moves the duty log's records
  * (docs/mobile-app-plan.md, "Times and the operator's timezone"); the Account page's device
  * and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
- * rows, its add form and an aircraft's name (its meters are maintenance.ts's). The modal itself,
+ * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
+ * page's rows, its forms' request bodies and what follows an edit. The modal itself,
  * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import { dutyDefaultOn, type DefaultDuty } from './duty';
-import { fmtTzDate, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
+import { fmtTzDate, fmtTzDateTime, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { SessionRenameRequest } from './api/me-requests';
 import type { EmailAddRequest } from './api/users-requests';
 import type { PilotCreateRequest } from './api/pilots-requests';
 import type { AircraftCreateRequest } from './api/aircraft-requests';
+import type { ApplyAssignmentRequest, TestFeedRequest, TrackerCreateRequest, TrackerUpdateRequest } from './api/trackers-requests';
+import type { TestFeedResponse } from './api/trackers';
+import { ApiHttpError } from './api/client';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
 export interface ImportWindow {
@@ -122,3 +126,144 @@ export function aircraftAddRequest(tail: string, name: string): Required<Aircraf
   const tail_number = tail.trim().toUpperCase();
   return tail_number ? { tail_number, name: aircraftNameInput(name) } : null;
 }
+
+// ── Trackers ──
+
+/** Under a tracker's name: its type, then its aircraft and pilot if it has them ("inreach · N123AB · Sam Lee"). */
+export function trackerDetail(
+  t: { type: string; assigned_aircraft: string | null; assigned_pilot: number | null },
+  pilots: { id: number; name: string }[],
+): string {
+  const parts = [t.type];
+  if (t.assigned_aircraft) parts.push(t.assigned_aircraft);
+  const pilot = t.assigned_pilot == null ? undefined : pilots.find((p) => p.id === t.assigned_pilot);
+  if (pilot) parts.push(pilot.name);
+  return parts.join(' · ');
+}
+
+/**
+ * What a tracker's Aircraft and Pilot fields offer, besides none: every aircraft, and the
+ * active pilots plus the tracker's own (tracker null: the add form's). An empty list means the
+ * form has no such field, and its request leaves that assignment out.
+ */
+export function trackerAssignable<A, P extends { id: number; active: number | boolean }>(
+  aircraft: A[],
+  pilots: P[],
+  tracker: { assigned_pilot: number | null } | null,
+): { aircraft: A[]; pilots: P[] } {
+  return { aircraft, pilots: pilots.filter((p) => p.active || p.id === tracker?.assigned_pilot) };
+}
+
+/**
+ * A tracker form's fields. accessCode: the one typed in ('' leaves the stored one alone, or
+ * sends none). aircraft and pilot are undefined when the form has no such field (trackerAssignable).
+ */
+export interface TrackerFields {
+  name: string;
+  sourceUrl: string;
+  accessCode: string;
+  aircraft?: string | null;
+  pilot?: number | null;
+}
+
+/** The edit form's PUT body (every field it shows), or null while the name or the feed URL is blank. */
+export function trackerUpdateRequest(f: TrackerFields): (TrackerUpdateRequest & { name: string; source_url: string }) | null {
+  const name = f.name.trim(), source_url = f.sourceUrl.trim();
+  if (!name || !source_url) return null;
+  const body: TrackerUpdateRequest & { name: string; source_url: string } = { name, source_url };
+  if (f.accessCode) body.credentials = { password: f.accessCode };
+  if (f.aircraft !== undefined) body.assigned_aircraft = f.aircraft;
+  if (f.pilot !== undefined) body.assigned_pilot = f.pilot;
+  return body;
+}
+
+/** The add form's POST body for a tracker of type, or null while the name or the feed URL is blank. */
+export function trackerCreateRequest(type: string, f: TrackerFields): TrackerCreateRequest | null {
+  const body = trackerUpdateRequest(f);
+  return body && { ...body, type };
+}
+
+/**
+ * What the add form asks before adding a tracker whose Aircraft or Pilot field is left at none
+ * (polling starts right away and stamps positions with the assignment), or null.
+ */
+export function trackerCreateQuestion(body: TrackerCreateRequest, assignable: { aircraft: unknown[]; pilots: unknown[] }): string | null {
+  const missing: string[] = [];
+  if (assignable.aircraft.length && !body.assigned_aircraft) missing.push('aircraft');
+  if (assignable.pilots.length && body.assigned_pilot == null) missing.push('pilot');
+  return missing.length
+    ? 'No ' + missing.join(' or ') + ' selected. Flights from this tracker will be saved without one until you assign it. Add anyway?'
+    : null;
+}
+
+/** Test Feed's POST body: only an access code typed into the form, or null while the feed URL is blank. */
+export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode'>): TestFeedRequest | null {
+  const source_url = f.sourceUrl.trim();
+  if (!source_url) return null;
+  return f.accessCode ? { source_url, credentials: { password: f.accessCode } } : { source_url };
+}
+
+/** Test Feed's status line before it can run. */
+export const TEST_FEED_NO_URL = 'Enter the MapShare URL first.';
+
+const feedDidntWork = (why: string) =>
+  'The feed didn’t work: ' + why + '. Check the URL and, if the MapShare page has one, the password.';
+
+/** Test Feed's status line for the server's answer (a feed that fails is a 200 with ok false). */
+export function testFeedResult(tz: string, r: TestFeedResponse): string {
+  if (!r.ok) return feedDidntWork(r.error);
+  if (r.points === 0 || r.latest == null) return 'The feed works, but it has no positions from the last 30 days.';
+  return 'The feed works: ' + plural(r.points, 'position', 'positions') + ' in the last 30 days, latest ' + fmtTzDateTime(tz, r.latest) + '.';
+}
+
+/** Test Feed's status line when the request failed: refused (no URL, a private address, …), or never answered. */
+export const testFeedError = (err: unknown): string =>
+  err instanceof ApiHttpError ? feedDidntWork(err.message) : 'Couldn’t reach the server.';
+
+/**
+ * The assignments an edit gives the tracker that it didn't have (a new aircraft or pilot,
+ * not a cleared one), whose flights without one Settings offers to give it too.
+ */
+export function trackerAssignmentsAdded(
+  tracker: { assigned_aircraft: string | null; assigned_pilot: number | null },
+  body: TrackerUpdateRequest,
+): { aircraft: boolean; pilot: boolean } {
+  return {
+    aircraft: !!body.assigned_aircraft && body.assigned_aircraft !== tracker.assigned_aircraft,
+    pilot: body.assigned_pilot != null && body.assigned_pilot !== tracker.assigned_pilot,
+  };
+}
+
+/**
+ * After an edit added an assignment (trackerAssignmentsAdded), what to ask before giving it to
+ * the tracker's flights that have none (GET .../unassigned's counts), and the request that
+ * does; null when no such flight would change. tracker has its new assignments.
+ */
+export function applyAssignmentOffer(
+  tracker: { name: string; assigned_aircraft: string | null; assigned_pilot: number | null },
+  added: { aircraft: boolean; pilot: boolean },
+  counts: { without_aircraft: number; without_pilot: number },
+  pilots: { id: number; name: string }[],
+): { message: string; request: Required<ApplyAssignmentRequest> } | null {
+  const aircraft = added.aircraft && counts.without_aircraft > 0;
+  const pilot = added.pilot && counts.without_pilot > 0;
+  const n = Math.max(aircraft ? counts.without_aircraft : 0, pilot ? counts.without_pilot : 0);
+  if (n === 0) return null;
+  const parts: string[] = [];
+  if (aircraft) parts.push(tracker.assigned_aircraft!);
+  if (pilot) parts.push(pilots.find((p) => p.id === tracker.assigned_pilot)?.name ?? 'the pilot');
+  return {
+    message: plural(n, 'existing flight', 'existing flights') + ' from ' + tracker.name +
+      (n === 1 ? ' has' : ' have') + ' no aircraft or pilot. Assign ' + (n === 1 ? 'it' : 'them') +
+      ' to ' + parts.join(' / ') + ' too?',
+    request: { aircraft, pilot },
+  };
+}
+
+/** Shown after an edit whose PUT answered credentials_cleared. */
+export const TRACKER_CREDENTIALS_CLEARED = 'The feed moved to a different site, so its saved access code was removed. ' +
+  'Edit the tracker again and re-enter the access code if it needs one.';
+
+/** The question before deleting a tracker. */
+export const trackerDeleteQuestion = (t: { name: string }): string =>
+  'Delete ' + t.name + '? Historical data is preserved but the tracker will be hidden.';

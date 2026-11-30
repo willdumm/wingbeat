@@ -238,7 +238,7 @@ Object.assign(globalThis, {
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
   // ── settings: the tracker history import's windows, the timezone-change warning, the
-  //    Account page's device and email rows, the Pilots and Aircraft pages' ──
+  //    Account page's device and email rows, the Pilots, Aircraft and Trackers pages' ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   timezoneChangeWarning: settings.timezoneChangeWarning,
@@ -252,6 +252,19 @@ Object.assign(globalThis, {
   aircraftLabel: settings.aircraftLabel,
   aircraftNameInput: settings.aircraftNameInput,
   aircraftAddRequest: settings.aircraftAddRequest,
+  trackerDetail: settings.trackerDetail,
+  trackerAssignable: settings.trackerAssignable,
+  trackerUpdateRequest: settings.trackerUpdateRequest,
+  trackerCreateRequest: settings.trackerCreateRequest,
+  trackerCreateQuestion: settings.trackerCreateQuestion,
+  trackerAssignmentsAdded: settings.trackerAssignmentsAdded,
+  applyAssignmentOffer: settings.applyAssignmentOffer,
+  trackerDeleteQuestion: settings.trackerDeleteQuestion,
+  TRACKER_CREDENTIALS_CLEARED: settings.TRACKER_CREDENTIALS_CLEARED,
+  testFeedRequest: settings.testFeedRequest,
+  testFeedResult: (r: trackersApi.TestFeedResponse) => settings.testFeedResult(tz(), r),
+  testFeedError: settings.testFeedError,
+  TEST_FEED_NO_URL: settings.TEST_FEED_NO_URL,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──

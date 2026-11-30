@@ -2109,13 +2109,7 @@ export function settingsModalScript(): string {
       }
 
       for (const t of trackerList.filter(t => !t.deleted)) {
-        const subParts = [t.type];
-        if (t.assigned_aircraft) subParts.push(t.assigned_aircraft);
-        if (t.assigned_pilot != null) {
-          const pilot = pilotList.find(p => p.id === t.assigned_pilot);
-          if (pilot) subParts.push(pilot.name);
-        }
-        const row = _settingsRow(t.name, subParts.join(' · '), { inactive: !t.active });
+        const row = _settingsRow(t.name, trackerDetail(t, pilotList), { inactive: !t.active });
         const admin = _settingsUser?.role === 'admin';
         _settingsFinishRow(row, {
           chip: t.active ? null : 'paused',
@@ -2389,7 +2383,7 @@ export function settingsModalScript(): string {
       });
     }
 
-    let _addCredState = { getValue: () => '', isClear: () => false };
+    let _addCredState = { getValue: () => '' };
 
     function _lbl(text, el) {
       const wrap = document.createElement('div');
@@ -2461,7 +2455,16 @@ export function settingsModalScript(): string {
         container.appendChild(input);
       }
 
-      return { getValue: () => _realValue, isClear: () => false };
+      return { getValue: () => _realValue };
+    }
+
+    // A tracker form's Aircraft and Pilot selects as TrackerFields' aircraft and pilot (core
+    // settings), each left out when the form has no such select.
+    function _settingsAssignmentFields(aircraftSel, pilotSel) {
+      const fields = {};
+      if (aircraftSel) fields.aircraft = aircraftSel.value || null;
+      if (pilotSel) fields.pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
+      return fields;
     }
 
     function settingsToggleEditForm(row, tracker) {
@@ -2516,17 +2519,17 @@ export function settingsModalScript(): string {
 
       const credContainer = document.createElement('div');
       form.appendChild(credContainer);
-      let credState = _buildCredentialFields(credContainer, tracker.type, 'edit');
+      const credState = _buildCredentialFields(credContainer, tracker.type, 'edit');
 
-      const activePilots = pilotList.filter(p => p.active || p.id === tracker.assigned_pilot);
-      if (aircraftList.length > 0) {
+      const assignable = trackerAssignable(aircraftList, pilotList, tracker);
+      if (assignable.aircraft.length > 0) {
         const aircraftSel = document.createElement('select');
         aircraftSel.className = 'edit-aircraft';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No aircraft';
         aircraftSel.appendChild(noOpt);
-        for (const a of aircraftList) {
+        for (const a of assignable.aircraft) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
           opt.textContent = aircraftLabel(a);
@@ -2535,14 +2538,14 @@ export function settingsModalScript(): string {
         }
         form.appendChild(_lbl('Aircraft', aircraftSel));
       }
-      if (activePilots.length > 0) {
+      if (assignable.pilots.length > 0) {
         const pilotSel = document.createElement('select');
         pilotSel.className = 'edit-pilot';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No pilot';
         pilotSel.appendChild(noOpt);
-        for (const p of activePilots) {
+        for (const p of assignable.pilots) {
           const opt = document.createElement('option');
           opt.value = p.id;
           opt.textContent = p.name;
@@ -2565,32 +2568,25 @@ export function settingsModalScript(): string {
       form.appendChild(actionsDiv);
 
       saveBtn.addEventListener('click', async () => {
-        const name = nameInput.value.trim();
-        const source_url = urlInput.value.trim();
-        if (!name || !source_url) return;
-        const aircraftSel = form.querySelector('.edit-aircraft');
-        const pilotSel = form.querySelector('.edit-pilot');
-        const body = { name, source_url };
-        if (aircraftSel) body.assigned_aircraft = aircraftSel.value || null;
-        if (pilotSel) body.assigned_pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
-        if (credState.isClear()) {
-          body.credentials = null;
-        } else if (credState.getValue()) {
-          body.credentials = { password: credState.getValue() };
-        }
+        const body = trackerUpdateRequest({
+          name: nameInput.value,
+          sourceUrl: urlInput.value,
+          accessCode: credState.getValue(),
+          ..._settingsAssignmentFields(form.querySelector('.edit-aircraft'), form.querySelector('.edit-pilot')),
+        });
+        if (!body) return;
         try {
           const saved = await updateTracker(tracker.id, body);
-          const aircraftAdded = aircraftSel && body.assigned_aircraft && body.assigned_aircraft !== tracker.assigned_aircraft;
-          const pilotAdded = pilotSel && body.assigned_pilot != null && body.assigned_pilot !== tracker.assigned_pilot;
-          tracker.name = name;
-          tracker.source_url = source_url;
+          const added = trackerAssignmentsAdded(tracker, body);
+          tracker.name = body.name;
+          tracker.source_url = body.source_url;
           tracker.mapshare_url = saved.mapshare_url ?? null;
-          if (saved.credentials_cleared) alert('The feed moved to a different site, so its saved access code was removed. Edit the tracker again and re-enter the access code if it needs one.');
-          if (aircraftSel) tracker.assigned_aircraft = body.assigned_aircraft;
-          if (pilotSel) tracker.assigned_pilot = body.assigned_pilot;
+          if (saved.credentials_cleared) alert(TRACKER_CREDENTIALS_CLEARED);
+          if ('assigned_aircraft' in body) tracker.assigned_aircraft = body.assigned_aircraft;
+          if ('assigned_pilot' in body) tracker.assigned_pilot = body.assigned_pilot;
           renderSettingsTrackerList();
           settingsAfterTrackerChange();
-          if (aircraftAdded || pilotAdded) await settingsOfferApplyAssignment(tracker, !!aircraftAdded, !!pilotAdded);
+          if (added.aircraft || added.pilot) await settingsOfferApplyAssignment(tracker, added);
         } catch (err) {
           alert(apiErrorMessage(err, 'Failed to save tracker.'));
         }
@@ -2715,25 +2711,13 @@ export function settingsModalScript(): string {
     // Points and flights are stamped with the tracker's assignment when they're ingested,
     // so after assigning an aircraft/pilot, offer to fill it in on the tracker's existing
     // flights that have none (deliberate per-flight assignments are left alone).
-    async function settingsOfferApplyAssignment(tracker, aircraft, pilot) {
+    async function settingsOfferApplyAssignment(tracker, added) {
       let counts;
       try { counts = await fetchTrackerUnassigned(tracker.id); } catch (_) { return; }
       try {
-        const n = Math.max(aircraft ? counts.without_aircraft : 0, pilot ? counts.without_pilot : 0);
-        if (n === 0) return;
-        const parts = [];
-        if (aircraft && counts.without_aircraft > 0) parts.push(tracker.assigned_aircraft);
-        if (pilot && counts.without_pilot > 0) {
-          const p = pilotList.find(p => p.id === tracker.assigned_pilot);
-          parts.push(p ? p.name : 'the pilot');
-        }
-        const msg = n + ' existing flight' + (n === 1 ? '' : 's') + ' from ' + tracker.name
-          + ' have no aircraft or pilot. Assign them to ' + parts.join(' / ') + ' too?';
-        if (!confirm(msg)) return;
-        await applyTrackerAssignment(tracker.id, {
-          aircraft: aircraft && counts.without_aircraft > 0,
-          pilot: pilot && counts.without_pilot > 0,
-        });
+        const offer = applyAssignmentOffer(tracker, added, counts, pilotList);
+        if (!offer || !confirm(offer.message)) return;
+        await applyTrackerAssignment(tracker.id, offer.request);
       } catch (err) {
         alert(apiErrorMessage(err, 'Failed to update existing flights.'));
       }
@@ -2751,7 +2735,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsDeleteTracker(tracker) {
-      if (!confirm('Delete ' + tracker.name + '? Historical data is preserved but the tracker will be hidden.')) return;
+      if (!confirm(trackerDeleteQuestion(tracker))) return;
       try {
         await deleteTracker(tracker.id);
         const idx = trackerList.findIndex(t => t.id === tracker.id);
@@ -2780,26 +2764,20 @@ export function settingsModalScript(): string {
     });
 
     document.getElementById('settings-add-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-add-name').value.trim();
-      const type = document.getElementById('settings-add-type').value.trim().toLowerCase();
-      const sourceUrl = document.getElementById('settings-add-source-url').value.trim();
-      if (!name || !type || !sourceUrl) return;
-      const body = { name, type, source_url: sourceUrl };
-      const credVal = _addCredState.getValue();
-      if (credVal) body.credentials = { password: credVal };
-      const aircraftSel = document.getElementById('settings-add-tracker-aircraft');
-      const pilotSel = document.getElementById('settings-add-tracker-pilot');
-      if (aircraftSel) body.assigned_aircraft = aircraftSel.value || null;
-      if (pilotSel) body.assigned_pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
+      const body = trackerCreateRequest(document.getElementById('settings-add-type').value, {
+        name: document.getElementById('settings-add-name').value,
+        sourceUrl: document.getElementById('settings-add-source-url').value,
+        accessCode: _addCredState.getValue(),
+        ..._settingsAssignmentFields(document.getElementById('settings-add-tracker-aircraft'), document.getElementById('settings-add-tracker-pilot')),
+      });
+      if (!body) return;
       // Polling starts right away and stamps points with the assignment at ingest (#3).
-      const missing = [];
-      if (aircraftSel && !body.assigned_aircraft) missing.push('aircraft');
-      if (pilotSel && body.assigned_pilot == null) missing.push('pilot');
-      if (missing.length > 0 && !confirm('No ' + missing.join(' or ') + ' selected. Flights from this tracker will be saved without one until you assign it. Add anyway?')) return;
+      const question = trackerCreateQuestion(body, trackerAssignable(aircraftList, pilotList, null));
+      if (question && !confirm(question)) return;
       try {
         const data = await createTracker(body);
         trackerList.push({
-          id: data.id, name, type, source_url: sourceUrl, mapshare_url: data.mapshare_url ?? null, active: true, deleted: false,
+          id: data.id, name: body.name, type: body.type, source_url: body.source_url, mapshare_url: data.mapshare_url ?? null, active: true, deleted: false,
           assigned_aircraft: body.assigned_aircraft ?? null,
           assigned_pilot: body.assigned_pilot ?? null,
         });
@@ -2888,15 +2866,15 @@ export function settingsModalScript(): string {
 
       const assignDiv = document.getElementById('settings-add-tracker-assignments');
       assignDiv.innerHTML = '';
-      const activePilots = pilotList.filter(p => p.active);
-      if (aircraftList.length > 0) {
+      const assignable = trackerAssignable(aircraftList, pilotList, null);
+      if (assignable.aircraft.length > 0) {
         const sel = document.createElement('select');
         sel.id = 'settings-add-tracker-aircraft';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No aircraft';
         sel.appendChild(noOpt);
-        for (const a of aircraftList) {
+        for (const a of assignable.aircraft) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
           opt.textContent = aircraftLabel(a);
@@ -2904,14 +2882,14 @@ export function settingsModalScript(): string {
         }
         assignDiv.appendChild(_lbl('Aircraft', sel));
       }
-      if (activePilots.length > 0) {
+      if (assignable.pilots.length > 0) {
         const sel = document.createElement('select');
         sel.id = 'settings-add-tracker-pilot';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No pilot';
         sel.appendChild(noOpt);
-        for (const p of activePilots) {
+        for (const p of assignable.pilots) {
           const opt = document.createElement('option');
           opt.value = p.id;
           opt.textContent = p.name;
@@ -2926,29 +2904,19 @@ export function settingsModalScript(): string {
     });
 
     document.getElementById('settings-add-test').addEventListener('click', async () => {
-      const sourceUrl = document.getElementById('settings-add-source-url').value.trim();
       const status = document.getElementById('settings-add-test-status');
-      if (!sourceUrl) { status.textContent = 'Enter the MapShare URL first.'; return; }
+      const body = testFeedRequest({
+        sourceUrl: document.getElementById('settings-add-source-url').value,
+        accessCode: _addCredState.getValue(),
+      });
+      if (!body) { status.textContent = TEST_FEED_NO_URL; return; }
       const btn = document.getElementById('settings-add-test');
       btn.disabled = true;
       status.textContent = 'Checking the feed…';
-      const body = { source_url: sourceUrl };
-      const credVal = _addCredState.getValue();
-      if (credVal) body.credentials = { password: credVal };
-      // A feed that fails is a 200 with ok false; a refused request (no URL, …) is an error.
-      const didntWork = (why) => 'The feed didn\\'t work: ' + why + '. Check the URL and, if the MapShare page has one, the password.';
       try {
-        const data = await testTrackerFeed(body);
-        if (!data.ok) {
-          status.textContent = didntWork(data.error);
-        } else if (data.points === 0) {
-          status.textContent = 'The feed works, but it has no positions from the last 30 days.';
-        } else {
-          status.textContent = 'The feed works: ' + data.points.toLocaleString() + ' positions in the last 30 days, latest '
-            + fmtTzDateTime(data.latest) + '.';
-        }
+        status.textContent = testFeedResult(await testTrackerFeed(body));
       } catch (err) {
-        status.textContent = err.status ? didntWork(err.message) : 'Couldn\\'t reach the server.';
+        status.textContent = testFeedError(err);
       }
       btn.disabled = false;
     });

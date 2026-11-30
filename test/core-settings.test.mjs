@@ -1,7 +1,8 @@
 // @wingbeat/core/settings, imported directly: the tracker history import's month windows
 // and default start in operator days; the warning Settings > General shows before a
 // timezone change moves the duty log's records; and the Account page's device and email
-// rows and request bodies; and the Pilots page's rows and name. The modal and its requests
+// rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
+// request bodies and questions. The modal and its requests
 // stay on the page (checked through the shipped bundle at the end).
 
 import { describe, test } from 'node:test';
@@ -124,6 +125,70 @@ describe('the Pilots page', () => {
   });
 });
 
+describe('the Trackers page', () => {
+  const pilots = [{ id: 1, name: 'Sam Lee', active: 1 }, { id: 2, name: 'Ada', active: 0 }];
+  const tracker = { name: 'Cub inReach', type: 'inreach', assigned_aircraft: null, assigned_pilot: null };
+
+  test('a row: the type, then the aircraft and pilot it has', () => {
+    assert.equal(settings.trackerDetail(tracker, pilots), 'inreach');
+    assert.equal(settings.trackerDetail({ ...tracker, assigned_aircraft: 'N1', assigned_pilot: 2 }, pilots), 'inreach · N1 · Ada');
+    assert.equal(settings.trackerDetail({ ...tracker, assigned_pilot: 9 }, pilots), 'inreach');
+  });
+
+  test('the assignment fields offer every aircraft, and the active pilots plus the tracker’s own', () => {
+    const aircraft = [{ tail_number: 'N1' }];
+    assert.deepEqual(settings.trackerAssignable(aircraft, pilots, null), { aircraft, pilots: [pilots[0]] });
+    assert.deepEqual(settings.trackerAssignable(aircraft, pilots, { assigned_pilot: 2 }).pilots, pilots);
+  });
+
+  test('a form’s body: trimmed, the typed access code, only the assignment fields it has', () => {
+    const fields = { name: ' Cub ', sourceUrl: ' https://share.garmin.com/Feed/Share/x ', accessCode: '' };
+    assert.deepEqual(settings.trackerUpdateRequest(fields), { name: 'Cub', source_url: 'https://share.garmin.com/Feed/Share/x' });
+    assert.deepEqual(settings.trackerUpdateRequest({ ...fields, accessCode: 'pw', aircraft: null, pilot: 1 }), {
+      name: 'Cub', source_url: 'https://share.garmin.com/Feed/Share/x', credentials: { password: 'pw' },
+      assigned_aircraft: null, assigned_pilot: 1,
+    });
+    assert.equal(settings.trackerUpdateRequest({ ...fields, name: ' ' }), null);
+    assert.equal(settings.trackerCreateRequest('inreach', { ...fields, sourceUrl: '' }), null);
+    assert.equal(settings.trackerCreateRequest('inreach', { ...fields, aircraft: 'N1' }).type, 'inreach');
+  });
+
+  test('adding one with an offered assignment left at none asks first', () => {
+    const body = { name: 'Cub', type: 'inreach', source_url: 'https://x', assigned_aircraft: null, assigned_pilot: 1 };
+    assert.match(settings.trackerCreateQuestion(body, { aircraft: [{}], pilots: [{}] }), /^No aircraft selected\./);
+    assert.match(settings.trackerCreateQuestion({ ...body, assigned_pilot: null }, { aircraft: [{}], pilots: [{}] }), /^No aircraft or pilot selected/);
+    assert.equal(settings.trackerCreateQuestion(body, { aircraft: [], pilots: [{}] }), null);
+  });
+
+  test('after an edit adds an assignment, it offers it to the tracker’s flights that have none', () => {
+    const added = settings.trackerAssignmentsAdded(tracker, { assigned_aircraft: 'N1', assigned_pilot: null });
+    assert.deepEqual(added, { aircraft: true, pilot: false });
+    assert.deepEqual(settings.trackerAssignmentsAdded({ ...tracker, assigned_aircraft: 'N1' }, { assigned_aircraft: 'N1' }),
+      { aircraft: false, pilot: false });
+    const saved = { ...tracker, assigned_aircraft: 'N1', assigned_pilot: 1 };
+    assert.deepEqual(settings.applyAssignmentOffer(saved, { aircraft: true, pilot: true }, { without_aircraft: 3, without_pilot: 0 }, pilots), {
+      message: '3 existing flights from Cub inReach have no aircraft or pilot. Assign them to N1 too?',
+      request: { aircraft: true, pilot: false },
+    });
+    assert.equal(settings.applyAssignmentOffer(saved, { aircraft: true, pilot: true }, { without_aircraft: 1, without_pilot: 1 }, pilots).message,
+      '1 existing flight from Cub inReach has no aircraft or pilot. Assign it to N1 / Sam Lee too?');
+    assert.equal(settings.applyAssignmentOffer(saved, added, { without_aircraft: 0, without_pilot: 5 }, pilots), null);
+  });
+
+  test('Test Feed: only a typed access code; the answer, a refusal and no answer as its status line', async () => {
+    const { ApiHttpError, testFeedError } = await importCore(['settings', 'api/client']);
+    assert.equal(settings.testFeedRequest({ sourceUrl: ' ', accessCode: 'pw' }), null);
+    assert.deepEqual(settings.testFeedRequest({ sourceUrl: ' https://x ', accessCode: '' }), { source_url: 'https://x' });
+    assert.deepEqual(settings.testFeedRequest({ sourceUrl: 'https://x', accessCode: 'pw' }), { source_url: 'https://x', credentials: { password: 'pw' } });
+    assert.equal(settings.testFeedResult(TZ, { ok: true, points: 1234, latest: at('2026-11-03') }),
+      'The feed works: 1,234 positions in the last 30 days, latest Nov 3, 2026, 12:00 AKST.');
+    assert.equal(settings.testFeedResult(TZ, { ok: true, points: 0, latest: null }), 'The feed works, but it has no positions from the last 30 days.');
+    assert.match(settings.testFeedResult(TZ, { ok: false, error: 'HTTP 404' }), /^The feed didn’t work: HTTP 404\. /);
+    assert.match(testFeedError(new ApiHttpError('/api/trackers/test-feed', 400, 'source_url: not https')), /^The feed didn’t work: source_url: not https\./);
+    assert.equal(testFeedError(new TypeError('fetch failed')), 'Couldn’t reach the server.');
+  });
+});
+
 test('reads the clock only from now, and the page’s globals bind the operator timezone and the clock', () => {
   const now = at('2026-11-03');
   const realNow = Date.now;
@@ -153,4 +218,7 @@ test('reads the clock only from now, and the page’s globals bind the operator 
   assert.equal(engine.aircraftLabel({ tail_number: 'N1', name: 'Cub' }), 'N1 – Cub');
   assert.equal(engine.aircraftNameInput(' '), null);
   assert.deepEqual(plain(engine.aircraftAddRequest(' n1 ', '')), { tail_number: 'N1', name: null });
+  assert.equal(engine.trackerDetail({ type: 'inreach', assigned_aircraft: 'N1', assigned_pilot: null }, []), 'inreach · N1');
+  assert.equal(engine.testFeedResult({ ok: true, points: 1, latest: now }), 'The feed works: 1 position in the last 30 days, latest Nov 3, 2026, 12:00 AKST.');
+  assert.equal(engine.trackerDeleteQuestion({ name: 'Cub' }), 'Delete Cub? Historical data is preserved but the tracker will be hidden.');
 });

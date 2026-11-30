@@ -87,6 +87,8 @@ const EXPORTS = [
   'trackerImportWindows', 'trackerImportDefaultFrom', 'timezoneChangeWarning', 'fmtTzDate', 'fmtTzDateTime',
   'deviceLabel', 'deviceDetail', 'deviceRenameRequest', 'pendingEmailDetail', 'emailAddRequest',
   'pilotDetail', 'pilotNameRequest', 'aircraftLabel', 'aircraftNameInput', 'aircraftAddRequest',
+  'trackerDetail', 'trackerAssignable', 'trackerUpdateRequest', 'trackerCreateRequest', 'trackerCreateQuestion',
+  'trackerAssignmentsAdded', 'applyAssignmentOffer', 'trackerDeleteQuestion', 'testFeedRequest', 'testFeedResult', 'testFeedError',
 ];
 
 /**

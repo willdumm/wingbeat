@@ -13,6 +13,8 @@ export default function SettingsLayout() {
       <Stack.Screen name="meter-reading" options={{ presentation: 'modal', title: 'Reading' }} />
       <Stack.Screen name="pilots" options={{ title: 'Pilots' }} />
       <Stack.Screen name="pilot" options={{ title: 'Pilot' }} />
+      <Stack.Screen name="trackers" options={{ title: 'Trackers' }} />
+      <Stack.Screen name="tracker" options={{ title: 'Tracker' }} />
       {/* The duty log, as in the Duty tab's stack (duty/_layout.tsx), for when that tab is hidden. */}
       <Stack.Screen name="duty/index" options={{ title: 'Duty' }} />
       <Stack.Screen name="duty/[id]" options={{ title: 'Flight' }} />
