@@ -368,16 +368,11 @@ export function aircraftInfoRenderScript(): string {
     }
 
     function _acStatusDotHtml(status) {
-      var color = status === 'ok' ? 'var(--success-fg)'
-        : status === 'due_soon' ? 'var(--warning-fg)'
-        : status === 'overdue' ? 'var(--danger-fg)'
-        : 'var(--text-muted)';
-      return '<span class="ac-status-dot" style="background:' + color + '"></span>';
+      return '<span class="ac-status-dot" style="background:var(--' + maintenanceStatusTone(status) + ')"></span>';
     }
 
     function _acBadgeHtml(schedType) {
-      var type = MAINTENANCE_SCHEDULE_TYPES.find(function(t) { return t.value === schedType; });
-      return '<span class="ac-badge ac-badge-' + escHtml(schedType) + '">' + escHtml(type ? type.badge : schedType) + '</span>';
+      return '<span class="ac-badge ac-badge-' + escHtml(schedType) + '">' + escHtml(maintenanceBadge(schedType)) + '</span>';
     }
 
     // ── Timer section (hobbs or tach) ──

@@ -170,9 +170,12 @@ describe('the schedule item form', () => {
     assert.equal(m.maintenanceItemProblem({ ...f, interval: '0' }), 'Enter a valid interval in hours.');
     assert.equal(m.maintenanceItemProblem({ ...f, interval: '' }), 'Enter a valid interval in hours.');
     assert.match(m.maintenanceItemProblem({ ...f, last_done: 'x' }), /as a number, or leave it blank/);
+    assert.match(m.maintenanceItemProblem({ ...f, last_done: '-5' }), /as a number, or leave it blank/);
+    assert.equal(m.maintenanceItemProblem({ ...f, last_done: '0' }), null);
     const cal = { name: 'Annual', schedule_type: 'calendar', interval: '0', last_done: '' };
     assert.equal(m.maintenanceItemProblem(cal), 'Enter a valid interval in months.');
     assert.equal(m.maintenanceItemProblem({ ...cal, interval: '12' }), null);
+    assert.equal(m.maintenanceItemProblem({ ...cal, interval: '1.5' }), 'Enter a valid interval in months.');
   });
 
   test('the item keeps the base’s other fields, and a blank last done clears it', () => {
@@ -191,7 +194,10 @@ describe('the schedule item form', () => {
     assert.deepEqual(plain(m.maintenanceItemDeleteRequest([OIL, ANNUAL], 'a')).maintenance_schedule.map((it) => it.id), ['b']);
     assert.equal(m.maintenanceItemDeleteQuestion(OIL), 'Delete “Oil”?');
     assert.notEqual(m.maintenanceItemId(), m.maintenanceItemId());
-    assert.deepEqual(m.MAINTENANCE_SCHEDULE_TYPES.map((t) => t.badge), ['HOBBS', 'TACH', 'CAL']);
+    assert.deepEqual(m.MAINTENANCE_SCHEDULE_TYPES.map((t) => m.maintenanceBadge(t.value)), ['HOBBS', 'TACH', 'CAL']);
+    assert.equal(m.maintenanceBadge('engine'), 'engine');
+    assert.deepEqual(['ok', 'due_soon', 'overdue', 'timer_not_recorded'].map(m.maintenanceStatusTone),
+      ['success-fg', 'warning-fg', 'danger-fg', 'text-muted']);
   });
 
   test('the page’s globals are core’s, in the operator’s timezone', () => {

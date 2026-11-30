@@ -3,24 +3,24 @@
  * whether it's shown, and its Hobbs and tach meters (the recorded reading, the estimate from
  * the flights since, the correction factor). Everyone sees it; an admin renames the aircraft
  * (Save), switches Shown (saved at once), records a reading (meter-reading.tsx) and edits a
- * correction factor; and its maintenance schedule, each item's status as the web's, which an
- * admin adds to, edits (maintenance-item.tsx) and deletes from. With no tail it's an admin's
+ * correction factor; and its maintenance schedule (each item's status, as on the web), which
+ * an admin adds to, edits (maintenance-item.tsx) and deletes from. With no tail it's an admin's
  * Add Aircraft form (core's aircraftAddRequest). Each change reloads bootstrap, where the
  * app's aircraft come from.
  */
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, ContextMenu, Form, HStack, Host, Image, LabeledContent, Section, SwipeActions, Text, TextField, Toggle, useNativeState,
+  Button, Form, HStack, Host, Image, LabeledContent, Section, Text, TextField, Toggle, useNativeState,
 } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import { createAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import {
-  MAINTENANCE_SCHEDULE_TYPES, correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceItemDeleteQuestion,
-  maintenanceItemDeleteRequest, maintenanceStatus, type MaintenanceItem, type MaintenanceStatusKind, type Meter,
+  correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceBadge, maintenanceItemDeleteQuestion,
+  maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, type MaintenanceItem, type Meter,
 } from '@wingbeat/core/maintenance';
 import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
@@ -29,9 +29,10 @@ import { METER_NAMES, useAircraftActions } from '@/lib/aircraft-actions';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
 import { useAllFlights } from '@/lib/flights-context';
+import { MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
-import { useTokens, type Tokens } from '@/lib/theme';
+import { useTokens } from '@/lib/theme';
 import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
 import { useNow } from '@/lib/use-now';
 
@@ -90,7 +91,7 @@ function NewAircraftForm({ client }: { client: ApiClient }) {
 
 function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: string; isAdmin: boolean }) {
   const [busy, run] = useBusy();
-  const { send, save, setShown } = useAircraftActions(run);
+  const { update, save, setShown } = useAircraftActions(run);
   const flights = useAllFlights();
   const field = useNativeState(aircraft.name ?? '');
   const [name, setName] = useState(aircraft.name ?? '');
@@ -128,7 +129,7 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
             <MeterSection key={meter} meter={meter} aircraft={aircraft} flights={flights} tz={tz}
               onSave={isAdmin ? save : null} />
           ))}
-          <ScheduleSection aircraft={aircraft} flights={flights} tz={tz} run={run} onSend={isAdmin ? send : null} />
+          <ScheduleSection aircraft={aircraft} flights={flights} tz={tz} run={run} onUpdate={isAdmin ? update : null} />
         </Form>
       </Host>
     </>
@@ -189,66 +190,50 @@ function MeterSection({ meter, aircraft, flights, tz, onSave }: {
   );
 }
 
-/** The web's status dot colours (`_acStatusDotHtml`). */
-const statusColor = (t: Tokens, status: MaintenanceStatusKind) =>
-  status === 'ok' ? t['success-fg'] : status === 'due_soon' ? t['warning-fg'] : status === 'overdue' ? t['danger-fg'] : t['text-muted'];
-
-const BADGES = Object.fromEntries(MAINTENANCE_SCHEDULE_TYPES.map((k) => [k.value, k.badge]));
-
 /**
- * The maintenance schedule: each item's status dot, name, kind and due status (a meter item's
- * waits for the flight store, flights). An admin (onSend) taps an item to edit it, touches and
- * holds or swipes to delete it, and adds one at the end.
+ * The maintenance schedule: each item's status dot, name, kind and due status. A recorded
+ * meter's items show "…" until the flights are read, since their estimate needs them. An
+ * admin (onUpdate) taps an item to edit it, touches and holds or swipes to delete it, and
+ * adds one at the end.
  */
-function ScheduleSection({ aircraft, flights, tz, run, onSend }: {
+function ScheduleSection({ aircraft, flights, tz, run, onUpdate }: {
   aircraft: Aircraft;
   flights: EffectiveFlight[] | null;
   tz: string;
   run: RunAction;
-  onSend: ReturnType<typeof useAircraftActions>['send'] | null;
+  onUpdate: ReturnType<typeof useAircraftActions>['update'] | null;
 }) {
   const router = useRouter();
   const t = useTokens();
   const now = useNow(60_000);
   const items = aircraft.maintenance_schedule ?? [];
-  const estimate = (meter: Meter) => flights &&
-    estimatedMeter(aircraft[`${meter}_time`], aircraft[`${meter}_recorded_at`], aircraft[`${meter}_correction`], aircraft.tail_number, flights);
+  const recorded = (meter: Meter) => aircraft[`${meter}_time`] != null;
+  const estimate = (meter: Meter) => (recorded(meter) && flights
+    ? estimatedMeter(aircraft[`${meter}_time`], aircraft[`${meter}_recorded_at`], aircraft[`${meter}_correction`], aircraft.tail_number, flights)
+    : null);
   const estHobbs = estimate('hobbs');
   const estTach = estimate('tach');
   const open = (id?: string) => router.push({ pathname: '/settings/maintenance-item', params: { tail: aircraft.tail_number, id } });
 
   const row = (item: MaintenanceItem) => {
-    const status = item.schedule_type === 'calendar' || flights ? maintenanceStatus(tz, now, item, estHobbs, estTach) : null;
+    const known = item.schedule_type === 'calendar' || flights || !recorded(item.schedule_type);
+    const status = known ? maintenanceStatus(tz, now, item, estHobbs, estTach) : null;
     const content = (
-      <HStack key={item.id} spacing={10}>
-        <Image systemName="circle.fill" size={10} color={statusColor(t, status?.status ?? 'timer_not_recorded')} />
-        <DetailRow title={item.name} detail={BADGES[item.schedule_type] + ' · ' + (status?.due_label ?? '…')} />
+      <HStack spacing={10}>
+        <Image systemName="circle.fill" size={10} color={t[maintenanceStatusTone(status?.status ?? 'timer_not_recorded')]} />
+        <DetailRow title={item.name} detail={maintenanceBadge(item.schedule_type) + ' · ' + (status?.due_label ?? '…')} />
       </HStack>
     );
-    if (!onSend) return content;
+    if (!onUpdate) return <Fragment key={item.id}>{content}</Fragment>;
     const remove = () => confirmDestructive(run, 'Delete Maintenance Item?', maintenanceItemDeleteQuestion(item), 'Delete',
-      'Couldn’t delete the maintenance item', () => onSend(aircraft, maintenanceItemDeleteRequest(aircraft.maintenance_schedule, item.id)));
-    const deleteButton = <Button role="destructive" label="Delete" systemImage="trash" onPress={remove} />;
-    return (
-      <SwipeActions key={item.id}>
-        <ContextMenu>
-          <ContextMenu.Items>
-            <Button label="Edit" systemImage="pencil" onPress={() => open(item.id)} />
-            {deleteButton}
-          </ContextMenu.Items>
-          <ContextMenu.Trigger>
-            <Button onPress={() => open(item.id)}>{content}</Button>
-          </ContextMenu.Trigger>
-        </ContextMenu>
-        <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{deleteButton}</SwipeActions.Actions>
-      </SwipeActions>
-    );
+      'Couldn’t delete the maintenance item', () => onUpdate(aircraft, maintenanceItemDeleteRequest(aircraft.maintenance_schedule, item.id)));
+    return <MenuRow key={item.id} onOpen={() => open(item.id)} onDelete={remove}>{content}</MenuRow>;
   };
 
   return (
     <Section title="Maintenance Schedule">
       {items.length ? items.map(row) : <DetailRow title="No maintenance items added." />}
-      {onSend && <Button label="Add Maintenance Item" systemImage="plus" onPress={() => open()} />}
+      {onUpdate && <Button label="Add Maintenance Item" systemImage="plus" onPress={() => open()} />}
     </Section>
   );
 }

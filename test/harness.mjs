@@ -98,7 +98,7 @@ const EXPORTS = [
   'TILE_LOOKUP_NO_URL', 'TILE_LOOKUP_BUSY', 'tileLookupResult', 'tileLookupError',
   'namedPointsList', 'namedPointFields', 'namedPointRequest', 'namedPointCreateRequest', 'namedPointDeleteQuestion',
   'RegionTopology', 'regionDeleteQuestion',
-  'maintenanceItemFields', 'maintenanceItemProblem', 'maintenanceItem', 'maintenanceItemRequest', 'maintenanceItemDeleteRequest', 'maintenanceItemDeleteQuestion',
+  'maintenanceBadge', 'maintenanceStatusTone', 'maintenanceItemFields', 'maintenanceItemProblem', 'maintenanceItem', 'maintenanceItemRequest', 'maintenanceItemDeleteRequest', 'maintenanceItemDeleteQuestion',
 ];
 
 /**

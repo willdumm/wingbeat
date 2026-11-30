@@ -11,7 +11,7 @@ import { DatePicker, Form, Host, Section, Text, TextField, Toggle, useNativeStat
 import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import type { Aircraft } from '@wingbeat/core/api/aircraft';
 import {
-  MAINTENANCE_SCHEDULE_TYPES, maintenanceItem, maintenanceItemFields, maintenanceItemId, maintenanceItemProblem,
+  MAINTENANCE_SCHEDULE_TYPES, isMeterItem, maintenanceItem, maintenanceItemFields, maintenanceItemId, maintenanceItemProblem,
   maintenanceItemRequest, type MaintenanceItem, type MaintenanceItemFields,
 } from '@wingbeat/core/maintenance';
 import { unixToTzDateStr } from '@wingbeat/core/time';
@@ -39,40 +39,53 @@ export default function MaintenanceItemScreen() {
 
 const KIND_CHOICES = MAINTENANCE_SCHEDULE_TYPES.map(({ value, label }) => ({ value, label }));
 
-const isCalendar = (type: MaintenanceItem['schedule_type']) => type === 'calendar';
+type Kind = 'meter' | 'calendar';
+type Typed = Pick<MaintenanceItemFields, 'interval' | 'last_done'>;
+const kindOf = (type: MaintenanceItem['schedule_type']): Kind => (isMeterItem(type) ? 'meter' : 'calendar');
 
 function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: MaintenanceItem; tz: string }) {
   const router = useRouter();
   const [busy, run] = useBusy();
-  const { send } = useAircraftActions(run);
-  const initial = maintenanceItemFields(tz, item);
-  const meterAtFirst = !isCalendar(initial.schedule_type);
-  // A meter item's and a calendar item's interval and last done are kept apart, so switching
-  // the kind while adding doesn't turn 100 hours into 100 months.
+  const { update } = useAircraftActions(run);
+  const [initial] = useState(() => maintenanceItemFields(tz, item));
+  // The interval and last done as typed for each kind, so switching the kind while adding
+  // doesn't turn 100 hours into 100 months.
+  const [typed, setTyped] = useState<Record<Kind, Typed>>(() => {
+    const blank = { interval: '', last_done: '' };
+    return { meter: blank, calendar: blank, [kindOf(initial.schedule_type)]: { interval: initial.interval, last_done: initial.last_done } };
+  });
   const nameField = useNativeState(initial.name);
-  const hoursField = useNativeState(meterAtFirst ? initial.interval : '');
-  const monthsField = useNativeState(meterAtFirst ? '' : initial.interval);
-  const readingField = useNativeState(meterAtFirst ? initial.last_done : '');
+  const hoursField = useNativeState(typed.meter.interval);
+  const monthsField = useNativeState(typed.calendar.interval);
+  const readingField = useNativeState(typed.meter.last_done);
   const [name, setName] = useState(initial.name);
   const [type, setType] = useState(initial.schedule_type);
-  const [hours, setHours] = useState(meterAtFirst ? initial.interval : '');
-  const [months, setMonths] = useState(meterAtFirst ? '' : initial.interval);
-  const [reading, setReading] = useState(meterAtFirst ? initial.last_done : '');
-  // A calendar item's last day (YYYY-MM-DD), or '' for not set.
-  const [day, setDay] = useState(meterAtFirst ? '' : initial.last_done);
+  // The calendar day the picker shows, kept while Set a Date is off so it comes back.
+  const [pickedDay, setPickedDay] = useState(typed.calendar.last_done);
+  // The problem shows once something's changed, not on a blank new form.
+  const [touched, setTouched] = useState(false);
+  // One id per form, so a second tap on Add, or a retry, saves the same item.
+  const [id] = useState(() => item?.id ?? maintenanceItemId());
 
-  const calendar = isCalendar(type);
-  const fields: MaintenanceItemFields = calendar
-    ? { name, schedule_type: type, interval: months, last_done: day }
-    : { name, schedule_type: type, interval: hours, last_done: reading };
+  const kind = kindOf(type);
+  const fields: MaintenanceItemFields = { name, schedule_type: type, ...typed[kind] };
   const problem = maintenanceItemProblem(fields);
+  const shownProblem = touched ? problem : null;
+  const edit = (k: Kind, patch: Partial<Typed>) => {
+    setTouched(true);
+    setTyped((t) => ({ ...t, [k]: { ...t[k], ...patch } }));
+  };
+  const setDay = (day: string) => {
+    setPickedDay(day);
+    edit('calendar', { last_done: day });
+  };
 
   const submit = () => !problem && run(item ? 'Couldn’t save the maintenance item' : 'Couldn’t add the maintenance item', async () => {
-    const saved = maintenanceItem(tz, fields, item ?? { id: maintenanceItemId() });
-    await send(aircraft, maintenanceItemRequest(aircraft.maintenance_schedule, saved));
+    await update(aircraft, maintenanceItemRequest(aircraft.maintenance_schedule, maintenanceItem(tz, fields, item ?? { id })));
     router.back();
   });
 
+  const lastDay = typed.calendar.last_done;
   return (
     <>
       <Stack.Screen options={{ title: item ? 'Maintenance Item' : 'New Maintenance Item' }} />
@@ -85,36 +98,37 @@ function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: Maintenan
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <Section title="Name">
-            <TextField text={nameField} placeholder="e.g. Oil change" onTextChange={setName} />
+            <TextField text={nameField} placeholder="e.g. Oil Change" onTextChange={(v) => { setTouched(true); setName(v); }} />
           </Section>
           {!item && (
             <Section>
               <ChoicePicker label="Schedule Type" style="segmented" choices={KIND_CHOICES} value={type} onChange={setType} />
             </Section>
           )}
-          {calendar ? (
+          {kind === 'calendar' ? (
             <Section title="Interval (Months)">
-              <TextField text={monthsField} placeholder="e.g. 12" onTextChange={setMonths}
+              <TextField text={monthsField} placeholder="e.g. 12" onTextChange={(v) => edit('calendar', { interval: v })}
                 modifiers={[keyboardType('ascii-capable-number-pad')]} />
             </Section>
           ) : (
             <Section title="Interval (Hours)">
-              <TextField text={hoursField} placeholder="e.g. 50" onTextChange={setHours}
+              <TextField text={hoursField} placeholder="e.g. 50" onTextChange={(v) => edit('meter', { interval: v })}
                 modifiers={[keyboardType('decimal-pad')]} />
             </Section>
           )}
-          {calendar ? (
-            <Section title="Last Done" footer={<Text>{problem ?? `In the operator’s timezone (${tz}).`}</Text>}>
-              <Toggle label="Date Set" isOn={day !== ''}
-                onIsOnChange={(on) => setDay(on ? unixToTzDateStr(tz, Math.floor(Date.now() / 1000)) : '')} />
-              {day !== '' && (
-                <DatePicker title="Date" selection={dateOfDayKey(day)} displayedComponents={['date']}
+          {kind === 'calendar' ? (
+            <Section title="Last Done"
+              footer={<Text>{[shownProblem, `In the operator’s timezone (${tz}).`].filter(Boolean).join(' ')}</Text>}>
+              <Toggle label="Set a Date" isOn={lastDay !== ''}
+                onIsOnChange={(on) => setDay(on ? pickedDay || unixToTzDateStr(tz, Math.floor(Date.now() / 1000)) : '')} />
+              {lastDay !== '' && (
+                <DatePicker title="Date" selection={dateOfDayKey(lastDay)} displayedComponents={['date']}
                   onDateChange={(d) => setDay(dayKeyOfDate(d))} />
               )}
             </Section>
           ) : (
-            <Section title="Last Done At" footer={problem ? <Text>{problem}</Text> : undefined}>
-              <TextField text={readingField} placeholder="Meter reading at last service" onTextChange={setReading}
+            <Section title="Last Done At" footer={shownProblem ? <Text>{shownProblem}</Text> : undefined}>
+              <TextField text={readingField} placeholder="Meter reading at last service" onTextChange={(v) => edit('meter', { last_done: v })}
                 modifiers={[keyboardType('decimal-pad')]} />
             </Section>
           )}

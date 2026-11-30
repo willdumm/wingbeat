@@ -9,7 +9,7 @@
  */
 import type { ReactNode } from 'react';
 import { useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import {
   deleteBasemap, getBasemaps, reorderBasemaps, updateBasemap, type BasemapOrderRequest, type BasemapRow,
@@ -22,6 +22,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
+import { MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { SettingsLink } from '@/lib/settings-link';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
@@ -103,7 +104,7 @@ export default function MapContentScreen() {
   );
 }
 
-/** A basemap's or overlay's row: a tap opens it; touch and hold for Edit, `children` and Delete, or swipe to delete. */
+/** A basemap's or overlay's row: MenuRow's, with `children` as more menu items. */
 function TileLayerRow({ title, detail, trailing, onOpen, onDelete, children }: {
   title: string;
   detail: string;
@@ -112,20 +113,9 @@ function TileLayerRow({ title, detail, trailing, onOpen, onDelete, children }: {
   onDelete: () => void;
   children?: ReactNode;
 }) {
-  const deleteButton = <Button role="destructive" label="Delete" systemImage="trash" onPress={onDelete} />;
   return (
-    <SwipeActions>
-      <ContextMenu>
-        <ContextMenu.Items>
-          <Button label="Edit" systemImage="pencil" onPress={onOpen} />
-          {children}
-          {deleteButton}
-        </ContextMenu.Items>
-        <ContextMenu.Trigger>
-          <Button onPress={onOpen}><DetailRow title={title} detail={detail} trailing={trailing} /></Button>
-        </ContextMenu.Trigger>
-      </ContextMenu>
-      <SwipeActions.Actions edge="trailing" allowsFullSwipe={false}>{deleteButton}</SwipeActions.Actions>
-    </SwipeActions>
+    <MenuRow onOpen={onOpen} onDelete={onDelete} menu={children}>
+      <DetailRow title={title} detail={detail} trailing={trailing} />
+    </MenuRow>
   );
 }

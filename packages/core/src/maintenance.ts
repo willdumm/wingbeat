@@ -10,6 +10,7 @@
  */
 import { tzAddMonths, tzDayEndUnix, tzDaysInMonth, tzLocalToEpoch, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { AircraftUpdateRequest } from './api/aircraft-requests';
+import type { TokenName } from './tokens';
 
 /** A maintenance schedule item (aircraft.maintenance_schedule). */
 export interface MaintenanceItem {
@@ -193,12 +194,21 @@ export function maintenanceStatus(tz: string, now: number, item: MaintenanceItem
   return { status, remaining_days: remDays, due_label: label };
 }
 
+/** The colour token of a status's dot. */
+export const maintenanceStatusTone = (status: MaintenanceStatusKind): TokenName =>
+  status === 'ok' ? 'success-fg' : status === 'due_soon' ? 'warning-fg' : status === 'overdue' ? 'danger-fg' : 'text-muted';
+
 /** A schedule item's kinds, as the add form offers them, and the badge on its row. */
 export const MAINTENANCE_SCHEDULE_TYPES: { value: MaintenanceItem['schedule_type']; label: string; badge: string }[] = [
   { value: 'hobbs', label: 'Hobbs', badge: 'HOBBS' },
   { value: 'tach', label: 'Tach', badge: 'TACH' },
   { value: 'calendar', label: 'Calendar', badge: 'CAL' },
 ];
+
+/** The badge on an item's row (an unknown kind's own name). */
+export function maintenanceBadge(type: string): string {
+  return MAINTENANCE_SCHEDULE_TYPES.find((t) => t.value === type)?.badge ?? type;
+}
 
 /**
  * A schedule item's form, as typed: the interval in hours (a meter item) or months (a
@@ -212,7 +222,8 @@ export interface MaintenanceItemFields {
   last_done: string;
 }
 
-const isMeterItem = (type: MaintenanceItem['schedule_type']): boolean => type !== 'calendar';
+/** Whether an item's kind is counted in meter hours (Hobbs or tach) rather than months. */
+export const isMeterItem = (type: MaintenanceItem['schedule_type']): boolean => type !== 'calendar';
 
 /** The form's fields for an item (a new Hobbs item's when there's none). */
 export function maintenanceItemFields(tz: string, item?: MaintenanceItem): MaintenanceItemFields {
@@ -232,10 +243,10 @@ export function maintenanceItemProblem(f: MaintenanceItemFields): string | null 
   if (isMeterItem(f.schedule_type)) {
     const hours = parseFloat(f.interval);
     if (!(hours > 0)) return 'Enter a valid interval in hours.';
-    if (f.last_done.trim() && !isFinite(parseFloat(f.last_done))) return 'Enter the meter reading at the last service as a number, or leave it blank.';
+    if (f.last_done.trim() && !(parseFloat(f.last_done) >= 0)) return 'Enter the meter reading at the last service as a number, or leave it blank.';
     return null;
   }
-  return parseInt(f.interval, 10) >= 1 ? null : 'Enter a valid interval in months.';
+  return /^\s*\d+\s*$/.test(f.interval) && parseInt(f.interval, 10) >= 1 ? null : 'Enter a valid interval in months.';
 }
 
 /** A new item's id. */
