@@ -27,7 +27,7 @@ import { createRegion, deleteRegion, getRegions, updateRegion } from '@wingbeat/
 import { plural } from '@wingbeat/core/format';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
-import { lineFeature, pointFeature } from '@wingbeat/core/map-features';
+import { lineFeature, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import {
   REGION_DRAW_HINT, REGION_NOT_EDITABLE, REGION_SHARED_HINT, RegionTopology, regionDeleteQuestion, regionDetail, regionsCount,
   type EditorRegion, type RegionPoint,
@@ -38,7 +38,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { errorText, origin } from '@/lib/api';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
-import { EMPTY_COLLECTION, initialView } from '@/lib/live';
+import { EMPTY_COLLECTION, featureCollection, initialView } from '@/lib/live';
 import { LiveMap, type LiveMapRef } from '@/lib/live-map';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { nearestIndex, screenDistance, TAP_REACH } from '@/lib/map-hit';
@@ -122,8 +122,8 @@ export default function RegionsScreen() {
       mode.ring.forEach((pid, i) => features.push(dot(at(pid), MAP_EDITOR_ADDING, i === 0 && mode.ring.length >= 3 ? 11 : 6, 0.9, 1)));
     }
     return {
-      regions: { type: 'FeatureCollection' as const, features: topo.shapes(region?.lid ?? null, t['accent']) },
-      editor: { type: 'FeatureCollection' as const, features },
+      regions: featureCollection(topo.shapes(region?.lid ?? null, t['accent'])),
+      editor: featureCollection(features),
     };
   }, [topo, version, mode, region?.lid, t]);
 
@@ -163,9 +163,8 @@ export default function RegionsScreen() {
     const r = topo?.region(lid);
     if (!r?.ring) { Alert.alert('Can’t Change This Region Here', REGION_NOT_EDITABLE); return; }
     setMode({ kind: 'region', lid, corner: null });
-    const ring = topo!.polygon(lid).coordinates[0];
-    const lons = ring.map(([x]) => x), lats = ring.map(([, y]) => y);
-    map.current?.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { bottom: sheetHeight });
+    const bounds = lngLatBounds(topo!.polygon(lid).coordinates[0]);
+    if (bounds) map.current?.fitBounds(bounds, { bottom: sheetHeight });
   };
   const change = <T,>(fn: () => T): T => { const result = fn(); changed(); return result; };
 

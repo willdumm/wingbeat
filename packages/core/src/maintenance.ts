@@ -94,6 +94,12 @@ export const METER_NAMES: Readonly<Record<Meter, string>> = { hobbs: 'Hobbs', ta
 /** What a schedule item or alert says when its meter has no reading. */
 export const meterNotRecorded = (meter: Meter): string => METER_NAMES[meter] + ' not recorded';
 
+/** Meter hours as shown: to a tenth, in hours. */
+export const meterHours = (hours: number): string => hours.toFixed(1) + ' hr';
+
+/** A meter's estimate now, as shown (N/A when there's none). */
+export const meterEstimateText = (estimate: number | null): string => (estimate !== null ? '~' + meterHours(estimate) : 'N/A');
+
 /** A correction factor's range, as the aircraft page takes one. */
 export const CORRECTION_FACTOR_MIN = 0.1;
 export const CORRECTION_FACTOR_MAX = 3.0;
@@ -192,8 +198,8 @@ export function maintenanceStatus(tz: string, now: number, item: MaintenanceItem
     const threshold = interval * METER_DUE_SOON_SHARE;
     const status = rem < 0 ? 'overdue' : rem <= threshold ? 'due_soon' : 'ok';
     const label = rem < 0
-      ? 'Overdue ' + Math.abs(rem).toFixed(1) + ' hr'
-      : 'Due in ' + rem.toFixed(1) + ' hr';
+      ? 'Overdue ' + meterHours(Math.abs(rem))
+      : 'Due in ' + meterHours(rem);
     return { status, remaining_hours: rem, due_label: label };
   }
   if (item.last_done_at == null) {

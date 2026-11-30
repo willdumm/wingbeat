@@ -4,11 +4,10 @@
  * chevron (docs/mobile-design-principles.md, 2).
  */
 import { Button, HStack, Image, Label, Spacer, Text } from '@expo/ui/swift-ui';
-import { foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { PRIMARY } from './text-styles';
 import type { SFSymbol } from 'sf-symbols-typescript';
 import { useTokens } from './theme';
 
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
 
 export function SettingsLink({ title, systemImage, onPress }: { title: string; systemImage: SFSymbol; onPress: () => void }) {
   const t = useTokens();

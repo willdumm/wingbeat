@@ -7,7 +7,7 @@ import { completedFlights, dutyExportMonths, dutyPdfOf } from '@/lib/duty';
 import { DutyExportFields } from '@/lib/duty-export-form';
 import { useDutyPdf } from '@/lib/duty-pdf';
 import { useFlights } from '@/lib/flights-context';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, Placeholder } from '@/lib/placeholder';
 import { intParam } from '@/lib/route-params';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
@@ -37,11 +37,7 @@ export default function DutyExportScreen() {
   const [to, setTo] = useState<number | null>(null);
   const pdf = useDutyPdf();
 
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
+  const cancel = <ModalCancel />;
   const pilot = tab.ready ? tab.bootstrap.pilots.find((p) => p.id === pilotId) : undefined;
   if (tab.ready && !pilot) return <>{cancel}<Placeholder text="This pilot isn’t on the list any more." /></>;
   if (!log && failed) return <>{cancel}<Placeholder text="Couldn’t load the duty records." /></>;

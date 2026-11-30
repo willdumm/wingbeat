@@ -47,6 +47,14 @@ describe('loading', () => {
     assert.equal(t.points.size, 0);
   });
 
+  test('a ring of fewer than 3 distinct corners is kept but not editable', () => {
+    const t = new RegionTopology([{ type: 'Feature', properties: { id: 5, Name: 'Sliver' },
+      geometry: { type: 'Polygon', coordinates: [[[-150, 57], [-150, 57], [-149, 58], [-150, 57]]] } }]);
+    assert.equal(t.regions[0].ring, null);
+    assert.equal(editor.regionDetail(t.regions[0]), 'Fewer than 3 corners');
+    assert.equal(t.points.size, 0);
+  });
+
   test('a corner repeated in a row is one vertex', () => {
     const [a, b, c, d, closing] = box(-150, 57, -149, 58);
     const t = new RegionTopology([feature(5, 'Twice', [a, b, b, c, d, closing])]);
@@ -306,6 +314,7 @@ describe('saving', () => {
     const first = t.save(writes);
     const second = t.save(writes);
     assert.equal(second, first);
+    assert.throws(() => t.removeRegion(lid), /A save is out/);
     finish();
     await first;
     assert.equal(creates, 1);

@@ -1,4 +1,4 @@
-import { STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
+import { STREAM_BAND_OPACITY, STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
 
 export function analyticsScriptsStreamgraphRender(): string {
   return `
@@ -57,7 +57,7 @@ export function analyticsScriptsStreamgraphRender(): string {
       // Band paths — one <path> per region per run
       sv.push('<g clip-path="url(#sg-plot)">');
       streamBandPaths(model, opts.normalized, plot).forEach((paths, ri) => {
-        for (const d of paths) sv.push('<path d="' + d + '" fill="' + series[ri].color + '" fill-opacity="0.82"/>');
+        for (const d of paths) sv.push('<path d="' + d + '" fill="' + series[ri].color + '" fill-opacity="${STREAM_BAND_OPACITY}"/>');
       });
       sv.push('</g>');
 

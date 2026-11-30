@@ -18,7 +18,7 @@ import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
 import { nowSeconds } from '@/lib/use-now';
 
@@ -39,11 +39,7 @@ export default function ExportFlightsScreen() {
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
 
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
+  const cancel = <ModalCancel disabled={busy} />;
   if (!bootstrap?.instance || !store) return <>{cancel}<Placeholder /></>;
   const tz = bootstrap.instance.timezone;
 

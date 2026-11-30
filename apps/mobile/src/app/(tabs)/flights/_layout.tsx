@@ -11,7 +11,7 @@ export default function FlightsLayout() {
       <Stack.Screen name="[id]" options={{ title: 'Flight' }} />
       <Stack.Screen name="link" options={{ title: 'Flight' }} />
       <Stack.Screen name="day" options={{ title: 'Day' }} />
-      <Stack.Screen name="filters" options={{ presentation: 'modal', title: 'Filter flights' }} />
+      <Stack.Screen name="filters" options={{ presentation: 'modal', title: 'Filter Flights' }} />
       <Stack.Screen name="assign" options={{ presentation: 'modal', title: 'Assignment' }} />
       <Stack.Screen name="flight" options={{ presentation: 'modal', title: 'Edit Flight' }} />
       <Stack.Screen name="alerts" options={{ presentation: 'modal', title: 'Alerts' }} />

@@ -10,7 +10,7 @@ import { getRegions } from '@wingbeat/core/api/regions';
 import { getSettings } from '@wingbeat/core/api/settings';
 import { getInvites, getUsers } from '@wingbeat/core/api/users';
 import { getWebhooks } from '@wingbeat/core/api/webhooks';
-import { setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
+import { setupCounts, setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
 import { isAdmin, useBootstrap } from './bootstrap-context';
 import { useLoaded, useReloadOnFocus } from './use-loaded';
 
@@ -35,13 +35,7 @@ async function readSetup(client: ApiClient, skipWhenHidden: boolean): Promise<Se
     orNull(getInvites(client)),
     orNull(getWebhooks(client)),
   ]);
-  return {
-    settings,
-    places: (regions?.features.length ?? 0) + (namedPoints?.features.length ?? 0),
-    users: users?.users.length ?? 0,
-    invites: invites?.invites.length ?? 0,
-    webhooks: webhooks?.webhooks.length ?? 0,
-  };
+  return { settings, ...setupCounts({ regions, namedPoints, users, invites, webhooks }) };
 }
 
 const loadSetupReads = (client: ApiClient) => readSetup(client, false);

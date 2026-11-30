@@ -9,7 +9,6 @@
 import { useMemo, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, RNHostView, Section, Text, Toggle } from '@expo/ui/swift-ui';
-import { foregroundStyle } from '@expo/ui/swift-ui/modifiers';
 import type { EndpointWeighting, StreamInterval } from '@wingbeat/core/analytics';
 import type { Regions } from '@wingbeat/core/regions';
 import { STREAM_DEFAULT_OPTIONS, streamGraph, streamHomeBaseLabel, type StreamOptions } from '@wingbeat/core/streamgraph';
@@ -20,10 +19,10 @@ import type { FilterChoice as Choice } from '@/lib/flights';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
 import { StreamChart } from '@/lib/stream-chart';
+import { SECONDARY } from '@/lib/text-styles';
 import { useLoaded } from '@/lib/use-loaded';
 import { useNow } from '@/lib/use-now';
 
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
 const MODES: Choice<EndpointWeighting>[] = [{ value: 'time', label: 'Time' }, { value: 'stops', label: 'Stops' }];
 const SCALES: Choice<boolean>[] = [{ value: false, label: 'Absolute' }, { value: true, label: '%' }];
@@ -34,7 +33,7 @@ const INTERVALS: Choice<StreamInterval | 'auto'>[] = [
 function StreamSections({ tz, regions, flights }: { tz: string; regions: Regions; flights: CompletedFlight[] }) {
   const [opts, setOpts] = useState<StreamOptions>(STREAM_DEFAULT_OPTIONS);
   const set = (change: Partial<StreamOptions>) => setOpts((o) => ({ ...o, ...change }));
-  const now = Math.floor(useNow(60_000));
+  const now = useNow(60_000);
   const model = useMemo(() => streamGraph(tz, regions, flights, now, opts), [tz, regions, flights, now, opts]);
   const homeBase = streamHomeBaseLabel(regions);
   return (

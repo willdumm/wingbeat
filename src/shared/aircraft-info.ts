@@ -405,12 +405,12 @@ export function aircraftInfoRenderScript(): string {
               '</div>'
             : '');
       } else {
-        var estStr = estimated !== null ? '~' + estimated.toFixed(1) + ' hr' : 'N/A';
+        var estStr = meterEstimateText(estimated);
         content =
           '<div class="ac-timer-recorded">' +
             '<div class="ac-timer-row">' +
               '<span class="ac-timer-label">Recorded:</span>' +
-              '<span class="ac-timer-value">' + tv.toFixed(1) + ' hr</span>' +
+              '<span class="ac-timer-value">' + meterHours(tv) + '</span>' +
               '<span class="ac-timer-hint">as of ' + _acFormatDate(rat) + '</span>' +
             '</div>' +
             '<div class="ac-timer-row">' +

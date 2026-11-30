@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { apiErrorMessage } from '@wingbeat/core/api/client';
 import { clearDutyDays, putDutyDays } from '@wingbeat/core/api/duty';
 import { dutyDayKeys, dutyDefaultHint, dutyDefaultOn, dutyRestHint, dutySaveConfirmText } from '@wingbeat/core/duty';
 import { dutyDayHistoryRef } from '@wingbeat/core/edit-history';
@@ -12,7 +11,7 @@ import { dutyDayFormOf, dutyDayRequest, dutyDaysRecorded, dutyTimesSuggested, ty
 import { DutyDayFields } from '@/lib/duty-day-form';
 import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
-import { askConfirm } from '@/lib/use-busy';
+import { askConfirm, useBusy } from '@/lib/use-busy';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
@@ -42,7 +41,7 @@ export default function DutyDayScreen() {
   const [base, setBase] = useState(0);
   const [fill, setFill] = useState(0);
   const [changed, setChanged] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
 
   const refill = (from: string, through: string | null) => {
     if (!log) return;
@@ -77,17 +76,11 @@ export default function DutyDayScreen() {
   const hint = form.rest ? dutyRestHint(tz, record) : !form.times && def ? dutyDefaultHint(def) : null;
 
   // Runs a write, then refetches the log (the Duty tab refetches too when it's shown again).
-  const write = async (fn: () => Promise<unknown>, failed: string) => {
-    setSaving(true);
-    try {
-      if (!await withConflict(tz, reloadForm, fn)) { setSaving(false); return; }
-      await reload();
-      router.back();
-    } catch (err) {
-      setSaving(false);
-      Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
-    }
-  };
+  const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
+    if (!await withConflict(tz, reloadForm, fn)) return;
+    await reload();
+    router.back();
+  });
 
   const save = async () => {
     const req = dutyDayRequest(form);

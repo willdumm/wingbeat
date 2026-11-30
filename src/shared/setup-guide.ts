@@ -124,10 +124,7 @@ export function setupGuideScript(): string {
         trackers: trackerList || [],
         aircraft: aircraftList.length,
         pilots: pilotList.length,
-        places: (regions?.features?.length ?? 0) + (namedPoints?.features?.length ?? 0),
-        users: users?.users?.length ?? 0,
-        invites: invites?.invites?.length ?? 0,
-        webhooks: webhooks?.webhooks?.length ?? 0,
+        ...setupCounts({ regions, namedPoints, users, invites, webhooks }),
       }, force);
       if (!steps) { _sgShow(false); return; }
 

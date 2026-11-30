@@ -9,6 +9,7 @@ import { Share, useWindowDimensions, View } from 'react-native';
 import { Stack, useIsFocused, useRouter, useSegments } from 'expo-router';
 import { Button, Form, Host, HStack, LabeledContent, Section, ShareLink, Text, VStack } from '@expo/ui/swift-ui';
 import { buttonStyle, disabled as disabledIf, font, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
+import { FOOTNOTE, SECONDARY } from './text-styles';
 import { flightPath } from '@wingbeat/core/flight-link';
 import { matchesFlight } from '@wingbeat/core/filters';
 import { activeTrackers, isFlightInProgress, trackerColor, trackerLiveData } from '@wingbeat/core/live';
@@ -29,7 +30,6 @@ import { useTokens } from './theme';
 import { useFlightsTab } from './use-flights-tab';
 import { useNow } from './use-now';
 
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 const FIT_PADDING = { top: 120, right: 40, bottom: 120, left: 40 };
 
 /**
@@ -136,7 +136,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
               {field.tracker ? (
                 <VStack alignment="trailing" spacing={2}>
                   <Text>{field.value + ' †'}</Text>
-                  <Text modifiers={[font({ textStyle: 'footnote' }), SECONDARY]}>{field.tracker}</Text>
+                  <Text modifiers={[FOOTNOTE, SECONDARY]}>{field.tracker}</Text>
                 </VStack>
               ) : <Text>{field.value}</Text>}
             </LabeledContent>
@@ -216,7 +216,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
                       {row.time + (row.duration ? ' ' + row.duration : '')}
                     </Text>
                     {[row.route, row.assignment].filter((s): s is string => !!s).map((s) => (
-                      <Text key={s} modifiers={[font({ textStyle: 'footnote' }), foregroundStyle(t['text-muted'])]}>{s}</Text>
+                      <Text key={s} modifiers={[FOOTNOTE, foregroundStyle(t['text-muted'])]}>{s}</Text>
                     ))}
                   </VStack>
                 </HStack>

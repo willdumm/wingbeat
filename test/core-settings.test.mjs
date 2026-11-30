@@ -533,6 +533,13 @@ describe('the Get Started checklist', () => {
     assert.deepEqual(plain(settings.setupDismissRequest(false)), { setup_dismissed: '0' });
   });
 
+  test('the counts: regions and named points together as places, a list that couldn’t be fetched as none', () => {
+    const counts = settings.setupCounts({
+      regions: { features: [{}, {}] }, namedPoints: { features: [{}] }, users: { users: [{}] }, invites: null, webhooks: { webhooks: [] },
+    });
+    assert.deepEqual(plain(counts), { places: 3, users: 1, invites: 0, webhooks: 0 });
+  });
+
   test('trackers: done when each live one has its aircraft and pilot (where there are any); unread settings leave the basics to do', () => {
     const base = { ...data, settings: setUp, aircraft: 1, pilots: 1 };
     const trackersState = (trackers) => settings.setupSteps({ ...base, trackers }, true)[2].state;

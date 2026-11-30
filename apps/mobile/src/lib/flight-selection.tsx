@@ -28,10 +28,10 @@ const FAILURE = 'Couldn’t change the flights';
 
 /**
  * Select mode over shown (the list's flights, as filtered; completed: the tab's completed
- * flights): whether it's on, the list's FlightSelection while it is, the selected flights,
+ * flights, asked for only while selecting): whether it's on, the list's FlightSelection while it is, the selected flights,
  * and start/stop. It ends for another account.
  */
-export function useFlightSelection(shown: Flight[], completed: Flight[]) {
+export function useFlightSelection(shown: Flight[], completed: () => Flight[]) {
   const { active } = useAccounts();
   const [selecting, setSelecting] = useState(false);
   const [ids, setIds] = useState<ReadonlySet<number>>(new Set());
@@ -41,7 +41,7 @@ export function useFlightSelection(shown: Flight[], completed: Flight[]) {
   }, [active?.id]);
 
   // Completed flights, and removed ones (to restore them).
-  const completedIds = useMemo(() => new Set(completed.map((f) => f.id)), [completed]);
+  const completedIds = useMemo(() => new Set(selecting ? completed().map((f) => f.id) : []), [selecting, completed]);
   const canSelect = useCallback((f: { id: number; removed?: boolean; edit?: Flight['edit'] }) =>
     completedIds.has(f.id) || !!f.removed || !!f.edit?.excluded, [completedIds]);
   const selectable = useMemo(() => shown.filter(canSelect), [shown, canSelect]);

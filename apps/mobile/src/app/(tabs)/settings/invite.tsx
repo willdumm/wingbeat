@@ -13,7 +13,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { NAME_FIELD } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
 
@@ -25,7 +25,7 @@ export default function InviteScreen() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('viewer');
-  if (!bootstrap?.instance || !client || !active) return <Placeholder />;
+  if (!bootstrap?.instance || !client || !active) return <ModalPlaceholder />;
   const sendsEmail = !!bootstrap.instance.email;
 
   const body = inviteRequest({ name, role, email }, sendsEmail);
@@ -39,9 +39,7 @@ export default function InviteScreen() {
 
   return (
     <>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || !body} onPress={create}>Create Link</Stack.Toolbar.Button>
       </Stack.Toolbar>

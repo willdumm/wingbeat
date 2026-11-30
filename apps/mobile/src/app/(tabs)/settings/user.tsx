@@ -8,15 +8,16 @@
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { addUserEmail, deleteUser, getUsers, removeUserEmail, updateUser } from '@wingbeat/core/api/users';
-import { DELETE_ACCOUNT_KEEPS, userDeletable, userDeleteQuestion, userEditable, userPilotChoices } from '@wingbeat/core/settings';
+import { addUserEmail, getUsers, removeUserEmail, updateUser } from '@wingbeat/core/api/users';
+import { DELETE_ACCOUNT_KEEPS, userDeletable, userEditable, userPilotChoices } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { EmailSection } from '@/lib/email-section';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
-import { confirmDestructive, useBusy } from '@/lib/use-busy';
+import { useBusy } from '@/lib/use-busy';
+import { useUserActions } from '@/lib/user-actions';
 import { useLoaded } from '@/lib/use-loaded';
 
 export default function UserScreen() {
@@ -25,6 +26,7 @@ export default function UserScreen() {
   const { client } = useAccounts();
   const { bootstrap, reload } = useBootstrap();
   const [busy, run] = useBusy();
+  const userActions = useUserActions(run);
   const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
 
@@ -43,11 +45,7 @@ export default function UserScreen() {
     await users.reload();
     if (user.id === bootstrap.me.id) await reload();
   });
-  const remove = () => confirmDestructive(run, 'Remove User?', userDeleteQuestion(user), 'Remove', 'Couldn’t remove the user',
-    async () => {
-      await deleteUser(client, user.id);
-      router.back();
-    });
+  const remove = () => userActions.remove(user, () => router.back());
 
   return (
     <>

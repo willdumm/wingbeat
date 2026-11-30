@@ -36,7 +36,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="analytics" options={{ title: 'Analytics' }} />
       <Stack.Screen name="analytics-map" options={{ title: 'Heatmaps' }} />
       <Stack.Screen name="analytics-stream" options={{ title: 'Stream Graph' }} />
-      <Stack.Screen name="filters" options={{ presentation: 'modal', title: 'Filter flights' }} />
+      <Stack.Screen name="filters" options={{ presentation: 'modal', title: 'Filter Flights' }} />
       <Stack.Screen name="link" options={{ presentation: 'modal', title: 'Sign-in Link' }} />
       {/* The duty log, as in the Duty tab's stack (duty/_layout.tsx), for when that tab is hidden. */}
       <Stack.Screen name="duty/index" options={{ title: 'Duty' }} />

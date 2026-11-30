@@ -22,6 +22,8 @@ export const STREAM_PALETTE = [
 /** Home bases ("… (Base)" regions) draw from their own pink palette, apart from the destinations. */
 export const STREAM_HOME_PALETTE = ['#ec4899', '#be185d', '#f9a8d4', '#9d174d'];
 const STREAM_FALLBACK_COLOR = '#94a3b8';
+/** The bands' fill opacity, so the gridlines show through. */
+export const STREAM_BAND_OPACITY = 0.82;
 
 /**
  * Each region's band color by display name: home bases from STREAM_HOME_PALETTE, the

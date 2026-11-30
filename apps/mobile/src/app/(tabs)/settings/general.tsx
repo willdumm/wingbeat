@@ -19,7 +19,7 @@ import {
   type GeneralFields, type GeneralSettingsRequest,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { onMapViewPicked } from '@/lib/map-view-pick';
 import { Placeholder } from '@/lib/placeholder';
@@ -33,7 +33,7 @@ export default function GeneralScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can change these settings." />;
+  if (!isAdmin(bootstrap)) return <Placeholder text="Only an admin can change these settings." />;
   return <GeneralForm client={client} instance={bootstrap.instance} />;
 }
 
@@ -85,8 +85,8 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
   // The duty log's dates and times are stored in the operator's timezone, so a new one re-reads
   // them: ask first when there are any, as the web does.
   const save = () => body && run(SAVE_FAILED, async () => {
-    const ask = body.timezone !== instance.timezone &&
-      timezoneChangeWarning(instance.timezone, body.timezone, await getDutyRecordCounts(client));
+    const ask = body.timezone !== initial.timezone &&
+      timezoneChangeWarning(initial.timezone, body.timezone, await getDutyRecordCounts(client));
     if (ask) confirmDestructive(run, 'Change the Timezone?', ask, 'Change', SAVE_FAILED, () => commit(body));
     else await commit(body);
   });

@@ -4,11 +4,8 @@
  */
 import type { ReactNode } from 'react';
 import { HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
-const FOOTNOTE = font({ textStyle: 'footnote' });
 
 export function DetailRow({ title, detail, trailing }: { title: string; detail?: string; trailing?: ReactNode }) {
   return (

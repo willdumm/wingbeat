@@ -8,6 +8,9 @@ import Svg, { Path, Rect } from 'react-native-svg';
 import { toQR } from 'toqr';
 
 const QUIET = 4;
+// Fixed, not theme tokens: a code must be dark on light to scan, in either theme.
+const QR_LIGHT = '#fff';
+const QR_DARK = '#000';
 
 export function QrCode({ text, size = 200 }: { text: string; size?: number }) {
   // toqr's modules are row-major, 1 for dark, in a square.
@@ -23,8 +26,8 @@ export function QrCode({ text, size = 200 }: { text: string; size?: number }) {
   const extent = n + 2 * QUIET;
   return (
     <Svg width={size} height={size} viewBox={`0 0 ${extent} ${extent}`} accessibilityLabel="QR code">
-      <Rect width={extent} height={extent} fill="#fff" />
-      <Path d={d} fill="#000" />
+      <Rect width={extent} height={extent} fill={QR_LIGHT} />
+      <Path d={d} fill={QR_DARK} />
     </Svg>
   );
 }

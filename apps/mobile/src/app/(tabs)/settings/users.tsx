@@ -9,8 +9,8 @@ import { Fragment } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { deleteInvite, deleteUser, getInvites, getUsers, type Invite, type User } from '@wingbeat/core/api/users';
-import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDeleteQuestion, userDetail, userEditable } from '@wingbeat/core/settings';
+import { deleteInvite, getInvites, getUsers, type Invite, type User } from '@wingbeat/core/api/users';
+import { inviteDetail, inviteLinkTitle, invitePath, userDeletable, userDetail, userEditable } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { origin } from '@/lib/api';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
@@ -18,7 +18,8 @@ import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { DeleteItem, EditItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
-import { confirmDestructive, useBusy } from '@/lib/use-busy';
+import { useBusy } from '@/lib/use-busy';
+import { useUserActions } from '@/lib/user-actions';
 import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 export default function UsersScreen() {
@@ -26,6 +27,7 @@ export default function UsersScreen() {
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
+  const userActions = useUserActions(run);
   // A viewer, here by a stale link, is shown why there's nothing, without asking for it.
   const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
@@ -42,11 +44,7 @@ export default function UsersScreen() {
     params: { url: origin(active.host) + invitePath(i), title: inviteLinkTitle({ name: i.invited_name }, false) },
   });
 
-  const removeUser = (u: User) => confirmDestructive(run, 'Remove User?', userDeleteQuestion(u), 'Remove', 'Couldn’t remove the user',
-    async () => {
-      await deleteUser(client, u.id);
-      await users.reload();
-    });
+  const removeUser = (u: User) => userActions.remove(u, users.reload);
   // As the web's, without asking: an invite is made again in a moment.
   const revoke = (i: Invite) => run('Couldn’t revoke the invite', async () => {
     await deleteInvite(client, i.id);

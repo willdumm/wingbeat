@@ -9,7 +9,7 @@ import { Form, Host, HStack, RNHostView, Section, ShareLink, Spacer, Text } from
 import { font, textSelection } from '@expo/ui/swift-ui/modifiers';
 import { CopyButton } from '@/lib/copy-button';
 import { copyText } from '@/lib/clipboard';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalPlaceholder } from '@/lib/placeholder';
 import { QrCode } from '@/lib/qr-code';
 import { stringParam } from '@/lib/route-params';
 
@@ -17,7 +17,7 @@ export default function LinkScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const url = stringParam(params.url), title = stringParam(params.title) ?? undefined, footer = stringParam(params.footer);
-  if (!url) return <Placeholder />;
+  if (!url) return <ModalPlaceholder />;
   return (
     <>
       <Stack.Toolbar placement="right">

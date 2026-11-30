@@ -11,7 +11,7 @@ import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { patchSettings } from '@wingbeat/core/api/settings';
 import { SETUP_GUIDE_ABOUT, setupDismissRequest, type SetupStep, type SetupStepState } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { Placeholder } from '@/lib/placeholder';
 import { useTokens } from '@/lib/theme';
@@ -40,7 +40,7 @@ export default function GetStartedScreen() {
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
   const steps = useSetupSteps(true);
-  if (bootstrap && bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can set up the instance." />;
+  if (bootstrap && !isAdmin(bootstrap)) return <Placeholder text="Only an admin can set up the instance." />;
   if (!steps || !client) return <Placeholder />;
 
   const hide = () => run('Couldn’t hide the checklist', async () => {

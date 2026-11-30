@@ -26,7 +26,7 @@ export interface EditorRegion {
   name: string;
   /** The vertices in order, not closed; null for a region the editor can't change (`shape` says why). */
   ring: string[] | null;
-  shape?: 'MultiPolygon' | 'Polygon with holes';
+  shape?: 'MultiPolygon' | 'Polygon with holes' | 'Fewer than 3 corners';
 }
 
 /** One region as GET /api/regions gives it. */
@@ -41,8 +41,9 @@ export const REGION_DRAW_HINT = 'Place the region’s corners. One placed on an 
 /** Next to a region whose vertices other regions share. */
 export const REGION_SHARED_HINT = 'Orange corners are shared with the regions next to this one, and move with them.';
 
-/** A region with a null ring (a MultiPolygon, or a Polygon with holes) can't be selected. */
-export const REGION_NOT_EDITABLE = 'This region has more than one ring (a MultiPolygon, or holes): change it by exporting and importing GeoJSON.';
+/** A region with a null ring (a MultiPolygon, a Polygon with holes, or fewer than 3 corners) can't be selected. */
+export const REGION_NOT_EDITABLE = 'This region isn’t one ring of 3 or more corners (a MultiPolygon, holes, or too few corners): ' +
+  'change it by exporting and importing GeoJSON.';
 
 /** A ring can't lose a vertex below three. */
 export const REGION_MIN_VERTICES = 'A region needs at least 3 corners.';
@@ -123,8 +124,18 @@ export class RegionTopology {
         ring.push(pid);
         this.users.get(pid)!.add(lid);
       }
-      // A point repeated in a row (to 1e-7°) is one vertex.
-      this.regions.push({ lid, dbId, name, ring: dedupeRing(ring) });
+      // A point repeated in a row (to 1e-7°) is one vertex. Fewer than three left isn't a
+      // ring the editor can keep valid: kept, but not editable, as a MultiPolygon is.
+      const deduped = dedupeRing(ring);
+      if (deduped.length < 3) {
+        for (const pid of ring) {
+          this.users.get(pid)?.delete(lid);
+          this.dropIfUnused(pid);
+        }
+        this.regions.push({ lid, dbId, name, ring: null, shape: 'Fewer than 3 corners' });
+        continue;
+      }
+      this.regions.push({ lid, dbId, name, ring: deduped });
     }
   }
 
@@ -298,6 +309,7 @@ export class RegionTopology {
    * saved). Not while a save is out: a create in it would leave the region on the server.
    */
   removeRegion(lid: string): void {
+    if (this.saving) throw new Error('A save is out: wait for it before removing a region.');
     const region = this.region(lid)!;
     for (const pid of region.ring ?? []) {
       this.users.get(pid)?.delete(lid);

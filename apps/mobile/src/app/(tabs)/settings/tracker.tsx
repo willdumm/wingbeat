@@ -22,7 +22,7 @@ import {
   trackerCreateQuestion, trackerCreateRequest, trackerTypeName, trackerUpdateRequest, trackerUrlHelp, type TrackerFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
@@ -35,7 +35,7 @@ export default function TrackerScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can edit trackers." />;
+  if (!isAdmin(bootstrap)) return <Placeholder text="Only an admin can edit trackers." />;
   const { aircraft, pilots } = bootstrap;
   if (id == null) return <NewTrackerForm client={client} aircraft={aircraft} pilots={pilots} tz={bootstrap.instance.timezone} />;
   const tracker = bootstrap.trackers.find((t) => t.id === id && !t.deleted);

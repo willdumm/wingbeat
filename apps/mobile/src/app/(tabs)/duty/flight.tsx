@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
-import { apiErrorMessage } from '@wingbeat/core/api/client';
 import { deleteFlightCorrection, saveFlightCorrection, setFlightFlags, updateManualFlight } from '@wingbeat/core/api/corrections';
 import { getNamedPoints } from '@wingbeat/core/api/named-points';
 import {
@@ -18,7 +17,7 @@ import { FLAG_LABELS } from '@/lib/flight-selection';
 import { useFlights } from '@/lib/flights-context';
 import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
-import { askConfirm } from '@/lib/use-busy';
+import { askConfirm, useBusy } from '@/lib/use-busy';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
 // Where a removed flight still shows, to be restored.
@@ -57,7 +56,7 @@ export default function FlightFormScreen() {
   const [fill, setFill] = useState(0);
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [placesFailed, setPlacesFailed] = useState(false);
-  const [saving, setSaving] = useState(false);
+  const [saving, run] = useBusy();
 
   useEffect(() => {
     if (!client) return;
@@ -98,18 +97,11 @@ export default function FlightFormScreen() {
 
   // Runs a write and closes the form. Closed whatever the refresh does, so a failed one
   // can't invite a second save (a duplicate flight); the next refresh catches up.
-  const write = async (fn: () => Promise<unknown>, failed: string) => {
-    setSaving(true);
-    let saved = false;
-    try {
-      saved = await withConflict(tz, reloadFlight, fn);
-    } catch (err) {
-      Alert.alert(failed, apiErrorMessage(err, 'Something went wrong.'));
-    }
-    if (!saved) { setSaving(false); return; }
+  const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
+    if (!await withConflict(tz, reloadFlight, fn)) return;
     router.back();
     store.refresh().catch(() => {});
-  };
+  });
 
   const save = async () => {
     const v = readFlightForm(tz, fields, target);

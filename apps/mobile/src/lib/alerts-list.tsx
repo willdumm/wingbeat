@@ -5,12 +5,10 @@
  * (docs/mobile-design-principles.md, 2).
  */
 import { Button, Form, HStack, Host, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 import { alertText, type Alert } from '@wingbeat/core/alerts';
 import { useTokens } from './theme';
 
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
 export function AlertsList({ alerts, onPress, footer }: {
   alerts: Alert[];
@@ -29,7 +27,7 @@ export function AlertsList({ alerts, onPress, footer }: {
           color={alert.urgency === 'immediate' ? t['danger'] : t['warning-fg']} />
         <VStack alignment="leading" spacing={2}>
           <Text modifiers={[PRIMARY]}>{text}</Text>
-          {!!detail && <Text modifiers={[font({ textStyle: 'footnote' }), SECONDARY]}>{detail}</Text>}
+          {!!detail && <Text modifiers={[FOOTNOTE, SECONDARY]}>{detail}</Text>}
         </VStack>
         <Spacer />
         {action && <Image systemName="chevron.right" size={13} color={t['text-faint']} />}

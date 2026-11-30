@@ -13,7 +13,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { createPilot, updatePilot, type Pilot } from '@wingbeat/core/api/pilots';
 import { pilotNameRequest } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { useDutyTab } from '@/lib/duty-tab';
 import { usePilotActions } from '@/lib/pilot-actions';
 import { Placeholder } from '@/lib/placeholder';
@@ -27,7 +27,7 @@ export default function PilotScreen() {
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
   if (!bootstrap || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can edit pilots." />;
+  if (!isAdmin(bootstrap)) return <Placeholder text="Only an admin can edit pilots." />;
   const pilot = id == null ? null : bootstrap.pilots.find((p) => p.id === id);
   if (pilot === undefined) return <Placeholder text="This pilot isn’t on the server any more." />;
   // Mounted once the pilot is known, so the name field starts with their name.

@@ -75,6 +75,9 @@ describe('the aircraft page’s meter forms', () => {
       '(currently 1.000). Update the correction factor?');
     assert.equal(m.CORRECTION_FACTOR_RANGE, 'Enter a value between 0.1 and 3.0');
     assert.equal(m.meterNotRecorded('hobbs'), 'Hobbs not recorded');
+    assert.equal(m.meterHours(1234.66), '1234.7 hr');
+    assert.equal(m.meterEstimateText(12), '~12.0 hr');
+    assert.equal(m.meterEstimateText(null), 'N/A');
     // None outside what can be set: a reading below the last (a new meter), or one far above it.
     assert.equal(m.correctionProposal(1000, recordedAt, 990, 'N1', [flight(2)]), null);
     assert.equal(m.correctionProposal(1000, recordedAt, 1007, 'N1', [flight(2)]), null);

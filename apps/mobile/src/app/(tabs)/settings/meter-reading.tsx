@@ -17,10 +17,10 @@ import {
 } from '@wingbeat/core/maintenance';
 import { tzLocalToEpoch, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from '@/lib/date-pickers';
 import { useAllFlights } from '@/lib/flights-context';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
 import { useBusy } from '@/lib/use-busy';
 import { nowSeconds, useNow } from '@/lib/use-now';
@@ -31,10 +31,10 @@ export default function MeterReadingScreen() {
   const meter = stringParam(params.meter);
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can record a reading." />;
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!isAdmin(bootstrap)) return <ModalPlaceholder text="Only an admin can record a reading." />;
   const aircraft = bootstrap.aircraft.find((a) => a.tail_number === tail);
-  if (!aircraft || !isMeter(meter)) return <Placeholder text="This aircraft isn’t on the server any more." />;
+  if (!aircraft || !isMeter(meter)) return <ModalPlaceholder text="This aircraft isn’t on the server any more." />;
   return <ReadingForm client={client} aircraft={aircraft} meter={meter} tz={bootstrap.instance.timezone} />;
 }
 
@@ -83,9 +83,7 @@ function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircr
   return (
     <>
       <Stack.Screen options={{ title: `${name} Reading` }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || value === null || !flights} onPress={save}>Save</Stack.Toolbar.Button>
       </Stack.Toolbar>

@@ -13,7 +13,7 @@ import { mapColorsAbout } from '@wingbeat/core/map-style';
 import {
   BASEMAPS_ABOUT, DELETE_ACCOUNT_KEEPS, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
   MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, PUSHOVER_ABOUT, REGIONS_ABOUT,
-  tileUrlHint, TRACKER_TYPES, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  SETTINGS_SCOPE_CAPTIONS, tileUrlHint, TRACKER_TYPES, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -58,13 +58,13 @@ const TRACKER_URL_HELP: Record<string, string> = Object.fromEntries(Object.entri
 
 // Who a settings page's changes reach: the sidebar groups its pages by this, and each
 // page repeats it as a tag under its title, so it's clear on a page opened from a link too.
-type SettingsScope = 'browser' | 'account' | 'instance';
+type SettingsScope = keyof typeof SETTINGS_SCOPE_CAPTIONS;
 
 const SCOPES: Record<SettingsScope, { label?: string; caption: string; icon: string }> = {
-  browser: { label: 'This browser', caption: 'Saved on this device only', icon: 'monitor' },
-  account: { label: 'Your account', caption: 'Follows you to every device', icon: 'circle-user-round' },
+  browser: { label: 'This browser', caption: SETTINGS_SCOPE_CAPTIONS.browser, icon: 'monitor' },
+  account: { label: 'Your account', caption: SETTINGS_SCOPE_CAPTIONS.account, icon: 'circle-user-round' },
   // The instance's is labelled with its name (scopeLabel).
-  instance: { caption: 'Shared by everyone here; admins make changes', icon: 'building-2' },
+  instance: { caption: SETTINGS_SCOPE_CAPTIONS.instance, icon: 'building-2' },
 };
 
 /** A scope's label as HTML. The instance's is its name, in a span the script renames after a

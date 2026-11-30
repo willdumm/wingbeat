@@ -98,6 +98,15 @@ export function timezoneChangeWarning(from: string, to: string, counts: DutyReco
     'Change the timezone to ' + to + ' anyway?';
 }
 
+// ── The Settings groups ──
+
+/** Who each group's pages' changes reach: the web sidebar's captions, the app's section footers. */
+export const SETTINGS_SCOPE_CAPTIONS = {
+  browser: 'Saved on this device only',
+  account: 'Follows you to every device',
+  instance: 'Shared by everyone here; admins make changes',
+} as const;
+
 // ── General: the instance's name, timezone and default map view ──
 
 /** The General page's fields as typed (the coordinates and zoom as their inputs' text). */
@@ -352,7 +361,9 @@ export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode
  * The tracker types, by `type`: the name shown for it, and how to find its feed URL (steps, then
  * a note). InReach is the only one, so it's what a new tracker is.
  */
-export const TRACKER_TYPES: Readonly<Record<string, { name: string; urlSteps: readonly string[]; urlNote: string }>> = {
+interface TrackerTypeInfo { name: string; urlSteps: readonly string[]; urlNote: string }
+
+export const TRACKER_TYPES = {
   inreach: {
     name: 'InReach',
     urlSteps: [
@@ -364,15 +375,20 @@ export const TRACKER_TYPES: Readonly<Record<string, { name: string; urlSteps: re
     ],
     urlNote: 'If you have a professional account or LiveTrack, see the Garmin documentation or contact the site admin.',
   },
-};
-export const NEW_TRACKER_TYPE = 'inreach';
+} as const satisfies Readonly<Record<string, TrackerTypeInfo>>;
+export type TrackerType = keyof typeof TRACKER_TYPES;
+export const NEW_TRACKER_TYPE: TrackerType = 'inreach';
+
+/** A tracker's type as the server sends it (any string: a newer server's may be unknown here). */
+const trackerTypeInfo = (type: string): TrackerTypeInfo | undefined =>
+  Object.prototype.hasOwnProperty.call(TRACKER_TYPES, type) ? TRACKER_TYPES[type as TrackerType] : undefined;
 
 /** A tracker type's name, or the type itself for one this build doesn't know. */
-export const trackerTypeName = (type: string): string => TRACKER_TYPES[type]?.name ?? type;
+export const trackerTypeName = (type: string): string => trackerTypeInfo(type)?.name ?? type;
 
 /** How to find a tracker type's feed URL, as numbered lines of plain text ('' for an unknown type). */
 export function trackerUrlHelp(type: string): string {
-  const t = TRACKER_TYPES[type];
+  const t = trackerTypeInfo(type);
   return t ? [...t.urlSteps.map((s, i) => `${i + 1}. ${s}`), t.urlNote].join('\n') : '';
 }
 
@@ -1043,6 +1059,23 @@ export interface SetupData {
   invites: number;
   webhooks: number;
 }
+
+/** The lists the checklist counts, as fetched: null for one that couldn't be, which counts as nothing there. */
+export interface SetupLists {
+  regions: { features: unknown[] } | null;
+  namedPoints: { features: unknown[] } | null;
+  users: { users: unknown[] } | null;
+  invites: { invites: unknown[] } | null;
+  webhooks: { webhooks: unknown[] } | null;
+}
+
+/** SetupData's counts, from the lists. */
+export const setupCounts = (l: SetupLists): Pick<SetupData, 'places' | 'users' | 'invites' | 'webhooks'> => ({
+  places: (l.regions?.features.length ?? 0) + (l.namedPoints?.features.length ?? 0),
+  users: l.users?.users.length ?? 0,
+  invites: l.invites?.invites.length ?? 0,
+  webhooks: l.webhooks?.webhooks.length ?? 0,
+});
 
 /** Whether the checklist is hidden (the setting the Hide button saves, and Show clears). */
 export const setupDismissed = (settings: Record<string, string> | null): boolean => settings?.setup_dismissed === '1';

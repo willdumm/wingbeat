@@ -9,7 +9,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import Svg, { ClipPath, Defs, G, Line, Path, Rect, Text as SvgText } from 'react-native-svg';
 import {
-  streamBandPaths, streamBucketAt, streamBucketSpan, streamBucketValues, streamXTicks, streamYTicks,
+  STREAM_BAND_OPACITY, streamBandPaths, streamBucketAt, streamBucketSpan, streamBucketValues, streamXTicks, streamYTicks,
   type PlotRect, type StreamModel, type StreamOptions,
 } from '@wingbeat/core/streamgraph';
 import { px, useTokens } from './theme';
@@ -61,7 +61,7 @@ export function StreamChart({ model, opts }: { model: StreamModel; opts: StreamO
             </Defs>
             <G clipPath="url(#stream-plot)">
               {bands.flatMap((paths, ri) => paths.map((d, k) => (
-                <Path key={`${model.series[ri].name}-${k}`} d={d} fill={model.series[ri].color} fillOpacity={0.82} />
+                <Path key={`${model.series[ri].name}-${k}`} d={d} fill={model.series[ri].color} fillOpacity={STREAM_BAND_OPACITY} />
               )))}
             </G>
             {span && <Rect x={span.left} y={plot.top} width={span.width} height={plot.height} fill={t['text-primary']} fillOpacity={0.12} />}

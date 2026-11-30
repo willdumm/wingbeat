@@ -20,7 +20,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import {
   CORRECTION_FACTOR_RANGE, correctionFactorInput, correctionFactorRequest, estimatedMeter, maintenanceBadge, maintenanceItemDeleteQuestion,
-  maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, METER_NAMES, type MaintenanceItem, type Meter,
+  maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, meterEstimateText, meterHours, METER_NAMES, type MaintenanceItem, type Meter,
 } from '@wingbeat/core/maintenance';
 import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
@@ -180,9 +180,9 @@ function MeterSection({ meter, aircraft, flights, tz, onSave }: {
     <Section title={`${METER_NAMES[meter]} Time`}
       footer={<Text>The estimate adds this aircraft’s flight hours since the reading, times the correction factor.</Text>}>
       <LabeledContent label="Recorded">
-        <Text>{value.toFixed(1) + ' hr' + (recordedAt ? ' · ' + tzShortDate(unixToTzDateStr(tz, recordedAt)) : '')}</Text>
+        <Text>{meterHours(value) + (recordedAt ? ' · ' + tzShortDate(unixToTzDateStr(tz, recordedAt)) : '')}</Text>
       </LabeledContent>
-      <LabeledContent label="Estimated Now"><Text>{flights ? (estimate !== null ? '~' + estimate.toFixed(1) + ' hr' : 'N/A') : '…'}</Text></LabeledContent>
+      <LabeledContent label="Estimated Now"><Text>{flights ? meterEstimateText(estimate) : '…'}</Text></LabeledContent>
       {onSave
         ? <Button onPress={editFactor}><LabeledContent label="Correction Factor"><Text>{factor.toFixed(3)}</Text></LabeledContent></Button>
         : <LabeledContent label="Correction Factor"><Text>{factor.toFixed(3)}</Text></LabeledContent>}

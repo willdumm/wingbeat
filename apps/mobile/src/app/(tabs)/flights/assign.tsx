@@ -8,7 +8,7 @@ import { errorText } from '@/lib/api';
 import { ChoicePicker } from '@/lib/choice-list';
 import { useFlights } from '@/lib/flights-context';
 import { assignmentChoices, assignmentRequest } from '@/lib/flights';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
@@ -28,11 +28,7 @@ export default function AssignScreen() {
   const [pilot, setPilot] = useState<number | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
-  const cancel = (
-    <Stack.Toolbar placement="left">
-      <Stack.Toolbar.Button disabled={saving} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-    </Stack.Toolbar>
-  );
+  const cancel = <ModalCancel disabled={saving} />;
   if (!tab.ready || !client || !store) return <>{cancel}<Placeholder /></>;
   if (!tab.isAdmin) return <>{cancel}<Placeholder text="Only an admin can edit assignments." /></>;
   if (!flight) return <>{cancel}<Placeholder text="This flight isn’t in the list any more." /></>;

@@ -15,10 +15,10 @@ import { geocodeTracker, importTrackerHistory, type Tracker } from '@wingbeat/co
 import { importDefaultFrom, importWindows, runTrackerImport, TRACKER_IMPORT_ABOUT, trackerImportWarning } from '@wingbeat/core/settings';
 import { unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalPlaceholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { nowSeconds, useNow } from '@/lib/use-now';
 
@@ -26,10 +26,10 @@ export default function TrackerImportScreen() {
   const id = useIntParam('id');
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can import a tracker’s history." />;
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!isAdmin(bootstrap)) return <ModalPlaceholder text="Only an admin can import a tracker’s history." />;
   const tracker = bootstrap.trackers.find((t) => t.id === id && !t.deleted);
-  if (!tracker) return <Placeholder text="This tracker isn’t on the server any more." />;
+  if (!tracker) return <ModalPlaceholder text="This tracker isn’t on the server any more." />;
   const warning = trackerImportWarning(tracker, { aircraft: bootstrap.aircraft, pilots: bootstrap.pilots });
   return <ImportForm client={client} tracker={tracker} tz={bootstrap.instance.timezone} warning={warning} />;
 }
@@ -71,7 +71,6 @@ function ImportForm({ client, tracker, tz, warning }: { client: ApiClient; track
 
   return (
     <>
-      <Stack.Screen options={{ title: 'Import History' }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" onPress={() => router.back()}>Done</Stack.Toolbar.Button>
       </Stack.Toolbar>

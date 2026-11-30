@@ -6,19 +6,19 @@
  * step left (use-setup-steps.ts). A page the app hasn't built yet is left out.
  */
 import { useRouter } from 'expo-router';
-import { Button, ContextMenu, Form, HStack, Host, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { disabled, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
+import { Button, ContextMenu, Form, Host, Image, Section, Text } from '@expo/ui/swift-ui';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
+import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings';
 import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
+import { DetailRow } from '@/lib/detail-row';
 import { useDutyTab } from '@/lib/duty-tab';
 import type { Account } from '@/lib/accounts';
 import { SettingsLink } from '@/lib/settings-link';
 import { useTokens } from '@/lib/theme';
 import { useBusy } from '@/lib/use-busy';
 import { useSetupSteps } from '@/lib/use-setup-steps';
-
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
 const accountTitle = (a: Account) => a.appName ?? a.host;
 // The user's name too, since an instance can have several of the phone's accounts.
@@ -34,6 +34,8 @@ export default function SettingsScreen() {
   const { confirmSignOut } = useAccountActions(run);
   const setupSteps = useSetupSteps(false);
   const signedIn = !!active && !active.signedOut;
+  // The server's word on the role, as the pages check it, not the copy saved at sign-in.
+  const admin = isAdmin(useBootstrap().bootstrap);
 
   return (
     <Host style={{ flex: 1 }}>
@@ -47,14 +49,8 @@ export default function SettingsScreen() {
               </ContextMenu.Items>
               <ContextMenu.Trigger>
                 <Button onPress={() => setActive(a.id)}>
-                  <HStack>
-                    <VStack alignment="leading" spacing={2}>
-                      <Text modifiers={[PRIMARY]}>{accountTitle(a)}</Text>
-                      <Text modifiers={[font({ textStyle: 'footnote' }), SECONDARY]}>{accountDetail(a)}</Text>
-                    </VStack>
-                    <Spacer />
-                    {a.id === active?.id && <Image systemName="checkmark" color={t['accent']} />}
-                  </HStack>
+                  <DetailRow title={accountTitle(a)} detail={accountDetail(a)}
+                    trailing={a.id === active?.id ? <Image systemName="checkmark" color={t['accent']} /> : undefined} />
                 </Button>
               </ContextMenu.Trigger>
             </ContextMenu>
@@ -62,8 +58,8 @@ export default function SettingsScreen() {
           <Button label="Add Account" onPress={() => router.push('/add-account')} />
         </Section>
 
-        {/* The web's scope captions (SCOPES in src/shared/settings.ts) as the footers. */}
-        <Section title="This Device" footer={<Text>Saved on this phone only.</Text>}>
+        {/* The web's scope captions as the footers. */}
+        <Section title="This Device" footer={<Text>{SETTINGS_SCOPE_CAPTIONS.browser + '.'}</Text>}>
           <SettingsLink title="Appearance" systemImage="paintpalette" onPress={() => router.push('/settings/appearance')} />
           {/* A signed-out account has no flight store to clear. */}
           {signedIn && <SettingsLink title="Storage" systemImage="internaldrive" onPress={() => router.push('/settings/storage')} />}
@@ -71,7 +67,7 @@ export default function SettingsScreen() {
         </Section>
 
         {active && (
-          <Section title="Your Account" footer={<Text>Follows you to every device.</Text>}>
+          <Section title="Your Account" footer={<Text>{SETTINGS_SCOPE_CAPTIONS.account + '.'}</Text>}>
             <SettingsLink title="Account" systemImage="person.crop.circle" onPress={() => router.push('/settings/account')} />
             {/* The duty log's home while its tab is hidden (duty-tab.ts). */}
             {signedIn && !dutyTab.shown && (
@@ -81,26 +77,26 @@ export default function SettingsScreen() {
         )}
 
         {signedIn && (
-          <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes.</Text>}>
+          <Section title={accountTitle(active)} footer={<Text>{SETTINGS_SCOPE_CAPTIONS.instance + '.'}</Text>}>
             {setupSteps && (
               <SettingsLink title="Get Started" systemImage="checklist" onPress={() => router.push('/settings/get-started')} />
             )}
-            {active.user.role === 'admin' && (
+            {admin && (
               <SettingsLink title="General" systemImage="gearshape" onPress={() => router.push('/settings/general')} />
             )}
             <SettingsLink title="Aircraft" systemImage="airplane" onPress={() => router.push('/settings/aircraft')} />
             <SettingsLink title="Pilots" systemImage="person.2" onPress={() => router.push('/settings/pilots')} />
             <SettingsLink title="Trackers" systemImage="antenna.radiowaves.left.and.right" onPress={() => router.push('/settings/trackers')} />
-            {active.user.role === 'admin' && (
+            {admin && (
               <SettingsLink title="Users" systemImage="person.3" onPress={() => router.push('/settings/users')} />
             )}
-            {active.user.role === 'admin' && (
+            {admin && (
               <SettingsLink title="Duty Limits" systemImage="scalemass" onPress={() => router.push('/settings/duty-limits')} />
             )}
-            {active.user.role === 'admin' && (
+            {admin && (
               <SettingsLink title="Notifications" systemImage="bell" onPress={() => router.push('/settings/notifications')} />
             )}
-            {active.user.role === 'admin' && (
+            {admin && (
               <SettingsLink title="Map Content" systemImage="map" onPress={() => router.push('/settings/map-content')} />
             )}
             <SettingsLink title="Export Flights" systemImage="square.and.arrow.up" onPress={() => router.push('/settings/export-flights')} />

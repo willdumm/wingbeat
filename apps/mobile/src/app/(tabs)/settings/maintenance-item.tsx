@@ -16,10 +16,10 @@ import {
 } from '@wingbeat/core/maintenance';
 import { unixToTzDateStr } from '@wingbeat/core/time';
 import { useAircraftActions } from '@/lib/aircraft-actions';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
 import { useBusy } from '@/lib/use-busy';
 import { nowSeconds } from '@/lib/use-now';
@@ -29,12 +29,12 @@ export default function MaintenanceItemScreen() {
   const tail = stringParam(params.tail);
   const id = stringParam(params.id);
   const { bootstrap } = useBootstrap();
-  if (!bootstrap?.instance) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can edit the maintenance schedule." />;
+  if (!bootstrap?.instance) return <ModalPlaceholder />;
+  if (!isAdmin(bootstrap)) return <ModalPlaceholder text="Only an admin can edit the maintenance schedule." />;
   const aircraft = bootstrap.aircraft.find((a) => a.tail_number === tail);
-  if (!aircraft) return <Placeholder text="This aircraft isn’t on the server any more." />;
+  if (!aircraft) return <ModalPlaceholder text="This aircraft isn’t on the server any more." />;
   const item = id == null ? undefined : aircraft.maintenance_schedule?.find((it) => it.id === id);
-  if (id != null && !item) return <Placeholder text="This maintenance item isn’t on the server any more." />;
+  if (id != null && !item) return <ModalPlaceholder text="This maintenance item isn’t on the server any more." />;
   return <ItemForm aircraft={aircraft} item={item} tz={bootstrap.instance.timezone} />;
 }
 
@@ -90,9 +90,7 @@ function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: Maintenan
   return (
     <>
       <Stack.Screen options={{ title: item ? 'Maintenance Item' : 'New Maintenance Item' }} />
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || !!problem} onPress={submit}>{item ? 'Save' : 'Add'}</Stack.Toolbar.Button>
       </Stack.Toolbar>

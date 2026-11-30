@@ -12,7 +12,7 @@
 import { useMemo, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { DisclosureGroup, Form, HStack, Host, Section, Spacer, Text } from '@expo/ui/swift-ui';
-import { font, foregroundStyle, monospacedDigit } from '@expo/ui/swift-ui/modifiers';
+import { monospacedDigit } from '@expo/ui/swift-ui/modifiers';
 import {
   ACCOUNTING_NO_COMPLETED, ACCOUNTING_NO_FLIGHTS, accountingHoursLabel, accountingMonthLabel, accountingMonths, accountingOverall, accountingRegionRows,
   type AccountingRegionRow, type AccountingTotals,
@@ -26,9 +26,9 @@ import { FilterToolbarButton } from '@/lib/filter-button';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
 import { SettingsLink } from '@/lib/settings-link';
+import { FOOTNOTE, SECONDARY } from '@/lib/text-styles';
 import { useLoaded } from '@/lib/use-loaded';
 
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 
 const pct = (p: number | null) => (p === null ? '' : ` (${p}%)`);
 const stopsLabel = (n: number) => plural(n, 'stop', 'stops');
@@ -65,7 +65,7 @@ function AccountingSections({ tz, regions, flights, filtered }: { tz: string; re
               <HStack>
                 <Text>{accountingMonthLabel(m.key)}</Text>
                 <Spacer />
-                <Text modifiers={[font({ textStyle: 'footnote' }), monospacedDigit(), SECONDARY]}>{totalsDetail(m)}</Text>
+                <Text modifiers={[FOOTNOTE, monospacedDigit(), SECONDARY]}>{totalsDetail(m)}</Text>
               </HStack>
             </DisclosureGroup.Label>
             {accountingRegionRows(regions, m).map((row) => <RegionRow key={row.region} row={row} />)}

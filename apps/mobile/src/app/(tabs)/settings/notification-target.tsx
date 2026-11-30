@@ -12,9 +12,9 @@ import {
   WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES, webhookCreateRequest, type WebhookEvent, type WebhookType,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
-import { useBootstrap } from '@/lib/bootstrap-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker, ToggleSection } from '@/lib/choice-list';
-import { Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { NO_CAPS } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
 
@@ -32,8 +32,8 @@ export default function NotificationTargetScreen() {
   const keyField = useNativeState('');
   // Every event, as the web's form starts.
   const [events, setEvents] = useState<WebhookEvent[]>(() => WEBHOOK_EVENT_CHOICES.map((c) => c.value));
-  if (!bootstrap?.instance || !client) return <Placeholder />;
-  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can add a notification target." />;
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!isAdmin(bootstrap)) return <ModalPlaceholder text="Only an admin can add a notification target." />;
 
   const body = webhookCreateRequest({ type, url, pushoverUserKey, label, events });
   const add = () => body && run('Couldn’t add the target', async () => {
@@ -44,9 +44,7 @@ export default function NotificationTargetScreen() {
 
   return (
     <>
-      <Stack.Toolbar placement="left">
-        <Stack.Toolbar.Button disabled={busy} onPress={() => router.back()}>Cancel</Stack.Toolbar.Button>
-      </Stack.Toolbar>
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy || !body} onPress={add}>Add</Stack.Toolbar.Button>
       </Stack.Toolbar>

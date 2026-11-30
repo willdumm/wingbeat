@@ -8,13 +8,13 @@
  * the one flight; dotted when `trail` is set: a ground trail). The map runs under the status
  * bar, the header and the tab bar; along its top go a full-width bar (the status cards) or a
  * floating overlay (the day banner), and the tools (map-tools.tsx) at its bottom left, clear
- * of them and of a sheet over its bottom (a flight's details: map-sheet.tsx). The tools start with Layers, which picks the basemap and
- * toggles the overlays; picking a basemap resets the overlays to that basemap's defaults, as
- * on the web. Then Elevation (elevation-tool.tsx), which takes the map's taps while it's on,
- * then any the screen adds (Live's Fit all). With `followKey`, the map refits whenever it
- * changes, unless the user moved the map in the last few seconds, in which case it refits
- * once they stop. Each account keeps its choice, between launches too (prefs.ts), and the
- * Live tab and the flight detail share it.
+ * of them and of a sheet over its bottom (a flight's details: map-sheet.tsx). The tools start
+ * with Layers, which picks the basemap and toggles the overlays; picking a basemap resets the
+ * overlays to that basemap's defaults, as on the web. Then Elevation (elevation-tool.tsx),
+ * which takes the map's taps while it's on, then any the screen adds (Live's Fit all). With
+ * `followKey`, the map refits whenever it changes, unless the user moved the map in the last
+ * few seconds, in which case it refits once they stop. Each account keeps its choice, between
+ * launches too (prefs.ts), and the Live tab and the flight detail share it.
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
