@@ -18,6 +18,8 @@ type Ready = {
   tz: string;
   bootstrap: BootstrapResponse;
   flights: Flight[];
+  /** flights without each tracker's newest while it's still airborne (the store's getCompleted). */
+  completedFlights: Flight[];
   /** flights with the removed ones too, in start-time order. */
   flightsWithRemoved: Flight[];
   /**
@@ -44,6 +46,10 @@ export function useFlightsTab(): Ready | { ready: false } {
     [store, trackerIds.join(','), generation],
   );
   const flights = useMemo(() => flightsWithRemoved.filter((f) => !f.edit?.excluded), [flightsWithRemoved]);
+  const completedFlights = useMemo(
+    () => (store ? store.getCompleted(trackerIds) as Flight[] : []),
+    [store, trackerIds.join(','), generation],
+  );
   if (!loaded || !active || active.signedOut || handshake === 'server-too-old' || !bootstrap?.instance || !store) {
     return { ready: false };
   }
@@ -53,6 +59,7 @@ export function useFlightsTab(): Ready | { ready: false } {
     tz: bootstrap.instance.timezone,
     bootstrap,
     flights,
+    completedFlights,
     flightsWithRemoved,
     findFlight: (id, { includeRemoved = false } = {}) => (includeRemoved ? flightsWithRemoved : flights).find((f) => f.id === id)
       ?? allFlights(includeRemoved).find((f) => f.id === id) ?? null,

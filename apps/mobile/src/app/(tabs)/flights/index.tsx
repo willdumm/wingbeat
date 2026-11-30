@@ -4,6 +4,7 @@ import { emptyFilterState, matchesFlight } from '@wingbeat/core/filters';
 import { relativeTime } from '@wingbeat/core/time';
 import { useAppliedFilter, useFlightFilter } from '@/lib/flight-filter-context';
 import { EmptyState } from '@/lib/empty-state';
+import { FilterToolbarButton } from '@/lib/filter-button';
 import { FlightList } from '@/lib/flight-list';
 import { useFlights } from '@/lib/flights-context';
 import { flightDays, isFiltered } from '@/lib/flights';
@@ -36,8 +37,7 @@ export default function FlightsScreen() {
         <Stack.Toolbar.Button icon={alerts?.length ? 'bell.badge' : 'bell'}
           accessibilityLabel={alerts?.length ? alerts.length + (alerts.length === 1 ? ' alert' : ' alerts') : 'Alerts'}
           onPress={() => router.push('/flights/alerts')} />
-        <Stack.Toolbar.Button icon={filtered ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle'}
-          accessibilityLabel={filtered ? 'Filter (on)' : 'Filter'} onPress={() => router.push('/flights/filters')} />
+        <FilterToolbarButton filtered={filtered} onPress={() => router.push('/flights/filters')} />
       </Stack.Toolbar>
       <FlightList
         days={days}

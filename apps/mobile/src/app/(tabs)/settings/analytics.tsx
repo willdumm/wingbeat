@@ -12,26 +12,19 @@ import { DisclosureGroup, Form, HStack, Host, Section, Spacer, Text } from '@exp
 import { font, foregroundStyle, monospacedDigit } from '@expo/ui/swift-ui/modifiers';
 import {
   ACCOUNTING_NO_COMPLETED, ACCOUNTING_NO_FLIGHTS, accountingHoursLabel, accountingMonthLabel, accountingMonths, accountingOverall, accountingRegionRows,
-  type AccountingFlight, type AccountingRegionRow, type AccountingTotals,
+  type AccountingRegionRow, type AccountingTotals,
 } from '@wingbeat/core/accounting';
-import type { ApiClient } from '@wingbeat/core/api/client';
-import { getRegions } from '@wingbeat/core/api/regions';
-import { matchesFlight } from '@wingbeat/core/filters';
 import { plural } from '@wingbeat/core/format';
 import type { Regions } from '@wingbeat/core/regions';
+import { useAccounts } from '@/lib/accounts-context';
+import { loadAnalyticsRegions, useAnalyticsFlights, type CompletedFlight } from '@/lib/analytics';
 import { DetailRow, RowTag } from '@/lib/detail-row';
-import { useAppliedFilter } from '@/lib/flight-filter-context';
-import { isFiltered } from '@/lib/flights';
+import { FilterToolbarButton } from '@/lib/filter-button';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
-import { useFlightsTab } from '@/lib/use-flights-tab';
 import { useLoaded } from '@/lib/use-loaded';
-import { useNow } from '@/lib/use-now';
 
 const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
-
-// The schema leaves the coordinates unchecked; the web's page reads them as polygons too.
-const loadRegions = async (client: ApiClient) => ({ regions: (await getRegions(client)) as Regions });
 
 const pct = (p: number | null) => (p === null ? '' : ` (${p}%)`);
 const stopsLabel = (n: number) => plural(n, 'stop', 'stops');
@@ -45,69 +38,59 @@ function RegionRow({ row }: { row: AccountingRegionRow }) {
   return <DetailRow title={row.region} detail={`${hours} · ${stopsLabel(row.stops)}${pct(row.stopsPct)}`} />;
 }
 
+/** The Overall and Months sections; a month opens to its regions, one at a time. */
+function AccountingSections({ tz, regions, flights, filtered }: { tz: string; regions: Regions; flights: CompletedFlight[]; filtered: boolean }) {
+  const [openMonth, setOpenMonth] = useState<string | null>(null);
+  const overall = useMemo(() => accountingOverall(regions, flights), [regions, flights]);
+  const months = useMemo(() => accountingMonths(tz, regions, flights), [tz, regions, flights]);
+  return (
+    <>
+      <Section title="Overall" footer={filtered ? <Text>Only the flights the filter shows.</Text> : undefined}>
+        {overall ? (
+          <>
+            <DetailRow title="Total" trailing={<RowTag text={totalsDetail(overall)} />} />
+            {accountingRegionRows(regions, overall).map((row) => <RegionRow key={row.region} row={row} />)}
+          </>
+        ) : <Text modifiers={[SECONDARY]}>{ACCOUNTING_NO_COMPLETED}</Text>}
+      </Section>
+      <Section title="Months">
+        {months.length === 0 ? <Text modifiers={[SECONDARY]}>{ACCOUNTING_NO_FLIGHTS}</Text> : months.map((m) => (
+          <DisclosureGroup key={m.key} isExpanded={openMonth === m.key}
+            onIsExpandedChange={(open) => setOpenMonth(open ? m.key : null)}>
+            <DisclosureGroup.Label>
+              <HStack>
+                <Text>{accountingMonthLabel(m.key)}</Text>
+                <Spacer />
+                <Text modifiers={[font({ textStyle: 'footnote' }), monospacedDigit(), SECONDARY]}>{totalsDetail(m)}</Text>
+              </HStack>
+            </DisclosureGroup.Label>
+            {accountingRegionRows(regions, m).map((row) => <RegionRow key={row.region} row={row} />)}
+          </DisclosureGroup>
+        ))}
+      </Section>
+    </>
+  );
+}
+
 export default function AnalyticsScreen() {
   const router = useRouter();
-  const tab = useFlightsTab();
-  const now = useNow(60_000);
-  const tz = tab.ready ? tab.tz : null;
-  const applied = useAppliedFilter(tz, now);
-  const regions = useLoaded(loadRegions);
-  const [openMonth, setOpenMonth] = useState<string | null>(null);
+  const { active } = useAccounts();
+  const { tz, flights, filtered } = useAnalyticsFlights();
+  // Wrapped: LoadedRows reads a falsy result (null regions) as still loading.
+  const regions = useLoaded(loadAnalyticsRegions);
 
-  // The web's flightStore.getCompleted(activeTrackerIds), filtered.
-  const flights = useMemo(
-    () => (tz && tab.ready
-      ? tab.flights.filter((f): f is typeof f & AccountingFlight => f.end_time != null && matchesFlight(tz, f, applied))
-      : null),
-    [tz, tab.ready && tab.flights, applied],
-  );
-  const tables = useMemo(() => {
-    if (!tz || !flights || !regions.data) return null;
-    const r = regions.data.regions;
-    return { regions: r, overall: accountingOverall(r, flights), months: accountingMonths(tz, r, flights) };
-  }, [tz, flights, regions.data]);
-
-  if (!tab.ready) return <Placeholder />;
-  const filtered = isFiltered(applied);
+  if (!tz || !flights) return <Placeholder />;
   return (
     <>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon={filtered ? 'line.3.horizontal.decrease.circle.fill' : 'line.3.horizontal.decrease.circle'}
-          accessibilityLabel={filtered ? 'Filter (on)' : 'Filter'} onPress={() => router.push('/settings/filters')} />
+        <FilterToolbarButton filtered={filtered} onPress={() => router.push('/settings/filters')} />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form>
-          <Section title="Overall" footer={filtered ? <Text>Only the flights the filter shows.</Text> : undefined}>
-            <LoadedRows loaded={regions} what="the regions">
-              {() => {
-                const overall = tables?.overall;
-                if (!tables || !overall) return <Text modifiers={[SECONDARY]}>{ACCOUNTING_NO_COMPLETED}</Text>;
-                return (
-                  <>
-                    <DetailRow title="Total" trailing={<RowTag text={totalsDetail(overall)} />} />
-                    {accountingRegionRows(tables.regions, overall).map((row) => <RegionRow key={row.region} row={row} />)}
-                  </>
-                );
-              }}
-            </LoadedRows>
-          </Section>
-          {tables && (
-            <Section title="Months">
-              {tables.months.length === 0 ? <Text modifiers={[SECONDARY]}>{ACCOUNTING_NO_FLIGHTS}</Text> : tables.months.map((m) => (
-                <DisclosureGroup key={m.key} isExpanded={openMonth === m.key}
-                  onIsExpandedChange={(open) => setOpenMonth(open ? m.key : null)}>
-                  <DisclosureGroup.Label>
-                    <HStack>
-                      <Text>{accountingMonthLabel(m.key)}</Text>
-                      <Spacer />
-                      <Text modifiers={[font({ textStyle: 'footnote' }), monospacedDigit(), SECONDARY]}>{totalsDetail(m)}</Text>
-                    </HStack>
-                  </DisclosureGroup.Label>
-                  {accountingRegionRows(tables.regions, m).map((row) => <RegionRow key={row.region} row={row} />)}
-                </DisclosureGroup>
-              ))}
-            </Section>
-          )}
+          <LoadedRows loaded={regions} what="the regions">
+            {/* Keyed by account: another account's month doesn't open. */}
+            {(data) => <AccountingSections key={active?.id} tz={tz} regions={data.regions} flights={flights} filtered={filtered} />}
+          </LoadedRows>
         </Form>
       </Host>
     </>
