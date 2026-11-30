@@ -6,6 +6,7 @@ import { icon } from './icons';
 import { escapeHtml } from './html';
 import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
+import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
 import { flightEditorMarkup } from './flight-editor';
@@ -175,7 +176,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-zoom">Zoom</label>
-                      <input type="number" id="settings-tenant-zoom" min="1" max="20" step="any" autocomplete="off" />
+                      <input type="number" id="settings-tenant-zoom" min="${SETTING_NUMBER_RANGES.map_default_zoom[0]}" max="${SETTING_NUMBER_RANGES.map_default_zoom[1]}" step="any" autocomplete="off" />
                     </div>
                   </div>
                   <div class="settings-add-actions">
@@ -3530,7 +3531,7 @@ export function settingsModalScript(): string {
     function _populateTenantTimezoneSelect() {
       if (_tenantTzPopulated) return;
       const sel = document.getElementById('settings-tenant-timezone');
-      for (const tz of Intl.supportedValuesOf('timeZone')) {
+      for (const tz of timezoneChoices(Intl.supportedValuesOf('timeZone'), '')) {
         const opt = document.createElement('option');
         opt.value = tz;
         opt.textContent = tz;
@@ -3585,7 +3586,7 @@ export function settingsModalScript(): string {
       };
       const body = generalSettingsRequest(fields);
       if (!body) {
-        showStatus(generalSettingsProblem(fields));
+        showStatus(generalSettingsProblem(fields).message);
         return;
       }
       try {

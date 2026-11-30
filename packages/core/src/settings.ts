@@ -1,9 +1,8 @@
 /**
  * The settings page's logic: the tracker history import's month windows and default start
- * date, in operator days; the General page's request body, and the warning before its timezone
- * change moves the duty log's records (docs/mobile-app-plan.md, "Times and the operator's
- * timezone"); the Account page's device
- * and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
+ * date, in operator days; the General page's timezones, its request body, and the warning
+ * before its timezone change moves the duty log's records (docs/mobile-app-plan.md, "Times
+ * and the operator's timezone"); the Account page's device and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
  * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
  * page's rows, its forms' request bodies, what follows an edit, and the history import's run
  * and status lines. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
@@ -105,24 +104,45 @@ const GENERAL_NUMBERS = [
   ['zoom', 'map_default_zoom', 'The zoom'],
 ] as const;
 
-/** A number field's value, or NaN for a blank one (which Number() reads as 0). */
-const fieldNumber = (input: string): number => (input.trim() === '' ? NaN : Number(input));
+/**
+ * A number field's value, or NaN for a blank one (which Number() reads as 0). A decimal comma
+ * (a phone's keyboard in a comma locale) reads as a point.
+ */
+const fieldNumber = (input: string): number => (input.trim() === '' ? NaN : Number(input.replace(',', '.')));
+
+/** Why the General page's fields can't be saved, and the field that's why. */
+export interface GeneralSettingsProblem {
+  field: keyof GeneralFields;
+  message: string;
+}
 
 /**
  * Why the General page's fields can't be saved, as the server would refuse them (src/index.ts,
- * validateSetting), or null when they can.
+ * validateSetting), or null when they can. The first problem, in the page's order.
  */
-export function generalSettingsProblem(f: GeneralFields): string | null {
+export function generalSettingsProblem(f: GeneralFields): GeneralSettingsProblem | null {
   const name = f.name.trim();
-  if (!name) return 'Enter a name.';
-  if (name.length > APP_NAME_MAX_LENGTH) return 'The name can be at most ' + APP_NAME_MAX_LENGTH + ' characters.';
-  if (!f.timezone) return 'Choose a timezone.';
+  if (!name) return { field: 'name', message: 'Enter a name.' };
+  if (name.length > APP_NAME_MAX_LENGTH) return { field: 'name', message: 'The name can be at most ' + APP_NAME_MAX_LENGTH + ' characters.' };
+  if (!f.timezone) return { field: 'timezone', message: 'Choose a timezone.' };
   for (const [field, key, label] of GENERAL_NUMBERS) {
     const n = fieldNumber(f[field]);
     const [min, max] = SETTING_NUMBER_RANGES[key];
-    if (!Number.isFinite(n) || n < min || n > max) return label + ' must be a number from ' + min + ' to ' + max + '.';
+    if (!Number.isFinite(n) || n < min || n > max) return { field, message: label + ' must be a number from ' + min + ' to ' + max + '.' };
   }
   return null;
+}
+
+/**
+ * The General page's timezones: the runtime's IANA list (Intl.supportedValuesOf, which leaves
+ * out UTC, the instance's first timezone), with UTC, and the current one when the list doesn't
+ * have it (an alias, say), sorted.
+ */
+export function timezoneChoices(supported: readonly string[], current: string): string[] {
+  const zones = new Set(supported);
+  zones.add('UTC');
+  if (current) zones.add(current);
+  return [...zones].sort();
 }
 
 /** The General page's Save body, or null when generalSettingsProblem has a reason not to send it. */

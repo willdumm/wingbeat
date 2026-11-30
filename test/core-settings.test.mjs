@@ -80,14 +80,26 @@ describe('the General page’s Save', () => {
   test('nothing to send, and why: a blank or long name, no timezone, a blank, non-numeric or out-of-range number', () => {
     const problem = (change) => {
       assert.equal(settings.generalSettingsRequest({ ...fields, ...change }), null);
-      return settings.generalSettingsProblem({ ...fields, ...change });
+      return plain(settings.generalSettingsProblem({ ...fields, ...change }));
     };
-    assert.equal(problem({ name: '   ' }), 'Enter a name.');
-    assert.equal(problem({ name: 'x'.repeat(61) }), 'The name can be at most 60 characters.');
-    assert.equal(problem({ timezone: '' }), 'Choose a timezone.');
-    assert.equal(problem({ lat: '' }), 'The latitude must be a number from -90 to 90.');
-    assert.equal(problem({ lng: 'west' }), 'The longitude must be a number from -180 to 180.');
-    assert.equal(problem({ zoom: '23' }), 'The zoom must be a number from 0 to 22.');
+    assert.deepEqual(problem({ name: '   ' }), { field: 'name', message: 'Enter a name.' });
+    assert.deepEqual(problem({ name: 'x'.repeat(61) }), { field: 'name', message: 'The name can be at most 60 characters.' });
+    assert.deepEqual(problem({ timezone: '' }), { field: 'timezone', message: 'Choose a timezone.' });
+    assert.deepEqual(problem({ lat: '' }), { field: 'lat', message: 'The latitude must be a number from -90 to 90.' });
+    assert.deepEqual(problem({ lng: 'west' }), { field: 'lng', message: 'The longitude must be a number from -180 to 180.' });
+    assert.deepEqual(problem({ zoom: '23' }), { field: 'zoom', message: 'The zoom must be a number from 0 to 22.' });
+  });
+
+  test('a decimal comma reads as a point', () => {
+    assert.equal(settings.generalSettingsRequest({ ...fields, lat: '61,2' }).map_default_lat, 61.2);
+  });
+});
+
+describe('timezoneChoices', () => {
+  test('the list with UTC and the current zone, sorted', () => {
+    assert.deepEqual(settings.timezoneChoices(['Europe/Berlin', 'America/Anchorage'], 'US/Alaska'),
+      ['America/Anchorage', 'Europe/Berlin', 'US/Alaska', 'UTC']);
+    assert.deepEqual(settings.timezoneChoices(['UTC', 'Asia/Tokyo'], 'Asia/Tokyo'), ['Asia/Tokyo', 'UTC']);
   });
 });
 

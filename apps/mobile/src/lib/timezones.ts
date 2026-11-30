@@ -1,6 +1,7 @@
 /**
- * The IANA timezones the web's General page offers (Intl.supportedValuesOf('timeZone'), which
- * Hermes may not have), as Node v24.22.3 lists them. Regenerate with:
+ * The IANA timezones the General page offers (Intl.supportedValuesOf('timeZone'), which
+ * Hermes may not have; core's timezoneChoices adds UTC, which it leaves out), as Node
+ * v24.22.3 lists them. Regenerate with:
  *   node -e "console.log(JSON.stringify(Intl.supportedValuesOf('timeZone')))"
  */
 export const TIMEZONES: readonly string[] = [

@@ -1,12 +1,12 @@
 /**
- * Settings → General: an admin's page for the web's General page, the instance's name,
- * timezone and default map view. Save sends them as the web's does (core's
- * generalSettingsRequest, which says why it can't in the footer), asking first when a new
- * timezone would move the duty log's records (timezoneChangeWarning), and reloads bootstrap,
- * where the app's copy of them comes from. The web's "Set from map" has no equivalent here.
+ * Settings → General: an admin's page for the instance's name, timezone and default map view,
+ * as the web's General page. Save sends them as the web's does (core's generalSettingsRequest;
+ * generalSettingsProblem's reason it can't is the footer of the section it's about), asking
+ * first when a new timezone would move the duty log's records (timezoneChangeWarning), and
+ * reloads bootstrap, where the app's copy of them comes from. The web's "Set from map" has no
+ * equivalent here.
  */
 import { useState } from 'react';
-import { Alert } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
@@ -14,14 +14,17 @@ import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getDutyRecordCounts, patchSettings } from '@wingbeat/core/api/settings';
 import {
-  generalSettingsProblem, generalSettingsRequest, timezoneChangeWarning, type GeneralFields, type GeneralSettingsRequest,
+  generalSettingsProblem, generalSettingsRequest, timezoneChangeWarning, timezoneChoices,
+  type GeneralFields, type GeneralSettingsRequest,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { Placeholder } from '@/lib/placeholder';
 import { TIMEZONES } from '@/lib/timezones';
-import { useBusy } from '@/lib/use-busy';
+import { confirmDestructive, useBusy } from '@/lib/use-busy';
+
+const SAVE_FAILED = 'Couldn’t save the settings';
 
 export default function GeneralScreen() {
   const { client } = useAccounts();
@@ -31,7 +34,7 @@ export default function GeneralScreen() {
   return <GeneralForm client={client} instance={bootstrap.instance} />;
 }
 
-/** A coordinate or zoom field: its label, and its text and setter. */
+/** A coordinate or zoom field, starting with `initial` (read once, when it mounts). */
 function NumberField({ label, initial, onChange }: { label: string; initial: string; onChange: (text: string) => void }) {
   const field = useNativeState(initial);
   return (
@@ -47,38 +50,37 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
   const { reload } = useBootstrap();
   const [busy, run] = useBusy();
   const nameField = useNativeState(instance.app_name);
-  const [fields, setFields] = useState<GeneralFields>({
+  const [initial] = useState<GeneralFields>(() => ({
     name: instance.app_name,
     timezone: instance.timezone,
     lat: String(instance.map_default_lat),
     lng: String(instance.map_default_lng),
     zoom: String(instance.map_default_zoom),
-  });
+  }));
+  const [fields, setFields] = useState(initial);
   const set = (change: Partial<GeneralFields>) => setFields((f) => ({ ...f, ...change }));
 
   const body = generalSettingsRequest(fields);
-  const changed = !!body && (body.app_name !== instance.app_name || body.timezone !== instance.timezone ||
-    body.map_default_lat !== instance.map_default_lat || body.map_default_lng !== instance.map_default_lng ||
-    body.map_default_zoom !== instance.map_default_zoom);
+  const saved = generalSettingsRequest(initial);
+  const changed = !!body && (!saved || (Object.keys(body) as (keyof GeneralSettingsRequest)[]).some((k) => body[k] !== saved[k]));
+  const problem = generalSettingsProblem(fields);
+  const problemFor = (...of: (keyof GeneralFields)[]) =>
+    problem && of.includes(problem.field) ? <Text>{problem.message}</Text> : undefined;
 
-  const send = (b: GeneralSettingsRequest) => run('Couldn’t save the settings', async () => {
+  const commit = async (b: GeneralSettingsRequest) => {
     await patchSettings(client, b);
     await reload();
     router.back();
-  });
+  };
   // The duty log's dates and times are stored in the operator's timezone, so a new one re-reads
   // them: ask first when there are any, as the web does.
-  const save = () => body && run('Couldn’t save the settings', async () => {
+  const save = () => body && run(SAVE_FAILED, async () => {
     const ask = body.timezone !== instance.timezone &&
       timezoneChangeWarning(instance.timezone, body.timezone, await getDutyRecordCounts(client));
-    if (!ask) { await send(body); return; }
-    Alert.alert('Change the Timezone?', ask, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Change', style: 'destructive', onPress: () => send(body) },
-    ]);
+    if (ask) confirmDestructive(run, 'Change the Timezone?', ask, 'Change', SAVE_FAILED, () => commit(body));
+    else await commit(body);
   });
 
-  const problem = generalSettingsProblem(fields);
   return (
     <>
       <Stack.Toolbar placement="right">
@@ -86,17 +88,19 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
-          <Section title="Name">
+          <Section title="Name" footer={problemFor('name')}>
             <TextField text={nameField} placeholder="Name" onTextChange={(name) => set({ name })}
               modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
           </Section>
-          <Section title="Timezone" footer={<Text>The operator’s timezone: every date and time is read in it, the duty log’s too.</Text>}>
+          <Section title="Timezone"
+            footer={problemFor('timezone') ?? <Text>The operator’s timezone: every date and time is read in it, the duty log’s too.</Text>}>
             <TimezonePicker value={fields.timezone} onChange={(timezone) => set({ timezone })} />
           </Section>
-          <Section title="Default Map View" footer={<Text>{problem ?? 'Where the map starts for everyone, before any flights are shown.'}</Text>}>
-            <NumberField label="Latitude" initial={fields.lat} onChange={(lat) => set({ lat })} />
-            <NumberField label="Longitude" initial={fields.lng} onChange={(lng) => set({ lng })} />
-            <NumberField label="Zoom" initial={fields.zoom} onChange={(zoom) => set({ zoom })} />
+          <Section title="Default Map View"
+            footer={problemFor('lat', 'lng', 'zoom') ?? <Text>Where the map starts for everyone, before any flights are shown.</Text>}>
+            <NumberField label="Latitude" initial={initial.lat} onChange={(lat) => set({ lat })} />
+            <NumberField label="Longitude" initial={initial.lng} onChange={(lng) => set({ lng })} />
+            <NumberField label="Zoom" initial={initial.zoom} onChange={(zoom) => set({ zoom })} />
           </Section>
         </Form>
       </Host>
@@ -104,7 +108,7 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
   );
 }
 
-/** "America/Argentina/Buenos_Aires" → ["America", "Argentina/Buenos_Aires"]; a zone with no region is its own. */
+/** "America/Indiana/Knox" → ["America", "Indiana/Knox"]; a zone with no region ("UTC") is its own. */
 const zoneParts = (tz: string): [string, string] => {
   const i = tz.indexOf('/');
   return i < 0 ? [tz, ''] : [tz.slice(0, i), tz.slice(i + 1)];
@@ -112,19 +116,20 @@ const zoneParts = (tz: string): [string, string] => {
 const partLabel = (part: string) => part.replace(/_/g, ' ').replace(/\//g, ' / ');
 
 /**
- * A timezone, picked as its region and then its city (one menu of 400-odd would be a long
- * scroll). The current one is offered even when the list doesn't have it (an alias, say).
+ * A timezone (core's timezoneChoices), picked as its region and then its city, since one menu
+ * of 400-odd would be a long scroll. A new region picks its first city, which the City menu
+ * then shows.
  */
 function TimezonePicker({ value, onChange }: { value: string; onChange: (tz: string) => void }) {
-  const zones = TIMEZONES.includes(value) ? TIMEZONES : [...TIMEZONES, value];
-  const [region] = zoneParts(value);
-  const regions = [...new Set(zones.map((z) => zoneParts(z)[0]))].sort();
+  const zones = timezoneChoices(TIMEZONES, value);
+  const [region, city] = zoneParts(value);
+  const regions = [...new Set(zones.map((z) => zoneParts(z)[0]))];
   const cities = zones.filter((z) => zoneParts(z)[0] === region);
   return (
     <>
       <ChoicePicker label="Region" value={region} choices={regions.map((r) => ({ value: r, label: partLabel(r) }))}
         onChange={(r) => { if (r !== region) onChange(zones.find((z) => zoneParts(z)[0] === r)!); }} />
-      {zoneParts(value)[1] !== '' && (
+      {city !== '' && (
         <ChoicePicker label="City" value={value} choices={cities.map((z) => ({ value: z, label: partLabel(zoneParts(z)[1]) }))}
           onChange={onChange} />
       )}

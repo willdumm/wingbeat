@@ -237,8 +237,9 @@ Object.assign(globalThis, {
   editorDotLayer: mapLayers.editorDotLayer,
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
-  // ── settings: the tracker history import's windows, the General page's Save and its
-  //    timezone-change warning, the Account page's device and email rows, the Pilots, Aircraft and Trackers pages' ──
+  // ── settings: the tracker history import's windows; the General page's timezones, Save
+  //    and timezone-change warning; the Account page's device and email rows; the Pilots,
+  //    Aircraft and Trackers pages' ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   trackerImportWarning: settings.trackerImportWarning,
@@ -247,6 +248,7 @@ Object.assign(globalThis, {
   timezoneChangeWarning: settings.timezoneChangeWarning,
   generalSettingsRequest: settings.generalSettingsRequest,
   generalSettingsProblem: settings.generalSettingsProblem,
+  timezoneChoices: settings.timezoneChoices,
   deviceLabel: settings.deviceLabel,
   deviceDetail: (session: { last_seen_at: number }) => settings.deviceDetail(tz(), session),
   deviceRenameRequest: settings.deviceRenameRequest,
