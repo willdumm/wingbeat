@@ -620,3 +620,32 @@ describe('Map content: basemaps and overlays', () => {
     assert.equal(settings.tileLookupError(new Error('offline')), 'Couldn’t reach the server.');
   });
 });
+
+describe('Map content’s named points', () => {
+  test('the list: by name, as id, name, radius and where', () => {
+    const feature = (id, name, maxKm, coordinates) => ({ type: 'Feature', properties: { id, name, maxKm }, geometry: { type: 'Point', coordinates } });
+    const list = settings.namedPointsList({ type: 'FeatureCollection', features: [feature(2, 'Uyak', null, [-153.9, 57.6]), feature(1, 'Larsen Bay', 4, [-153.98, 57.54])] });
+    assert.deepEqual(plain(list), [
+      { id: 1, name: 'Larsen Bay', maxKm: 4, lat: 57.54, lon: -153.98 },
+      { id: 2, name: 'Uyak', maxKm: null, lat: 57.6, lon: -153.9 },
+    ]);
+    assert.equal(settings.namedPointDetail(list[0]), 'Within 4 km');
+    assert.equal(settings.namedPointDetail(list[1]), 'Within 10 km (the default)');
+    assert.deepEqual(settings.namedPointFields(list[0]), { name: 'Larsen Bay', radius: '4' });
+    assert.deepEqual(settings.namedPointFields(), { name: '', radius: '' });
+    assert.equal(settings.namedPointDeleteQuestion(list[1]), 'Delete “Uyak”?');
+    assert.equal(settings.namedPointsCount(1), '1 named point');
+    assert.equal(settings.namedPointsCount(1200), '1,200 named points');
+  });
+
+  test('the form’s bodies: a name, and a radius above 0 or blank for the default', () => {
+    assert.deepEqual(settings.namedPointRequest({ name: ' Uyak ', radius: '' }), { name: 'Uyak', max_km: null });
+    assert.deepEqual(settings.namedPointRequest({ name: 'Uyak', radius: ' 2.5 ' }), { name: 'Uyak', max_km: 2.5 });
+    assert.equal(settings.namedPointRequest({ name: ' ', radius: '' }), 'Enter a name.');
+    for (const radius of ['0', '-1', 'abc', '3km', 'Infinity']) {
+      assert.equal(settings.namedPointRequest({ name: 'Uyak', radius }), 'The radius must be a number of km above 0, or blank for the default.');
+    }
+    assert.deepEqual(settings.namedPointCreateRequest({ name: 'Uyak', radius: '3' }, 57.6, -153.9), { name: 'Uyak', max_km: 3, lat: 57.6, lon: -153.9 });
+    assert.equal(settings.namedPointCreateRequest({ name: '', radius: '3' }, 57.6, -153.9), 'Enter a name.');
+  });
+});

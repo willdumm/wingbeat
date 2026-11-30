@@ -6,10 +6,11 @@ import { icon } from './icons';
 import { escapeHtml } from './html';
 import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
+import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import {
   BASEMAPS_ABOUT, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
-  MAX_NATIVE_ZOOM_RANGE, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, OVERLAYS_ABOUT, tileUrlHint, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -445,7 +446,8 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-named-points-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: '<p class="settings-section-desc">GeoJSON FeatureCollection with Point features. Each feature requires a <code>name</code> property and optionally a <code>maxKm</code> radius in kilometers. Import replaces all existing named points.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(NAMED_POINTS_ABOUT)}</p>` +
+                  '<p class="settings-section-desc">GeoJSON FeatureCollection with Point features. Each feature requires a <code>name</code> property and optionally a <code>maxKm</code> radius in kilometers. Import replaces all existing named points.</p>',
               })}`,
     },
     {
@@ -3762,10 +3764,9 @@ export function settingsModalScript(): string {
 
     // ── Shared map-editor helpers (used by both editor scripts below) ─────────
 
-    // What's selected (or shared) and what's being added, on the map: the dark theme's, in
-    // both themes, since the light theme's are too dark to see over imagery.
-    const MAP_EDITOR_SELECTED = '${darkTokens['warning-fg']}';
-    const MAP_EDITOR_ADDING = '${darkTokens['success-fg']}';
+    // What's selected (or shared) and what's being added, on the map (core's).
+    const MAP_EDITOR_SELECTED = '${MAP_EDITOR_SELECTED}';
+    const MAP_EDITOR_ADDING = '${MAP_EDITOR_ADDING}';
 
     function _setEditorStatus(elId, msg, isError) {
       const el = document.getElementById(elId);

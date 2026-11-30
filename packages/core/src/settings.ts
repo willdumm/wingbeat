@@ -8,7 +8,8 @@
  * bodies, what follows an edit, and the history import's run and status lines; and the Users
  * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
  * signal-gap and Pushover bodies, and its targets' rows and add form; and the Map Content
- * page's basemap and overlay rows, forms and Look up details; and the Get Started checklist's
+ * page's basemap and overlay rows, forms and Look up details, and its named points' rows and
+ * form; and the Get Started checklist's
  * steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
  * stay with the page.
  */
@@ -29,7 +30,10 @@ import type { WebhookCreateRequest, WebhookUpdateRequest } from './api/webhooks-
 import type { BasemapOrderRequest, BasemapRequest } from './api/basemaps-requests';
 import type { OverlayRequest } from './api/overlays-requests';
 import type { TileMetadataResponse } from './api/overlays';
+import type { NamedPointsResponse } from './api/named-points';
+import type { NamedPointCreateRequest, NamedPointUpdateRequest } from './api/named-points-requests';
 import { validPmtilesUrl, validTileTemplate } from './basemaps';
+import { NAMED_POINT_DEFAULT_KM } from './regions';
 import { ApiHttpError } from './api/client';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
@@ -867,6 +871,56 @@ export function tileLookupResult(f: TileLayerFields, meta: TileMetadataResponse[
 /** Look up details' status line when the request failed: refused (it says why), or never answered. */
 export const tileLookupError = (err: unknown): string =>
   err instanceof ApiHttpError ? 'Lookup failed: ' + err.message + '.' : 'Couldn’t reach the server.';
+
+// ── Map content: named points ──
+
+/** What the named points are, above their list. */
+export const NAMED_POINTS_ABOUT = 'Named places (airstrips, lodges) that name flights’ takeoffs and landings: a flight that starts or ' +
+  'ends within a point’s radius takes its name. A point without a radius has ' + NAMED_POINT_DEFAULT_KM + ' km.';
+
+/** One named point, from GET /api/named-points. */
+export interface NamedPoint { id: number; name: string; maxKm: number | null; lat: number; lon: number }
+
+/** GET /api/named-points' features as points, by name. */
+export const namedPointsList = (geojson: NamedPointsResponse): NamedPoint[] =>
+  geojson.features
+    .map(({ properties: { id, name, maxKm }, geometry: { coordinates: [lon, lat] } }) => ({ id, name, maxKm, lat, lon }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+/** How many named points there are ("3 named points"). */
+export const namedPointsCount = (n: number): string => plural(n, 'named point', 'named points');
+
+/** Under a named point's name: its radius. */
+export const namedPointDetail = (p: { maxKm: number | null }): string =>
+  p.maxKm != null ? 'Within ' + p.maxKm + ' km' : 'Within ' + NAMED_POINT_DEFAULT_KM + ' km (the default)';
+
+/** A named point's form fields as typed (radius blank: the default). */
+export interface NamedPointFields { name: string; radius: string }
+
+/** The form's fields for a named point, or blank for a new one. */
+export const namedPointFields = (p?: { name: string; maxKm: number | null }): NamedPointFields => ({
+  name: p?.name ?? '',
+  radius: p?.maxKm != null ? String(p.maxKm) : '',
+});
+
+/** The form's PUT /api/named-points/:id body, or why it can't be sent. */
+export function namedPointRequest(f: NamedPointFields): NamedPointUpdateRequest & { name: string } | string {
+  const name = f.name.trim();
+  if (!name) return 'Enter a name.';
+  const radius = f.radius.trim();
+  const km = radius ? Number(radius) : null;
+  if (km !== null && !(Number.isFinite(km) && km > 0)) return 'The radius must be a number of km above 0, or blank for the default.';
+  return { name, max_km: km };
+}
+
+/** The form's POST /api/named-points body for a point at lat, lon, or why it can't be sent. */
+export function namedPointCreateRequest(f: NamedPointFields, lat: number, lon: number): NamedPointCreateRequest | string {
+  const body = namedPointRequest(f);
+  return typeof body === 'string' ? body : { ...body, lat, lon };
+}
+
+/** The question before deleting a named point. */
+export const namedPointDeleteQuestion = (p: { name: string }): string => 'Delete “' + p.name + '”?';
 
 // ── Get started: the first-run setup checklist ──
 

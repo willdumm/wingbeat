@@ -15,13 +15,14 @@ import {
 } from '@wingbeat/core/api/basemaps';
 import { deleteOverlay, getOverlays, type TileOverlay } from '@wingbeat/core/api/overlays';
 import {
-  BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
+  BASEMAPS_ABOUT, basemapKindName, basemapMoveRequest, NAMED_POINTS_ABOUT, OVERLAYS_ABOUT, overlayDetail, tileLayerDeleteQuestion,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { Placeholder } from '@/lib/placeholder';
+import { SettingsLink } from '@/lib/settings-link';
 import { confirmDestructive, useBusy } from '@/lib/use-busy';
 import { useLoaded, useReloadOnFocus, type Loaded } from '@/lib/use-loaded';
 
@@ -92,8 +93,9 @@ export default function MapContentScreen() {
           </LoadedRows>
           <Button label="Add Overlay" systemImage="plus" onPress={() => router.push('/settings/overlay')} />
         </Section>
-        <Section title="Regions and Named Points">
-          <DetailRow title="On the web for now" />
+        <Section title="Places" footer={<Text>{NAMED_POINTS_ABOUT}</Text>}>
+          <SettingsLink title="Named Points" systemImage="mappin.and.ellipse" onPress={() => router.push('/settings/named-points')} />
+          <DetailRow title="Regions" detail="On the web for now" />
         </Section>
       </Form>
     </Host>

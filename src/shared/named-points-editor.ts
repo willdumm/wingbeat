@@ -68,9 +68,10 @@ export function namedPointsEditorScript(): string {
     let _npAddLatLng = null;
     let _npShowAllRadii = false; // radius circles: selected point only by default
 
-    function _npShowPanel(name, maxKm, showDelete) {
-      document.getElementById('np-editor-name').value = name ?? '';
-      document.getElementById('np-editor-radius').value = maxKm != null ? maxKm : '';
+    // fields: namedPointFields' (a name and a radius as typed).
+    function _npShowPanel(fields, showDelete) {
+      document.getElementById('np-editor-name').value = fields.name;
+      document.getElementById('np-editor-radius').value = fields.radius;
       document.getElementById('np-editor-delete').style.display = showDelete ? '' : 'none';
       document.getElementById('np-editor-delete').disabled = false;
       document.getElementById('np-editor-msg').style.display = 'none';
@@ -117,8 +118,7 @@ export function namedPointsEditorScript(): string {
       _npHidePanel();
       _npSelectedId = id;
       _npDraw();
-      const { name, maxKm } = _npPoints.get(id);
-      _npShowPanel(name, maxKm, true);
+      _npShowPanel(namedPointFields(_npPoints.get(id)), true);
     }
 
     async function _npLoadPoints() {
@@ -126,10 +126,8 @@ export function namedPointsEditorScript(): string {
       _npPoints.clear();
       _npDraw();
       try {
-        const geojson = await fetchNamedPoints();
-        for (const f of geojson.features) {
-          const [lng, lat] = f.geometry.coordinates;
-          _npPoints.set(f.properties.id, { name: f.properties.name, maxKm: f.properties.maxKm, lat, lng });
+        for (const { id, name, maxKm, lat, lon } of namedPointsList(await fetchNamedPoints())) {
+          _npPoints.set(id, { name, maxKm, lat, lng: lon });
         }
         _npDraw();
         _setEditorStatus('np-editor-status', '', false);
@@ -160,7 +158,7 @@ export function namedPointsEditorScript(): string {
           _npHidePanel();
           _npAddLatLng = e.lngLat;
           _npDraw();
-          _npShowPanel('', null, false);
+          _npShowPanel(namedPointFields(), false);
         });
         _npMap.on('mousemove', (e) => {
           _npMap.getCanvas().style.cursor = _npPointAt(e.point) !== undefined ? 'pointer' : '';
@@ -185,16 +183,18 @@ export function namedPointsEditorScript(): string {
     });
 
     document.getElementById('np-editor-save').addEventListener('click', async () => {
-      const name = document.getElementById('np-editor-name').value.trim();
       const msgEl = document.getElementById('np-editor-msg');
-      if (!name) { msgEl.textContent = 'Name is required.'; msgEl.style.display = ''; return; }
-      const radiusRaw = document.getElementById('np-editor-radius').value;
-      const maxKm = radiusRaw !== '' ? parseFloat(radiusRaw) : null;
+      const fields = { name: document.getElementById('np-editor-name').value, radius: document.getElementById('np-editor-radius').value };
+      const body = _npSelectedId !== null ? namedPointRequest(fields)
+        : _npAddLatLng ? namedPointCreateRequest(fields, _npAddLatLng.lat, _npAddLatLng.lng) : null;
+      if (!body) return;
+      if (typeof body === 'string') { msgEl.textContent = body; msgEl.style.display = ''; return; }
+      const { name, max_km: maxKm } = body;
       const saveBtn = document.getElementById('np-editor-save');
       saveBtn.disabled = true;
       try {
         if (_npSelectedId !== null) {
-          const saved = await updateNamedPoint(_npSelectedId, { name, max_km: maxKm }).then(() => true, (err) => {
+          const saved = await updateNamedPoint(_npSelectedId, body).then(() => true, (err) => {
             msgEl.textContent = apiErrorMessage(err, 'Failed to save.');
             msgEl.style.display = '';
             return false;
@@ -209,7 +209,7 @@ export function namedPointsEditorScript(): string {
             setTimeout(() => _setEditorStatus('np-editor-status', '', false), 2000);
           }
         } else if (_npAddLatLng) {
-          const data = await createNamedPoint({ name, lat: _npAddLatLng.lat, lon: _npAddLatLng.lng, max_km: maxKm }).catch((err) => {
+          const data = await createNamedPoint(body).catch((err) => {
             msgEl.textContent = apiErrorMessage(err, 'Failed to add.');
             msgEl.style.display = '';
             return null;
@@ -230,7 +230,7 @@ export function namedPointsEditorScript(): string {
 
     document.getElementById('np-editor-delete').addEventListener('click', async () => {
       if (_npSelectedId === null) return;
-      if (!confirm('Delete this named point?')) return;
+      if (!confirm(namedPointDeleteQuestion(_npPoints.get(_npSelectedId)))) return;
       const deleteBtn = document.getElementById('np-editor-delete');
       deleteBtn.disabled = true;
       const msgEl = document.getElementById('np-editor-msg');

@@ -11,6 +11,7 @@
  */
 import type { ExpressionSpecification, GeoJSONSourceSpecification, LayerSpecification } from '@maplibre/maplibre-gl-style-spec';
 import { DEM_ATTRIBUTION, DEM_MAX_ZOOM, DEM_PMTILES_URL, DEM_TILE_SIZE, elevationRampStops } from './elevation';
+import { darkTokens } from './tokens';
 
 type Distribute<T> = T extends unknown ? Omit<T, 'source'> : never;
 /** A layer spec without its source. */
@@ -250,7 +251,12 @@ export function regionOutlineLayer(): MapLayer {
   };
 }
 
-// ── The settings maps' editors (the web's): named points, regions ──
+// ── The settings maps' editors: named points, regions ──
+
+// What a map editor (the web's or the app's) draws selected (or shared) and being added: the
+// dark theme's colors, in both themes, since the light theme's are too dark to see over imagery.
+export const MAP_EDITOR_SELECTED = darkTokens['warning-fg'];
+export const MAP_EDITOR_ADDING = darkTokens['success-fg'];
 
 /** A named point, or an editor's highlight of a vertex: each Point's `color`, `radius`, `opacity` (the fill's) and `width` (the ring's). */
 export function editorDotLayer(): MapLayer {

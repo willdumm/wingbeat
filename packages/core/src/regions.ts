@@ -10,6 +10,9 @@
 /** Speed threshold (km/h) that distinguishes flight from ground movement. ≈ 20 knots. */
 export const SPEED_THRESHOLD_KMH = 37;
 
+/** The radius (km) within which a flight's end takes a named point's name, for a point without its own. */
+export const NAMED_POINT_DEFAULT_KM = 10;
+
 const EARTH_RADIUS_KM = 6371;
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {

@@ -1,5 +1,5 @@
 import { Tenant, Point } from './types';
-import { haversineKm, haversineMiles, SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
+import { haversineKm, haversineMiles, NAMED_POINT_DEFAULT_KM, SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 
 const OVERPASS_ENDPOINTS = [
   'https://overpass-api.de/api/interpreter',
@@ -189,7 +189,7 @@ export async function lookupNamedPoint(
   let best: { name: string; lat: number; lon: number; distKm: number } | null = null;
   for (const p of points) {
     const distKm = haversineKm(lat, lon, p.lat, p.lon);
-    const maxKm = p.max_km ?? 10;
+    const maxKm = p.max_km ?? NAMED_POINT_DEFAULT_KM;
     if (distKm <= maxKm && (!best || distKm < best.distKm))
       best = { name: p.name, lat: p.lat, lon: p.lon, distKm };
   }
