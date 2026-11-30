@@ -20,6 +20,7 @@ import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
+import { useNow } from '@/lib/use-now';
 
 export default function TrackerImportScreen() {
   const id = useIntParam('id');
@@ -36,26 +37,36 @@ export default function TrackerImportScreen() {
 function ImportForm({ client, tracker, tz, warning }: { client: ApiClient; tracker: Tracker; tz: string; warning: string | null }) {
   const router = useRouter();
   const { clearCache } = useFlights();
-  const [from, setFrom] = useState(() => importDefaultFrom(tz, Math.floor(Date.now() / 1000)));
+  const now = useNow(60_000);
+  const [from, setFrom] = useState(() => importDefaultFrom(tz, now));
   const [status, setStatus] = useState('');
   const [running, setRunning] = useState(false);
+  // running is state, so a second tap before it renders would start a second run.
+  const started = useRef(false);
   const closed = useRef(false);
-  useEffect(() => () => { closed.current = true; }, []);
+  useEffect(() => {
+    closed.current = false;
+    return () => { closed.current = true; };
+  }, []);
 
-  const today = unixToTzDateStr(tz, Math.floor(Date.now() / 1000));
   const start = async () => {
+    if (started.current) return;
+    started.current = true;
     setRunning(true);
-    const resumeFrom = await runTrackerImport(importWindows(tz, Math.floor(Date.now() / 1000), from), {
-      importWindow: (w) => importTrackerHistory(client, tracker.id, w.d1, w.d2),
-      clearCache,
-      geocode: () => geocodeTracker(client, tracker.id),
-      wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      cancelled: () => closed.current,
-      status: setStatus,
-    });
-    if (closed.current) return;
-    if (resumeFrom) setFrom(resumeFrom);
-    setRunning(false);
+    try {
+      const resumeFrom = await runTrackerImport(importWindows(tz, Math.floor(Date.now() / 1000), from), {
+        importWindow: (w) => importTrackerHistory(client, tracker.id, w.d1, w.d2),
+        clearCache,
+        geocode: () => geocodeTracker(client, tracker.id),
+        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+        cancelled: () => closed.current,
+        status: setStatus,
+      });
+      if (resumeFrom && !closed.current) setFrom(resumeFrom);
+    } finally {
+      started.current = false;
+      if (!closed.current) setRunning(false);
+    }
   };
 
   return (
@@ -66,12 +77,12 @@ function ImportForm({ client, tracker, tz, warning }: { client: ApiClient; track
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form>
+          {!!warning && <Section><Text>{warning}</Text></Section>}
           <Section title={tracker.name} footer={<Text>{TRACKER_IMPORT_ABOUT}</Text>}>
-            <DatePicker title="Import From" selection={dateOfDayKey(from)} range={{ end: dateOfDayKey(today) }}
+            <DatePicker title="Import From" selection={dateOfDayKey(from)} range={{ end: dateOfDayKey(unixToTzDateStr(tz, now)) }}
               displayedComponents={['date']} onDateChange={(d) => setFrom(dayKeyOfDate(d))} modifiers={[disabled(running)]} />
             <Button label="Import" systemImage="square.and.arrow.down" modifiers={[disabled(running)]} onPress={start} />
           </Section>
-          {!!warning && <Section><Text>{warning}</Text></Section>}
           {!!status && <Section title="Status"><Text>{status}</Text></Section>}
         </Form>
       </Host>

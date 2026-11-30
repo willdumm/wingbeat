@@ -195,7 +195,7 @@ describe('the tracker history import', () => {
 
   /** A run's steps, recording the status lines and calls; geocode answers remaining in turn. */
   function steps({ inserted = [], failAt = null, remaining = [], cancelAfter = Infinity } = {}) {
-    const log = { status: [], imported: [], cleared: 0, waits: 0, geocodes: 0 };
+    const log = { status: [], imported: [], cleared: 0, waits: [], geocodes: 0 };
     return {
       log,
       s: {
@@ -209,7 +209,7 @@ describe('the tracker history import', () => {
           if (log.geocodes >= remaining.length) throw new Error('offline');
           return { remaining: remaining[log.geocodes++] };
         },
-        wait: async () => { log.waits++; },
+        wait: async (ms) => { log.waits.push(ms); },
         cancelled: () => log.status.length >= cancelAfter,
         status: (text) => log.status.push(text),
       },
@@ -232,36 +232,56 @@ describe('the tracker history import', () => {
     assert.equal(log.cleared, 1);
     assert.deepEqual(log.status.slice(0, 3), ['Importing Sep 2026… 0 positions so far', 'Importing Oct 2026… 1,200 positions so far', 'Importing Nov 2026… 1,200 positions so far']);
     assert.match(log.status[3], /^1,234 positions imported\. Labeling flight origins and destinations: 30 flights left\. /);
-    assert.equal(log.waits, 2);
+    assert.deepEqual(log.waits, [settings.IMPORT_GEOCODE_PAUSE_MS, settings.IMPORT_GEOCODE_PAUSE_MS]);
     assert.equal(log.status.at(-1), '1,234 positions imported. All flights are labeled.');
   });
 
-  test('a failed window stops the run and answers where to resume; nothing imported keeps the cache', async () => {
+  test('a failed window stops the run and answers where to resume, clearing the cache for what it added', async () => {
     const { s, log } = steps({ inserted: [5], failAt: '2026-10-01' });
     assert.equal(await settings.runTrackerImport(windows, s), '2026-10-01');
-    assert.equal(log.cleared, 0);
+    assert.equal(log.cleared, 1);
     assert.equal(log.status.at(-1), 'Import stopped at Oct 2026: HTTP 502. 5 positions imported; run it again from that month to continue.');
-    const empty = steps({ remaining: [0] });
-    await settings.runTrackerImport(windows, empty.s);
-    assert.equal(empty.log.cleared, 0);
+  });
+
+  test('an import that added nothing keeps the cache', async () => {
+    const { s, log } = steps({ remaining: [0] });
+    await settings.runTrackerImport(windows, s);
+    assert.equal(log.cleared, 0);
   });
 
   test('labeling stops after three rounds without progress, or when the lookup fails', async () => {
-    const { s, log } = steps({ remaining: [5, 5, 5, 5, 1] });
+    const { s, log } = steps({ remaining: [5, 5, 3, 3, 3, 3, 1] });
     await settings.runTrackerImport(windows.slice(-1), s);
-    assert.equal(log.geocodes, 4);
-    assert.equal(log.status.at(-1), '0 positions imported. 5 flights are still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.');
+    assert.equal(log.geocodes, 6);
+    assert.equal(log.status.at(-1), '0 positions imported. 3 flights are still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.');
     const failed = steps({ remaining: [1] });
     await settings.runTrackerImport(windows.slice(-1), failed.s);
     assert.match(failed.log.status.at(-1), /^0 positions imported\. 1 flight is still unlabeled/);
+    const unreachable = steps({ remaining: [] });
+    await settings.runTrackerImport(windows.slice(-1), unreachable.s);
+    assert.equal(unreachable.log.status.at(-1), '0 positions imported. Couldn’t label the flights. You can run the import again later to retry.');
   });
 
   test('a cancelled run stops and leaves its status line alone', async () => {
-    const { s, log } = steps({ remaining: [9, 8, 7], cancelAfter: 2 });
+    const { s, log } = steps({ inserted: [3], remaining: [9, 8, 7], cancelAfter: 2 });
     assert.equal(await settings.runTrackerImport(windows, s), null);
     assert.deepEqual(log.imported, ['2026-09-10', '2026-10-01']);
     assert.equal(log.status.length, 2);
     assert.equal(log.geocodes, 0);
+    assert.equal(log.cleared, 1, 'what it added is downloaded');
+
+    const failing = steps({ failAt: '2026-10-01', cancelAfter: 2 });
+    assert.equal(await settings.runTrackerImport(windows, failing.s), null);
+    assert.equal(failing.log.status.length, 2, 'a failure after the close isn’t shown');
+
+    // Closed while the second geocode round is in flight.
+    const labeling = steps({ remaining: [9, 8] });
+    let closed = false;
+    const geocode = labeling.s.geocode;
+    labeling.s.cancelled = () => closed;
+    labeling.s.geocode = async () => { const r = await geocode(); closed = labeling.log.geocodes === 2; return r; };
+    await settings.runTrackerImport(windows, labeling.s);
+    assert.equal(labeling.log.status.length, 4, 'nor a geocode answer after it');
   });
 });
 

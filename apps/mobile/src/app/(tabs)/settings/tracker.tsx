@@ -3,8 +3,9 @@
  * web's tracker edit form and Add tracker. The name, feed URL, access code and assignments
  * save with Save (core's trackerUpdateRequest, as the web's), after which an assignment it
  * added is offered to the tracker's flights that have none; Active saves as it's switched, as
- * the web's Pause/Resume, and Import History opens tracker-import.tsx. A new one is added with Add (trackerCreateRequest, asking first when
- * an assignment is left at none, as the web's), and Test Feed checks its feed before then.
+ * the web's Pause/Resume, and Import History opens tracker-import.tsx. A new one is added with
+ * Add (trackerCreateRequest, asking first when an assignment is left at none, as the web's), and
+ * Test Feed checks its feed before then.
  * Each change reloads bootstrap, where the app's trackers come from.
  */
 import { useState, type ReactNode } from 'react';
