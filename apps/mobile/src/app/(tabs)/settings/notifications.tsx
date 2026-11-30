@@ -14,7 +14,7 @@ import type { ApiClient } from '@wingbeat/core/api/client';
 import { getSettings, patchSettings, type SettingsResponse } from '@wingbeat/core/api/settings';
 import { deleteWebhook, getWebhooks, updateWebhook, type Webhook } from '@wingbeat/core/api/webhooks';
 import {
-  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, pushoverTokenRequest,
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertChanged, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, pushoverTokenRequest,
   webhookDeleteQuestion, webhookDetail, webhookTitle, webhookToggleRequest, type GapAlertFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
@@ -126,9 +126,7 @@ function GapAlertSection({ client, saved, reload, busy, run }: SectionProps) {
   const [gap, setGap] = useState(savedGap);
 
   const gapBody = gapAlertRequest(gap);
-  // A blank stop time isn't sent (gapAlertRequest), so it keeps the saved one.
-  const keptStop = gap.stopAfter.trim() || savedGap.stopAfter.trim();
-  const gapChanged = gap.after.trim() !== savedGap.after.trim() || keptStop !== savedGap.stopAfter.trim();
+  const gapChanged = gapAlertChanged(savedGap, gap);
   const saveGap = () => typeof gapBody !== 'string' && run('Couldn’t save the alert times', async () => {
     await patchSettings(client, gapBody);
     await reload();

@@ -361,7 +361,8 @@ export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode
  * The tracker types, by `type`: the name shown for it, and how to find its feed URL (steps, then
  * a note). InReach is the only one, so it's what a new tracker is.
  */
-interface TrackerTypeInfo { name: string; urlSteps: readonly string[]; urlNote: string }
+/** A tracker type: its name, how to find its feed URL (steps, then a note), and whether its feed takes an access code. */
+interface TrackerTypeInfo { name: string; urlSteps: readonly string[]; urlNote: string; accessCode: boolean }
 
 export const TRACKER_TYPES = {
   inreach: {
@@ -374,6 +375,7 @@ export const TRACKER_TYPES = {
       'Enter this as the MapShare URL, and enter the access code if one is set.',
     ],
     urlNote: 'If you have a professional account or LiveTrack, see the Garmin documentation or contact the site admin.',
+    accessCode: true,
   },
 } as const satisfies Readonly<Record<string, TrackerTypeInfo>>;
 export type TrackerType = keyof typeof TRACKER_TYPES;
@@ -385,6 +387,9 @@ const trackerTypeInfo = (type: string): TrackerTypeInfo | undefined =>
 
 /** A tracker type's name, or the type itself for one this build doesn't know. */
 export const trackerTypeName = (type: string): string => trackerTypeInfo(type)?.name ?? type;
+
+/** Whether a tracker type's feed takes an access code (the form's Access Code field). */
+export const trackerHasAccessCode = (type: string): boolean => !!trackerTypeInfo(type)?.accessCode;
 
 /** How to find a tracker type's feed URL, as numbered lines of plain text ('' for an unknown type). */
 export function trackerUrlHelp(type: string): string {
@@ -725,6 +730,12 @@ export function gapAlertRequest(f: GapAlertFields): GapAlertRequest | string {
   if (f.stopAfter.trim() === '') return { gap_alert_minutes: after };
   const stop = minutes(f.stopAfter, 'gap_alert_stop_minutes', 'The stop time');
   return typeof stop === 'string' ? stop : { gap_alert_minutes: after, gap_alert_stop_minutes: stop };
+}
+
+/** Whether saving the fields would change the saved times: a blank stop time keeps the saved one (gapAlertRequest doesn't send it). */
+export function gapAlertChanged(saved: GapAlertFields, f: GapAlertFields): boolean {
+  const stopAfter = f.stopAfter.trim() || saved.stopAfter.trim();
+  return f.after.trim() !== saved.after.trim() || stopAfter !== saved.stopAfter.trim();
 }
 
 /** The Pushover token's PATCH /api/settings body (blank clears it). */

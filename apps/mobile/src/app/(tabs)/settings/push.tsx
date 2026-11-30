@@ -10,7 +10,7 @@ import * as Notifications from 'expo-notifications';
 import { Alert } from 'react-native';
 import { ApiHttpError, type ApiClient } from '@wingbeat/core/api/client';
 import { getPushSubscriptions, setPushSubscriptions, type TrackerPushEvent } from '@wingbeat/core/api/push';
-import { activeTrackers } from '@wingbeat/core/live';
+import { activeTrackers, trackerLabel } from '@wingbeat/core/live';
 import { useAccounts } from '@/lib/accounts-context';
 import { openAppSettings } from '@/lib/app-settings';
 import { useBootstrap } from '@/lib/bootstrap-context';
@@ -41,7 +41,7 @@ export default function PushNotificationsScreen() {
   const [busy, run] = useBusy();
 
   const trackers = useMemo(
-    () => activeTrackers(bootstrap?.trackers ?? []).map((tr) => ({ id: tr.id, label: tr.assigned_aircraft || tr.name })),
+    () => activeTrackers(bootstrap?.trackers ?? []).map((tr) => ({ id: tr.id, label: trackerLabel(tr) })),
     [bootstrap],
   );
 

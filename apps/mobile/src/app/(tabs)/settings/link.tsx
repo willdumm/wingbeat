@@ -6,12 +6,13 @@
  */
 import { useLocalSearchParams, useRouter, Stack } from 'expo-router';
 import { Form, Host, HStack, RNHostView, Section, ShareLink, Spacer, Text } from '@expo/ui/swift-ui';
-import { font, textSelection } from '@expo/ui/swift-ui/modifiers';
+import { textSelection } from '@expo/ui/swift-ui/modifiers';
 import { CopyButton } from '@/lib/copy-button';
 import { copyText } from '@/lib/clipboard';
 import { ModalPlaceholder } from '@/lib/placeholder';
 import { QrCode } from '@/lib/qr-code';
 import { stringParam } from '@/lib/route-params';
+import { FOOTNOTE } from '@/lib/text-styles';
 
 export default function LinkScreen() {
   const router = useRouter();
@@ -34,7 +35,7 @@ export default function LinkScreen() {
           </Section>
           <Section title="Link">
             <HStack>
-              <Text modifiers={[font({ textStyle: 'footnote' }), textSelection(true)]}>{url}</Text>
+              <Text modifiers={[FOOTNOTE, textSelection(true)]}>{url}</Text>
               <Spacer />
               <CopyButton text={url} />
             </HStack>

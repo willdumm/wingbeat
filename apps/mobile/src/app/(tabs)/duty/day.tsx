@@ -42,6 +42,10 @@ export default function DutyDayScreen() {
   const [fill, setFill] = useState(0);
   const [changed, setChanged] = useState(false);
   const [saving, run] = useBusy();
+  // Once a write has gone through, the form stays disabled while it closes: a second Save
+  // in the dismissal would write again.
+  const [closing, setClosing] = useState(false);
+  const busy = saving || closing;
 
   const refill = (from: string, through: string | null) => {
     if (!log) return;
@@ -59,7 +63,7 @@ export default function DutyDayScreen() {
     (h) => alertEditConflict(tz, h, reloadForm));
 
   // Before any placeholder, so there's always a way out.
-  const cancel = <ModalCancel disabled={saving} />;
+  const cancel = <ModalCancel disabled={busy} />;
   const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
   if (!tab.ready || !client) return placeholder();
   if (!tab.isAdmin) return placeholder('Only an admin can edit the duty log.');
@@ -79,6 +83,7 @@ export default function DutyDayScreen() {
   const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
     if (!await withConflict(tz, reloadForm, fn)) return;
     await reload();
+    setClosing(true);
     router.back();
   });
 
@@ -100,7 +105,7 @@ export default function DutyDayScreen() {
     <>
       {cancel}
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={saving} onPress={save}>{saving ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>{busy ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
       </Stack.Toolbar>
       <DutyDayFields
         form={form}
@@ -111,7 +116,7 @@ export default function DutyDayScreen() {
         hint={hint}
         lastEdit={lastEdit}
         onAddFlight={() => router.replace({ pathname: `${dutyTab.base}/flight`, params: { pilot: String(pilotId), date: form.from } })}
-        onClear={dutyDaysRecorded(log, form) && !saving ? clear : null}
+        onClear={dutyDaysRecorded(log, form) && !busy ? clear : null}
       />
     </>
   );

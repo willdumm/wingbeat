@@ -11,9 +11,10 @@ import { useState, type ReactNode } from 'react';
 import { useWindowDimensions } from 'react-native';
 import { BottomSheet, Form, Group, HStack, Host, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import {
-  font, foregroundStyle, frame, interactiveDismissDisabled, lineLimit, onGeometryChange, padding, presentationBackgroundInteraction,
+  font, frame, interactiveDismissDisabled, lineLimit, onGeometryChange, padding, presentationBackgroundInteraction,
   presentationDetents, presentationDragIndicator, type PresentationDetent,
 } from '@expo/ui/swift-ui/modifiers';
+import { SECONDARY } from './text-styles';
 
 // The sheet's height when dragged down to its title.
 const PEEK = 100;
@@ -55,7 +56,7 @@ export function MapSheet({ title, summary, leading, actions, isPresented, onDism
               {leading}
               <VStack alignment="leading" spacing={2} modifiers={[frame({ maxWidth: Infinity, alignment: 'leading' })]}>
                 <Text modifiers={[font({ textStyle: 'title3', weight: 'bold' }), lineLimit(1)]}>{title}</Text>
-                {!!summary && <Text modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), lineLimit(1)]}>{summary}</Text>}
+                {!!summary && <Text modifiers={[SECONDARY, lineLimit(1)]}>{summary}</Text>}
               </VStack>
               {actions && <><Spacer />{actions}</>}
             </HStack>

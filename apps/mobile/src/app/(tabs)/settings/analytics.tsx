@@ -29,7 +29,6 @@ import { SettingsLink } from '@/lib/settings-link';
 import { FOOTNOTE, SECONDARY } from '@/lib/text-styles';
 import { useLoaded } from '@/lib/use-loaded';
 
-
 const pct = (p: number | null) => (p === null ? '' : ` (${p}%)`);
 const stopsLabel = (n: number) => plural(n, 'stop', 'stops');
 

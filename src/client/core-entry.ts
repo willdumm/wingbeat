@@ -364,6 +364,7 @@ Object.assign(globalThis, {
   REGION_SNAP_REACH: regionEditor.REGION_SNAP_REACH,
   regionDeleteQuestion: regionEditor.regionDeleteQuestion,
   setupSteps: settings.setupSteps,
+  trackerHasAccessCode: settings.trackerHasAccessCode,
   setupCounts: settings.setupCounts,
   setupDismissRequest: settings.setupDismissRequest,
   TRACKER_CREDENTIALS_CLEARED: settings.TRACKER_CREDENTIALS_CLEARED,

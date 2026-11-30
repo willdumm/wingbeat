@@ -4,10 +4,9 @@
  * chevron (docs/mobile-design-principles.md, 2).
  */
 import { Button, HStack, Image, Label, Spacer, Text } from '@expo/ui/swift-ui';
-import { PRIMARY } from './text-styles';
 import type { SFSymbol } from 'sf-symbols-typescript';
+import { PRIMARY } from './text-styles';
 import { useTokens } from './theme';
-
 
 export function SettingsLink({ title, systemImage, onPress }: { title: string; systemImage: SFSymbol; onPress: () => void }) {
   const t = useTokens();

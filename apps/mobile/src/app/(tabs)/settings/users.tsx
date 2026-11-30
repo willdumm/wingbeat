@@ -19,7 +19,7 @@ import { LoadedRows } from '@/lib/loaded-rows';
 import { DeleteItem, EditItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
-import { useUserActions } from '@/lib/user-actions';
+import { removeUser } from '@/lib/user-actions';
 import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 export default function UsersScreen() {
@@ -27,7 +27,6 @@ export default function UsersScreen() {
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
-  const userActions = useUserActions(run);
   // A viewer, here by a stale link, is shown why there's nothing, without asking for it.
   const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
@@ -44,7 +43,6 @@ export default function UsersScreen() {
     params: { url: origin(active.host) + invitePath(i), title: inviteLinkTitle({ name: i.invited_name }, false) },
   });
 
-  const removeUser = (u: User) => userActions.remove(u, users.reload);
   // As the web's, without asking: an invite is made again in a moment.
   const revoke = (i: Invite) => run('Couldn’t revoke the invite', async () => {
     await deleteInvite(client, i.id);
@@ -59,7 +57,7 @@ export default function UsersScreen() {
     // The shared account isn't stored as a user, so there's nothing to change.
     if (!userEditable(u)) return <Fragment key={u.id}>{detail}</Fragment>;
     const removeButton = userDeletable(u, bootstrap.me.id) &&
-      <DeleteItem label="Remove" systemImage="person.badge.minus" onPress={() => removeUser(u)} />;
+      <DeleteItem label="Remove" systemImage="person.badge.minus" onPress={() => removeUser(run, client, u, users.reload)} />;
     return (
       <MenuRow key={u.id} onOpen={() => openUser(u)} menu={<><EditItem onPress={() => openUser(u)} />{removeButton}</>}
         trailing={removeButton}>

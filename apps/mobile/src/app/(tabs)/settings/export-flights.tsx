@@ -18,7 +18,7 @@ import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker } from '@/lib/choice-list';
 import { dateOfDayKey, dayKeyOfDate } from '@/lib/date-pickers';
 import { useFlights } from '@/lib/flights-context';
-import { ModalCancel, Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
 import { nowSeconds } from '@/lib/use-now';
 
@@ -39,8 +39,7 @@ export default function ExportFlightsScreen() {
   const [from, setFrom] = useState<string | null>(null);
   const [to, setTo] = useState<string | null>(null);
 
-  const cancel = <ModalCancel disabled={busy} />;
-  if (!bootstrap?.instance || !store) return <>{cancel}<Placeholder /></>;
+  if (!bootstrap?.instance || !store) return <ModalPlaceholder />;
   const tz = bootstrap.instance.timezone;
 
   const exportFile = () => {
@@ -74,7 +73,7 @@ export default function ExportFlightsScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy} onPress={exportFile}>Export</Stack.Toolbar.Button>
       </Stack.Toolbar>

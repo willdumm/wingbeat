@@ -17,7 +17,7 @@ import { EmailSection } from '@/lib/email-section';
 import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { useBusy } from '@/lib/use-busy';
-import { useUserActions } from '@/lib/user-actions';
+import { removeUser } from '@/lib/user-actions';
 import { useLoaded } from '@/lib/use-loaded';
 
 export default function UserScreen() {
@@ -26,7 +26,6 @@ export default function UserScreen() {
   const { client } = useAccounts();
   const { bootstrap, reload } = useBootstrap();
   const [busy, run] = useBusy();
-  const userActions = useUserActions(run);
   const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
 
@@ -45,7 +44,7 @@ export default function UserScreen() {
     await users.reload();
     if (user.id === bootstrap.me.id) await reload();
   });
-  const remove = () => userActions.remove(user, () => router.back());
+  const remove = () => removeUser(run, client, user, () => router.back());
 
   return (
     <>

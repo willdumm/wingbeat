@@ -6,7 +6,6 @@ import type { ReactNode } from 'react';
 import { HStack, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import { FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 
-
 export function DetailRow({ title, detail, trailing }: { title: string; detail?: string; trailing?: ReactNode }) {
   return (
     <HStack>

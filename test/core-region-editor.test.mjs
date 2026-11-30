@@ -55,6 +55,17 @@ describe('loading', () => {
     assert.equal(t.points.size, 0);
   });
 
+  test('a region after one with too few corners, at one of its places, loads on its own', () => {
+    const t = new RegionTopology([
+      { type: 'Feature', properties: { id: 5, Name: 'Sliver' },
+        geometry: { type: 'Polygon', coordinates: [[[-150, 57], [-150, 57], [-149, 58], [-150, 57]]] } },
+      { type: 'Feature', properties: { id: 6, Name: 'Box' }, geometry: { type: 'Polygon', coordinates: [box(-150, 57, -149, 58)] } },
+    ]);
+    assert.equal(t.regions[0].ring, null);
+    assert.equal(t.regions[1].ring.length, 4);
+    assert.ok(t.regions[1].ring.every((pid) => !t.isShared(pid)));
+  });
+
   test('a corner repeated in a row is one vertex', () => {
     const [a, b, c, d, closing] = box(-150, 57, -149, 58);
     const t = new RegionTopology([feature(5, 'Twice', [a, b, b, c, d, closing])]);

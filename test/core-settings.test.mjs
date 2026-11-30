@@ -460,6 +460,10 @@ describe('Notifications', () => {
   test('the signal-gap body: whole minutes in the server’s range, a blank stop time not sent', () => {
     assert.deepEqual(plain(settings.gapAlertRequest({ after: ' 5 ', stopAfter: '90' })), { gap_alert_minutes: 5, gap_alert_stop_minutes: 90 });
     assert.deepEqual(plain(settings.gapAlertRequest({ after: '5', stopAfter: ' ' })), { gap_alert_minutes: 5 });
+    const saved = { after: '5', stopAfter: '90' };
+    assert.equal(settings.gapAlertChanged(saved, { after: ' 5', stopAfter: '' }), false, 'a blank stop time keeps the saved one');
+    assert.equal(settings.gapAlertChanged(saved, { after: '5', stopAfter: '60' }), true);
+    assert.equal(settings.gapAlertChanged(saved, { after: '6', stopAfter: '90' }), true);
     const afterProblem = 'The alert time must be a whole number of minutes from 1 to 1,000,000.';
     for (const after of ['', '0', '5,5', '5.5', '1,000']) assert.equal(settings.gapAlertRequest({ after, stopAfter: '90' }), afterProblem, after);
     assert.equal(settings.gapAlertRequest({ after: '5', stopAfter: '-1' }), 'The stop time must be a whole number of minutes from 1 to 1,000,000.');

@@ -57,6 +57,10 @@ export default function FlightFormScreen() {
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [placesFailed, setPlacesFailed] = useState(false);
   const [saving, run] = useBusy();
+  // Once a write has gone through, the form stays disabled while it closes: a second Save
+  // in the dismissal would write again.
+  const [closing, setClosing] = useState(false);
+  const busy = saving || closing;
 
   useEffect(() => {
     if (!client) return;
@@ -81,7 +85,7 @@ export default function FlightFormScreen() {
 
   const editing = id != null;
   const title = <Stack.Screen options={{ title: editing ? 'Edit Flight' : 'Add Flight' }} />;
-  const cancel = <ModalCancel disabled={saving} />;
+  const cancel = <ModalCancel disabled={busy} />;
   const placeholder = (text?: string) => <>{title}<ModalPlaceholder text={text} /></>;
   if (!tab.ready || !client || !store) return placeholder();
   if (!tab.isAdmin) return placeholder(editing ? 'Only an admin can edit flights.' : 'Only an admin can add flights.');
@@ -99,6 +103,7 @@ export default function FlightFormScreen() {
   // can't invite a second save (a duplicate flight); the next refresh catches up.
   const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
     if (!await withConflict(tz, reloadFlight, fn)) return;
+    setClosing(true);
     router.back();
     store.refresh().catch(() => {});
   });
@@ -116,7 +121,7 @@ export default function FlightFormScreen() {
   };
   // An edited flight's buttons, as the web form's footer has them.
   const entryId = flight?.edit?.entry.id ?? null;
-  const actions: FlightFormAction[] = !flight || saving ? [] : [
+  const actions: FlightFormAction[] = !flight || busy ? [] : [
     removed
       ? { label: FLAG_LABELS.restore, onPress: () => write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: false })), 'Couldn’t restore the flight') }
       : { label: FLAG_LABELS.remove, destructive: true, onPress: async () => {
@@ -140,7 +145,7 @@ export default function FlightFormScreen() {
       {title}
       {cancel}
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={saving} onPress={save}>{saving ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
+        <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>{busy ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
       </Stack.Toolbar>
       <FlightFormFields fields={fields} fill={fill} choices={choices} places={places}
         timesHint={[times?.hint ?? '', ...notes?.times ?? []].filter(Boolean).join('\n')}

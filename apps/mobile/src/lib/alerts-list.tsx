@@ -5,10 +5,9 @@
  * (docs/mobile-design-principles.md, 2).
  */
 import { Button, Form, HStack, Host, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
-import { FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 import { alertText, type Alert } from '@wingbeat/core/alerts';
+import { FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 import { useTokens } from './theme';
-
 
 export function AlertsList({ alerts, onPress, footer }: {
   alerts: Alert[];

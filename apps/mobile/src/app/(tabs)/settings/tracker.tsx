@@ -9,7 +9,6 @@
  * Each change reloads bootstrap, where the app's trackers come from.
  */
 import { useState, type ReactNode } from 'react';
-import { Alert } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, SecureField, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
 import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
@@ -19,7 +18,7 @@ import type { Pilot } from '@wingbeat/core/api/pilots';
 import { createTracker, testTrackerFeed, type Tracker } from '@wingbeat/core/api/trackers';
 import {
   aircraftLabel, NEW_TRACKER_TYPE, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
-  trackerCreateQuestion, trackerCreateRequest, trackerTypeName, trackerUpdateRequest, trackerUrlHelp, type TrackerFields,
+  trackerCreateQuestion, trackerCreateRequest, trackerHasAccessCode, trackerTypeName, trackerUpdateRequest, trackerUrlHelp, type TrackerFields,
 } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
@@ -28,7 +27,7 @@ import { Placeholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { NAME_FIELD, NO_CAPS } from '@/lib/text-fields';
 import { useTrackerActions } from '@/lib/tracker-actions';
-import { useBusy } from '@/lib/use-busy';
+import { askConfirm, useBusy } from '@/lib/use-busy';
 
 export default function TrackerScreen() {
   const id = useIntParam('id');
@@ -87,7 +86,7 @@ function TrackerFieldSections({ type, state, editing, children }: {
           modifiers={[keyboardType('url'), ...NO_CAPS]} />
         {children}
       </Section>
-      {type === 'inreach' && (
+      {trackerHasAccessCode(type) && (
         <Section title="Access Code" footer={<Text>{editing ? 'Leave it blank to keep the saved one.' : 'Leave it blank if the MapShare page has none.'}</Text>}>
           <SecureField placeholder={editing ? 'Unchanged' : 'Optional'} onTextChange={(accessCode) => update({ accessCode })} />
         </Section>
@@ -164,10 +163,10 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
     router.back();
   });
   // Polling starts right away and stamps positions with the assignment, so ask first, as the web does.
-  const add = () => {
+  const add = async () => {
     const question = body && trackerCreateQuestion(body, state.assignable);
-    if (!question) return create();
-    Alert.alert('No Assignment', question, [{ text: 'Cancel', style: 'cancel' }, { text: 'Add Anyway', onPress: create }]);
+    if (question && !await askConfirm('No Assignment', question, 'Add Anyway')) return;
+    await create();
   };
 
   const testFeed = async () => {

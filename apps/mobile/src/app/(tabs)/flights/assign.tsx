@@ -8,7 +8,7 @@ import { errorText } from '@/lib/api';
 import { ChoicePicker } from '@/lib/choice-list';
 import { useFlights } from '@/lib/flights-context';
 import { assignmentChoices, assignmentRequest } from '@/lib/flights';
-import { ModalCancel, Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
@@ -28,10 +28,9 @@ export default function AssignScreen() {
   const [pilot, setPilot] = useState<number | null | undefined>(undefined);
   const [saving, setSaving] = useState(false);
 
-  const cancel = <ModalCancel disabled={saving} />;
-  if (!tab.ready || !client || !store) return <>{cancel}<Placeholder /></>;
-  if (!tab.isAdmin) return <>{cancel}<Placeholder text="Only an admin can edit assignments." /></>;
-  if (!flight) return <>{cancel}<Placeholder text="This flight isn’t in the list any more." /></>;
+  if (!tab.ready || !client || !store) return <ModalPlaceholder />;
+  if (!tab.isAdmin) return <ModalPlaceholder text="Only an admin can edit assignments." />;
+  if (!flight) return <ModalPlaceholder text="This flight isn’t in the list any more." />;
   const choices = assignmentChoices(flight, tab.bootstrap.aircraft, tab.bootstrap.pilots);
   const aircraftTail = tail === undefined ? flight.aircraft_tail ?? null : tail;
   const pilotId = pilot === undefined ? flight.pilot_id ?? null : pilot;
@@ -52,7 +51,7 @@ export default function AssignScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel disabled={saving} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={saving} onPress={save}>{saving ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
       </Stack.Toolbar>

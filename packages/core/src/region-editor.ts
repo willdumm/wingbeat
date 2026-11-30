@@ -113,29 +113,28 @@ export class RegionTopology {
         this.regions.push({ lid, dbId, name, ring: null, shape: f.geometry.type === 'Polygon' ? 'Polygon with holes' : 'MultiPolygon' });
         continue;
       }
-      const ring: string[] = [];
-      for (const [lon, lat] of rings[0].slice(0, -1)) {
-        const key = lon.toFixed(7) + ',' + lat.toFixed(7);
-        let pid = ids.get(key);
-        if (!pid) {
-          pid = this.addPoint(lat, lon);
-          ids.set(key, pid);
-        }
-        ring.push(pid);
-        this.users.get(pid)!.add(lid);
-      }
       // A point repeated in a row (to 1e-7°) is one vertex. Fewer than three left isn't a
-      // ring the editor can keep valid: kept, but not editable, as a MultiPolygon is.
-      const deduped = dedupeRing(ring);
-      if (deduped.length < 3) {
-        for (const pid of ring) {
-          this.users.get(pid)?.delete(lid);
-          this.dropIfUnused(pid);
-        }
+      // ring the editor can keep valid: kept, but not editable, as a MultiPolygon is, and
+      // before any of its points is made, so none is left behind for another region to share.
+      const corners = rings[0].slice(0, -1);
+      const keyOf = ([lon, lat]: Ring[number]) => lon.toFixed(7) + ',' + lat.toFixed(7);
+      const at = new Map(corners.map((c) => [keyOf(c), c]));
+      const keys = dedupeRing(corners.map(keyOf));
+      if (keys.length < 3) {
         this.regions.push({ lid, dbId, name, ring: null, shape: 'Fewer than 3 corners' });
         continue;
       }
-      this.regions.push({ lid, dbId, name, ring: deduped });
+      const ring = keys.map((key) => {
+        let pid = ids.get(key);
+        if (!pid) {
+          const [lon, lat] = at.get(key)!;
+          pid = this.addPoint(lat, lon);
+          ids.set(key, pid);
+        }
+        this.users.get(pid)!.add(lid);
+        return pid;
+      });
+      this.regions.push({ lid, dbId, name, ring });
     }
   }
 

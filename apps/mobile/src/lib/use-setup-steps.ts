@@ -18,7 +18,7 @@ type SetupReads = Omit<SetupData, 'trackers' | 'aircraft' | 'pilots'>;
 
 const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-const NOTHING_COUNTED = { places: 0, users: 0, invites: 0, webhooks: 0 };
+const NOTHING_COUNTED = setupCounts({ regions: null, namedPoints: null, users: null, invites: null, webhooks: null });
 
 /** With `skipWhenHidden` (Settings' row), the settings alone once it's hidden, since nothing else could show it. */
 async function readSetup(client: ApiClient, skipWhenHidden: boolean): Promise<SetupReads> {

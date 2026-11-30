@@ -2366,7 +2366,7 @@ export function settingsModalScript(): string {
       container.innerHTML = '';
       let _realValue = '';
 
-      if (type === 'inreach') {
+      if (trackerHasAccessCode(type)) {
         const label = document.createElement('div');
         label.className = 'settings-form-label';
         label.textContent = 'Access code';

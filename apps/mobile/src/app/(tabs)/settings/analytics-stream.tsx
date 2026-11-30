@@ -23,7 +23,6 @@ import { SECONDARY } from '@/lib/text-styles';
 import { useLoaded } from '@/lib/use-loaded';
 import { useNow } from '@/lib/use-now';
 
-
 const MODES: Choice<EndpointWeighting>[] = [{ value: 'time', label: 'Time' }, { value: 'stops', label: 'Stops' }];
 const SCALES: Choice<boolean>[] = [{ value: false, label: 'Absolute' }, { value: true, label: '%' }];
 const INTERVALS: Choice<StreamInterval | 'auto'>[] = [

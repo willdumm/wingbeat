@@ -26,6 +26,13 @@ export const LIVE_POLL_IDLE_MS = 60_000;
  */
 export const TRACKER_COLORS: readonly string[] = ['#1b9e77', '#d95f02', '#7570b3', '#e7298a', '#66a61e', '#e6ab02', '#a6761d', '#666666'];
 
+/**
+ * How a tracker is named (a status card, a notification, a push subscription): its assigned
+ * aircraft's tail number when one is set, otherwise its own name.
+ */
+export const trackerLabel = (tracker: { name: string; assigned_aircraft: string | null }): string =>
+  tracker.assigned_aircraft || tracker.name;
+
 /** The trackers that are on (active and not deleted), in order: what trackerColor() takes. */
 export function activeTrackers<T extends { active: number | boolean; deleted: number | boolean }>(trackers: T[]): T[] {
   return trackers.filter((t) => t.active && !t.deleted);

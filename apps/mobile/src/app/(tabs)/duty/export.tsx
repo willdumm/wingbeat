@@ -7,7 +7,7 @@ import { completedFlights, dutyExportMonths, dutyPdfOf } from '@/lib/duty';
 import { DutyExportFields } from '@/lib/duty-export-form';
 import { useDutyPdf } from '@/lib/duty-pdf';
 import { useFlights } from '@/lib/flights-context';
-import { ModalCancel, Placeholder } from '@/lib/placeholder';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { intParam } from '@/lib/route-params';
 import { useDutyLog } from '@/lib/use-duty-log';
 import { useFlightsTab } from '@/lib/use-flights-tab';
@@ -37,11 +37,10 @@ export default function DutyExportScreen() {
   const [to, setTo] = useState<number | null>(null);
   const pdf = useDutyPdf();
 
-  const cancel = <ModalCancel />;
   const pilot = tab.ready ? tab.bootstrap.pilots.find((p) => p.id === pilotId) : undefined;
-  if (tab.ready && !pilot) return <>{cancel}<Placeholder text="This pilot isn’t on the list any more." /></>;
-  if (!log && failed) return <>{cancel}<Placeholder text="Couldn’t load the duty records." /></>;
-  if (!tab.ready || !store || !log || !pilot) return <>{cancel}<Placeholder /></>;
+  if (tab.ready && !pilot) return <ModalPlaceholder text="This pilot isn’t on the list any more." />;
+  if (!log && failed) return <ModalPlaceholder text="Couldn’t load the duty records." />;
+  if (!tab.ready || !store || !log || !pilot) return <ModalPlaceholder />;
   const tz = tab.tz;
   const flights = completedFlights(store);
   const months = dutyExportMonths(dutyExportEarliest(tz, flights, pilot.id, shown, cur), cur);
@@ -65,7 +64,7 @@ export default function DutyExportScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={pdf.status != null} onPress={exportRange}>Export</Stack.Toolbar.Button>
       </Stack.Toolbar>
