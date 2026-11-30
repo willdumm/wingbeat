@@ -87,6 +87,25 @@ describe('the Account page’s devices and email addresses', () => {
   });
 });
 
+describe('the Aircraft page', () => {
+  test('a row: the tail, then the name when there is one', () => {
+    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: 'Cub' }), 'N123AB – Cub');
+    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: null }), 'N123AB');
+    assert.equal(settings.aircraftLabel({ tail_number: 'N123AB', name: '' }), 'N123AB');
+  });
+
+  test('adding one: the tail trimmed and upper-cased, a blank name null; a blank tail sends nothing', () => {
+    assert.deepEqual(settings.aircraftAddRequest(' n123ab ', ' Cub '), { tail_number: 'N123AB', name: 'Cub' });
+    assert.deepEqual(settings.aircraftAddRequest('N1', '  '), { tail_number: 'N1', name: null });
+    assert.equal(settings.aircraftAddRequest('  ', 'Cub'), null);
+  });
+
+  test('renaming one: trimmed, a blank name clears it', () => {
+    assert.equal(settings.aircraftNameInput(' Super Cub '), 'Super Cub');
+    assert.equal(settings.aircraftNameInput(''), null);
+  });
+});
+
 describe('the Pilots page', () => {
   const pilot = { default_duties: [
     { effective_date: '2026-01-01', duty_start: '08:00', duty_end: '17:00' },
@@ -131,4 +150,7 @@ test('reads the clock only from now, and the page’s globals bind the operator 
   assert.equal(engine.pilotDetail({ default_duties: [{ effective_date: '2026-11-03', duty_start: '07:00', duty_end: '15:00' }] }),
     'Default duty 07:00–15:00');
   assert.deepEqual(plain(engine.pilotNameRequest(' Sam ')), { name: 'Sam' });
+  assert.equal(engine.aircraftLabel({ tail_number: 'N1', name: 'Cub' }), 'N1 – Cub');
+  assert.equal(engine.aircraftNameInput(' '), null);
+  assert.deepEqual(plain(engine.aircraftAddRequest(' n1 ', '')), { tail_number: 'N1', name: null });
 });

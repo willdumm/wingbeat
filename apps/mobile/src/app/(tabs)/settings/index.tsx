@@ -83,6 +83,7 @@ export default function SettingsScreen() {
 
         {signedIn && (
           <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes. Its other settings are on the web for now.</Text>}>
+            <SettingsLink title="Aircraft" systemImage="airplane" onPress={() => router.push('/settings/aircraft')} />
             <SettingsLink title="Pilots" systemImage="person.2" onPress={() => router.push('/settings/pilots')} />
             {/* A browser already signed in goes straight to the dashboard (/join/<token>); the
                 unused link expires in 15 minutes. */}

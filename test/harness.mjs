@@ -77,6 +77,7 @@ const EXPORTS = [
   'filterStore',
   // the core bundle (@wingbeat/core/live, maintenance, alerts)
   'isInFlight', 'isGpsFresh', 'nextLivePoll', 'nearestPointIdx', 'pickedPointDetails', '_maintenanceStatus', '_estimatedMeter', 'computeAlertsFor',
+  'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionProposal',
   // the core bundle (@wingbeat/core/regions, accounting, analytics)
   'haversineKm', 'homeBaseNamesIn', 'computeRegionHoursIn', 'computeMonthlyAccountingIn', 'tzLongMonthLabel',
   'sgGenerateBuckets', 'sgComputeDataIn', 'interpolateRoutePoints', 'endpointHeatPointsIn',
@@ -85,7 +86,7 @@ const EXPORTS = [
   // the core bundle (@wingbeat/core/settings, time's date formats)
   'trackerImportWindows', 'trackerImportDefaultFrom', 'timezoneChangeWarning', 'fmtTzDate', 'fmtTzDateTime',
   'deviceLabel', 'deviceDetail', 'deviceRenameRequest', 'pendingEmailDetail', 'emailAddRequest',
-  'pilotDetail', 'pilotNameRequest',
+  'pilotDetail', 'pilotNameRequest', 'aircraftLabel', 'aircraftNameInput', 'aircraftAddRequest',
 ];
 
 /**

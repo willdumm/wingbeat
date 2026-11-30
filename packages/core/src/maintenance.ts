@@ -1,11 +1,14 @@
 /**
  * Maintenance compliance: flight hours, the estimated Hobbs and tach readings (the last
  * recorded reading plus the aircraft's flight hours since, times its correction factor),
- * calendar due dates in the operator's timezone, and each schedule item's status.
+ * calendar due dates in the operator's timezone, and each schedule item's status; and the
+ * aircraft page's meter forms: a reading and a correction factor as typed, the body that
+ * records a reading, and the correction factor a new reading proposes.
  *
  * Takes the operator's timezone (`tz`) and the clock (`now`, Unix seconds) as parameters.
  */
 import { tzAddMonths, tzDayEndUnix, tzDaysInMonth, tzShortMonthLabel, unixToTzDateStr } from './time';
+import type { AircraftUpdateRequest } from './api/aircraft-requests';
 
 /** A maintenance schedule item (aircraft.maintenance_schedule). */
 export interface MaintenanceItem {
@@ -40,6 +43,8 @@ interface HoursFlight {
   points?: { t: number }[];
 }
 
+type TailFlight = HoursFlight & { aircraft_tail?: string | null };
+
 /** A flight's hours: to its end, or for one in progress, to its newest point. */
 export function flightHours(f: HoursFlight): number {
   const pts = f.points;
@@ -59,15 +64,81 @@ export function estimatedMeter(
   recordedAt: number | null | undefined,
   correctionFactor: number | null | undefined,
   tail: string,
-  flights: (HoursFlight & { aircraft_tail?: string | null })[],
+  flights: TailFlight[],
 ): number | null {
   if (recordedValue === null || recordedValue === undefined ||
       recordedAt === null || recordedAt === undefined) return null;
   const cf = (correctionFactor !== null && correctionFactor !== undefined) ? correctionFactor : 1.0;
-  const hours = flights
-    .filter(f => f.aircraft_tail === tail && f.start_time >= recordedAt)
+  return recordedValue + cf * flightHoursSince(tail, recordedAt, flights);
+}
+
+/** The tail's flight hours in the flights that started at or after since. */
+export function flightHoursSince(tail: string, since: number, flights: TailFlight[]): number {
+  return flights
+    .filter(f => f.aircraft_tail === tail && f.start_time >= since)
     .reduce((s, f) => s + flightHours(f), 0);
-  return recordedValue + cf * hours;
+}
+
+// ── The aircraft page's meter forms ──
+
+export type Meter = 'hobbs' | 'tach';
+
+/** A correction factor's range, as the aircraft page takes one. */
+export const CORRECTION_FACTOR_MIN = 0.1;
+export const CORRECTION_FACTOR_MAX = 3.0;
+/** A new reading proposes a correction factor after at least this many flight hours since the last. */
+export const CORRECTION_PROPOSAL_MIN_HOURS = 2.0;
+/** A proposed factor outside this range is flagged as unusual. */
+export const CORRECTION_USUAL_MIN = 0.5;
+export const CORRECTION_USUAL_MAX = 1.5;
+
+/** A meter reading as typed (hours, read as parseFloat does), or null when it isn't a number of 0 or more. */
+export function meterReadingInput(input: string): number | null {
+  const v = parseFloat(input);
+  return isNaN(v) || v < 0 ? null : v;
+}
+
+/** A correction factor as typed, or null when it isn't a number in its range. */
+export function correctionFactorInput(input: string): number | null {
+  const v = parseFloat(input);
+  return isNaN(v) || v < CORRECTION_FACTOR_MIN || v > CORRECTION_FACTOR_MAX ? null : v;
+}
+
+/** The PUT body that records a meter's reading, taken at recordedAt, and with it a new correction factor if one is given. */
+export function meterReadingRequest(meter: Meter, value: number, recordedAt: number, correction?: number): AircraftUpdateRequest {
+  const body: AircraftUpdateRequest = meter === 'hobbs'
+    ? { hobbs_time: value, hobbs_recorded_at: recordedAt }
+    : { tach_time: value, tach_recorded_at: recordedAt };
+  if (correction !== undefined) body[meter === 'hobbs' ? 'hobbs_correction' : 'tach_correction'] = correction;
+  return body;
+}
+
+/** The correction factor a new reading proposes, from the hours flown since the last one. */
+export interface CorrectionProposal {
+  factor: number;
+  flightHours: number;
+  /** Outside 0.5–1.5. */
+  unusual: boolean;
+}
+
+/**
+ * What a new reading of a meter proposes: the meter's change since the recorded reading over
+ * the tail's flight hours since it, once those are at least 2. Null before that, or when no
+ * reading is recorded.
+ */
+export function correctionProposal(
+  recordedValue: number | null | undefined,
+  recordedAt: number | null | undefined,
+  newValue: number,
+  tail: string,
+  flights: TailFlight[],
+): CorrectionProposal | null {
+  if (recordedValue === null || recordedValue === undefined ||
+      recordedAt === null || recordedAt === undefined) return null;
+  const hours = flightHoursSince(tail, recordedAt, flights);
+  if (hours < CORRECTION_PROPOSAL_MIN_HOURS) return null;
+  const factor = (newValue - recordedValue) / hours;
+  return { factor, flightHours: hours, unusual: factor < CORRECTION_USUAL_MIN || factor > CORRECTION_USUAL_MAX };
 }
 
 /**

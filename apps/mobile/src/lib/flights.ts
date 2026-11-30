@@ -17,6 +17,7 @@ import {
 } from '@wingbeat/core/flight-edits';
 import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import type { FilterState } from '@wingbeat/core/filters';
+import { aircraftLabel } from '@wingbeat/core/settings';
 import { fmtTzTime, tzAddDays, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */
@@ -277,7 +278,7 @@ export function assignmentChoices(
     aircraft: [
       { value: null, label: 'Unknown Aircraft' },
       ...aircraft.filter((a) => a.active || a.tail_number === f.aircraft_tail)
-        .map((a) => ({ value: a.tail_number, label: a.tail_number + (a.name ? ' – ' + a.name : '') })),
+        .map((a) => ({ value: a.tail_number, label: aircraftLabel(a) })),
     ],
     pilots: [
       ...(f.edit?.manual ? [] : [{ value: null, label: 'Unknown Pilot' }]),

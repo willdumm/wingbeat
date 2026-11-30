@@ -2529,7 +2529,7 @@ export function settingsModalScript(): string {
         for (const a of aircraftList) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
-          opt.textContent = a.tail_number + (a.name ? ' – ' + a.name : '');
+          opt.textContent = aircraftLabel(a);
           if (a.tail_number === tracker.assigned_aircraft) opt.selected = true;
           aircraftSel.appendChild(opt);
         }
@@ -2899,7 +2899,7 @@ export function settingsModalScript(): string {
         for (const a of aircraftList) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
-          opt.textContent = a.tail_number + (a.name ? ' – ' + a.name : '');
+          opt.textContent = aircraftLabel(a);
           sel.appendChild(opt);
         }
         assignDiv.appendChild(_lbl('Aircraft', sel));
@@ -2972,19 +2972,19 @@ export function settingsModalScript(): string {
         return;
       }
       for (const a of aircraftList) {
-        const row = _settingsRow(a.tail_number + (a.name ? ' – ' + a.name : ''), '', { inactive: !a.active });
+        const row = _settingsRow(aircraftLabel(a), '', { inactive: !a.active });
         _settingsFinishRow(row, { chip: a.active ? null : 'inactive', label: a.tail_number, open: () => openAircraftInfo(a) });
         container.appendChild(row);
       }
     }
 
     document.getElementById('settings-add-aircraft-submit').addEventListener('click', async () => {
-      const tail = document.getElementById('settings-add-aircraft-tail').value.trim().toUpperCase();
-      const name = document.getElementById('settings-add-aircraft-name').value.trim() || null;
-      if (!tail) return;
+      const body = aircraftAddRequest(document.getElementById('settings-add-aircraft-tail').value,
+        document.getElementById('settings-add-aircraft-name').value);
+      if (!body) return;
       try {
-        await createAircraft({ tail_number: tail, name });
-        aircraftList.push({ tail_number: tail, name, active: true });
+        await createAircraft(body);
+        aircraftList.push({ ...body, active: true });
         document.getElementById('settings-add-aircraft-tail').value = '';
         document.getElementById('settings-add-aircraft-name').value = '';
         document.getElementById('settings-add-aircraft').open = false;
@@ -3099,7 +3099,7 @@ export function settingsModalScript(): string {
     function settingsAircraftOptionHtml(a, selectedTail) {
       return '<option value="' + escHtml(a.tail_number) + '"' +
         (a.tail_number === selectedTail ? ' selected' : '') + '>' +
-        escHtml(a.tail_number + (a.name ? ' – ' + a.name : '')) + '</option>';
+        escHtml(aircraftLabel(a)) + '</option>';
     }
 
     function settingsPilotOptionHtml(p, selectedId) {

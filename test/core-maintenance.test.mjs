@@ -34,6 +34,41 @@ describe('flightHours and estimatedMeter', () => {
   });
 });
 
+describe('the aircraft page’s meter forms', () => {
+  test('a reading is a number of 0 or more; a correction factor is 0.1–3.0', () => {
+    assert.equal(m.meterReadingInput('1234.7'), 1234.7);
+    assert.equal(m.meterReadingInput('0'), 0);
+    assert.equal(m.meterReadingInput('-1'), null);
+    assert.equal(m.meterReadingInput(''), null);
+    assert.equal(m.meterReadingInput('abc'), null);
+    assert.equal(m.correctionFactorInput('1.05'), 1.05);
+    assert.equal(m.correctionFactorInput('0.1'), 0.1);
+    assert.equal(m.correctionFactorInput('3'), 3);
+    assert.equal(m.correctionFactorInput('0.09'), null);
+    assert.equal(m.correctionFactorInput('3.01'), null);
+    assert.equal(m.correctionFactorInput(''), null);
+  });
+
+  test('a reading’s body: the meter’s time and when it was taken, and a correction factor if given', () => {
+    assert.deepEqual(m.meterReadingRequest('hobbs', 1000, NOW), { hobbs_time: 1000, hobbs_recorded_at: NOW });
+    assert.deepEqual(m.meterReadingRequest('tach', 900, NOW, 0.9), { tach_time: 900, tach_recorded_at: NOW, tach_correction: 0.9 });
+  });
+
+  test('a new reading proposes the change over the hours flown since the last, from 2 hours on', () => {
+    const recordedAt = at('2026-10-01 00:00');
+    const flight = (hours, tail = 'N1') => ({ aircraft_tail: tail, start_time: recordedAt + 3600, end_time: recordedAt + 3600 + hours * 3600 });
+    assert.deepEqual(m.correctionProposal(1000, recordedAt, 1005, 'N1', [flight(4), flight(9, 'N2')]),
+      { factor: 1.25, flightHours: 4, unusual: false });
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(1.9)]), null, 'under 2 flight hours');
+    assert.equal(m.correctionProposal(null, null, 1003, 'N1', [flight(4)]), null, 'no reading yet');
+    // Unusual outside 0.5–1.5, its ends included in the usual range.
+    assert.equal(m.correctionProposal(1000, recordedAt, 1001, 'N1', [flight(2)]).unusual, false);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(2)]).unusual, false);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1000.9, 'N1', [flight(2)]).unusual, true);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003.2, 'N1', [flight(2)]).unusual, true);
+  });
+});
+
 describe('calendarDueDate', () => {
   test('the end of the last day of the month interval months after the operator month it was done in', () => {
     const due = m.calendarDueDate(TZ, at('2026-01-15 10:00'), 12);

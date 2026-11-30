@@ -356,8 +356,8 @@ export function aircraftInfoStyles(): string {
  * meter readings. Pure (no settings/store state), so the docs-site showcase
  * (src/showcase/) renders the same sections from sample data; aircraftInfoScript() below
  * adds the admin bindings on top. Needs htmlEscapeScript() (shared/html.ts) in the same
- * script, and the core bundle's maintenance globals (_estimatedMeter, _maintenanceStatus,
- * _flightHours: @wingbeat/core/maintenance).
+ * script, and the core bundle's maintenance globals (_estimatedMeter, _maintenanceStatus:
+ * @wingbeat/core/maintenance).
  */
 export function aircraftInfoRenderScript(): string {
   return `
@@ -555,12 +555,6 @@ export function aircraftInfoScript(): string {
       return tzLocalToEpoch(parts[0], parts[1].slice(0, 5));
     }
 
-    function _acFlightHoursSince(tail, since) {
-      return flightStore.getAll()
-        .filter(function(f) { return f.aircraft_tail === tail && f.start_time >= since; })
-        .reduce(function(s, f) { return s + _flightHours(f); }, 0);
-    }
-
     function _acDateToTs(dateStr) {
       if (!dateStr) return null;
       var parts = dateStr.split('-');
@@ -591,8 +585,7 @@ export function aircraftInfoScript(): string {
 
     function openAircraftInfo(aircraft) {
       _acInfoAircraft = aircraft;
-      openSettingsView('settings-view-aircraft-info',
-        aircraft.tail_number + (aircraft.name ? ' – ' + aircraft.name : ''));
+      openSettingsView('settings-view-aircraft-info', aircraftLabel(aircraft));
       _acInfoRender();
     }
 
@@ -612,20 +605,16 @@ export function aircraftInfoScript(): string {
       if (!pend) return;
       _acInfoPendingCf = null;
       document.getElementById('aircraft-info-cf-overlay').classList.add('hidden');
-      var body = {};
-      body[pend.type + '_time'] = pend.newValue;
-      body[pend.type + '_recorded_at'] = pend.newRecordedAt;
-      if (accept) body[pend.type + '_correction'] = pend.computedCf;
-      var ok = await _acSaveAircraft(body);
+      var ok = await _acSaveAircraft(meterReadingRequest(pend.type, pend.newValue, pend.newRecordedAt,
+        accept ? pend.proposal.factor : undefined));
       if (ok) _acInfoRender();
     }
 
-    function _acShowCfOverlay(type, computedCf, currentCf, flightHours) {
-      var unusual = computedCf < 0.5 || computedCf > 1.5;
+    function _acShowCfOverlay(type, proposal, currentCf) {
       var cap = type === 'hobbs' ? 'hobbs' : 'tach';
-      var msg = (unusual ? '<span class="ac-cf-unusual">&#9888; Unusual value &mdash;</span> ' : '') +
-        'Based on your meter readings over the past <strong>' + flightHours.toFixed(1) + '</strong> flight hours, ' +
-        'the estimated correction factor for ' + cap + ' is <strong>' + computedCf.toFixed(3) + '</strong>' +
+      var msg = (proposal.unusual ? '<span class="ac-cf-unusual">&#9888; Unusual value &mdash;</span> ' : '') +
+        'Based on your meter readings over the past <strong>' + proposal.flightHours.toFixed(1) + '</strong> flight hours, ' +
+        'the estimated correction factor for ' + cap + ' is <strong>' + proposal.factor.toFixed(3) + '</strong>' +
         ' (currently ' + currentCf.toFixed(3) + '). Update the correction factor?';
       document.getElementById('aircraft-info-cf-message').innerHTML = msg;
       document.getElementById('aircraft-info-cf-overlay').classList.remove('hidden');
@@ -693,12 +682,10 @@ export function aircraftInfoScript(): string {
       var saveBtn = document.getElementById('ac-name-save');
       if (saveBtn) {
         saveBtn.addEventListener('click', async function() {
-          var val = document.getElementById('ac-name-input').value.trim() || null;
           var msg = document.getElementById('ac-name-msg');
-          var ok = await _acSaveAircraft({ name: val });
+          var ok = await _acSaveAircraft({ name: aircraftNameInput(document.getElementById('ac-name-input').value) });
           if (ok) {
-            var a = _acInfoAircraft;
-            _settingsSetViewTitle(a.tail_number + (a.name ? ' – ' + a.name : ''));
+            _settingsSetViewTitle(aircraftLabel(_acInfoAircraft));
             msg.textContent = 'Saved';
             msg.className = 'ac-field-msg ac-msg-ok';
             setTimeout(function() { msg.textContent = ''; msg.className = 'ac-field-msg'; }, 2000);
@@ -735,15 +722,11 @@ export function aircraftInfoScript(): string {
           setBtn.classList.remove('hidden');
         });
         document.getElementById('ac-' + type + '-save-btn').addEventListener('click', async function() {
-          var val = parseFloat(document.getElementById('ac-' + type + '-input').value);
+          var val = meterReadingInput(document.getElementById('ac-' + type + '-input').value);
           var msg = document.getElementById('ac-' + type + '-msg');
-          if (isNaN(val) || val < 0) { msg.textContent = 'Enter a valid reading.'; msg.className = 'ac-field-msg ac-msg-err'; return; }
+          if (val === null) { msg.textContent = 'Enter a valid reading.'; msg.className = 'ac-field-msg ac-msg-err'; return; }
           var dtInput = document.getElementById('ac-' + type + '-datetime');
-          var recordedAt = _acDatetimeToTs(dtInput && dtInput.value);
-          var body = {};
-          body[type + '_time'] = val;
-          body[type + '_recorded_at'] = recordedAt;
-          var ok = await _acSaveAircraft(body);
+          var ok = await _acSaveAircraft(meterReadingRequest(type, val, _acDatetimeToTs(dtInput && dtInput.value)));
           if (ok) _acInfoRender();
         });
       } else {
@@ -756,8 +739,8 @@ export function aircraftInfoScript(): string {
           document.getElementById('ac-' + type + '-cf-edit-row').classList.add('hidden');
         });
         document.getElementById('ac-' + type + '-cf-save-btn').addEventListener('click', async function() {
-          var val = parseFloat(document.getElementById('ac-' + type + '-cf-input').value);
-          if (isNaN(val) || val < 0.1 || val > 3.0) { alert('Enter a value between 0.1 and 3.0'); return; }
+          var val = correctionFactorInput(document.getElementById('ac-' + type + '-cf-input').value);
+          if (val === null) { alert('Enter a value between 0.1 and 3.0'); return; }
           var body = {};
           body[type + '_correction'] = val;
           var ok = await _acSaveAircraft(body);
@@ -776,28 +759,20 @@ export function aircraftInfoScript(): string {
           updateBtn.classList.remove('hidden');
         });
         document.getElementById('ac-' + type + '-update-save-btn').addEventListener('click', function() {
-          var val = parseFloat(document.getElementById('ac-' + type + '-update-input').value);
+          var val = meterReadingInput(document.getElementById('ac-' + type + '-update-input').value);
           var msg = document.getElementById('ac-' + type + '-update-msg');
-          if (isNaN(val) || val < 0) { msg.textContent = 'Enter a valid reading.'; msg.className = 'ac-field-msg ac-msg-err'; return; }
+          if (val === null) { msg.textContent = 'Enter a valid reading.'; msg.className = 'ac-field-msg ac-msg-err'; return; }
           var dtInput = document.getElementById('ac-' + type + '-update-datetime');
           var now = _acDatetimeToTs(dtInput && dtInput.value);
-          var oldVal = a[type + '_time'];
-          var oldAt  = a[type + '_recorded_at'];
           var cf = (a[type + '_correction'] !== null && a[type + '_correction'] !== undefined) ? a[type + '_correction'] : 1.0;
 
-          if (oldVal !== null && oldVal !== undefined && oldAt !== null && oldAt !== undefined) {
-            var fh = _acFlightHoursSince(a.tail_number, oldAt);
-            if (fh >= 2.0) {
-              var newCf = (val - oldVal) / fh;
-              _acInfoPendingCf = { type: type, newValue: val, newRecordedAt: now, computedCf: newCf };
-              _acShowCfOverlay(type, newCf, cf, fh);
-              return;
-            }
+          var proposal = correctionProposal(a[type + '_time'], a[type + '_recorded_at'], val, a.tail_number, flightStore.getAll());
+          if (proposal) {
+            _acInfoPendingCf = { type: type, newValue: val, newRecordedAt: now, proposal: proposal };
+            _acShowCfOverlay(type, proposal, cf);
+            return;
           }
-          var body = {};
-          body[type + '_time'] = val;
-          body[type + '_recorded_at'] = now;
-          _acSaveAircraft(body).then(function(ok) { if (ok) _acInfoRender(); });
+          _acSaveAircraft(meterReadingRequest(type, val, now)).then(function(ok) { if (ok) _acInfoRender(); });
         });
       }
     }

@@ -2,7 +2,8 @@
  * The settings page's logic: the tracker history import's month windows and default start
  * date, in operator days; the warning before a timezone change moves the duty log's records
  * (docs/mobile-app-plan.md, "Times and the operator's timezone"); the Account page's device
- * and email rows and request bodies; and the Pilots page's rows and name. The modal itself,
+ * and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
+ * rows, its add form and an aircraft's name (its meters are maintenance.ts's). The modal itself,
  * and its requests (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import { dutyDefaultOn, type DefaultDuty } from './duty';
@@ -10,6 +11,7 @@ import { fmtTzDate, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr }
 import type { SessionRenameRequest } from './api/me-requests';
 import type { EmailAddRequest } from './api/users-requests';
 import type { PilotCreateRequest } from './api/pilots-requests';
+import type { AircraftCreateRequest } from './api/aircraft-requests';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
 export interface ImportWindow {
@@ -104,4 +106,19 @@ export function pilotDetail(tz: string, now: number, pilot: { default_duties: De
 export function pilotNameRequest(input: string): Required<PilotCreateRequest> | null {
   const name = input.trim();
   return name ? { name } : null;
+}
+
+// ── Aircraft ──
+
+/** An aircraft as its row, page title and pickers show it: the tail, then its name if it has one ("N123AB – Cub"). */
+export const aircraftLabel = (a: { tail_number: string; name: string | null }): string =>
+  a.tail_number + (a.name ? ' – ' + a.name : '');
+
+/** An aircraft's name as the add form and its page send it: trimmed, where a blank one is null (no name). */
+export const aircraftNameInput = (input: string): string | null => input.trim() || null;
+
+/** The add form's POST body: the tail trimmed and upper-cased, or null for a blank tail (nothing to send). */
+export function aircraftAddRequest(tail: string, name: string): Required<AircraftCreateRequest> | null {
+  const tail_number = tail.trim().toUpperCase();
+  return tail_number ? { tail_number, name: aircraftNameInput(name) } : null;
 }

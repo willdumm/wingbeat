@@ -173,9 +173,12 @@ Object.assign(globalThis, {
   flightPath: flightLink.flightPath,
   parseFlightPath: flightLink.parseFlightPath,
   findFlightByKey: flightLink.findFlightByKey,
-  // ── maintenance: estimated meters and each schedule item's status ──
-  _flightHours: maintenance.flightHours,
+  // ── maintenance: estimated meters, each schedule item's status, and the aircraft page's meter forms ──
   _estimatedMeter: maintenance.estimatedMeter,
+  meterReadingInput: maintenance.meterReadingInput,
+  correctionFactorInput: maintenance.correctionFactorInput,
+  meterReadingRequest: maintenance.meterReadingRequest,
+  correctionProposal: maintenance.correctionProposal,
   _maintenanceStatus: (item: MaintenanceItem, estHobbs: number | null, estTach: number | null) =>
     maintenance.maintenanceStatus(tz(), now(), item, estHobbs, estTach),
   // ── alerts: the dashboard's alerts feed (its rows' HTML is in alerts.ts) ──
@@ -234,7 +237,7 @@ Object.assign(globalThis, {
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
   // ── settings: the tracker history import's windows, the timezone-change warning, the
-  //    Account page's device and email rows, the Pilots page's ──
+  //    Account page's device and email rows, the Pilots and Aircraft pages' ──
   trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
   trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
   timezoneChangeWarning: settings.timezoneChangeWarning,
@@ -245,6 +248,9 @@ Object.assign(globalThis, {
   emailAddRequest: settings.emailAddRequest,
   pilotDetail: (pilot: { default_duties: DefaultDuty[] }) => settings.pilotDetail(tz(), now(), pilot),
   pilotNameRequest: settings.pilotNameRequest,
+  aircraftLabel: settings.aircraftLabel,
+  aircraftNameInput: settings.aircraftNameInput,
+  aircraftAddRequest: settings.aircraftAddRequest,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──
