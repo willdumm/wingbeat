@@ -4,11 +4,11 @@
  * signing the active account out of this phone or deleting it (account-actions.ts). The rows'
  * names, details and request bodies are core's (settings.ts), as the web's.
  */
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useRouter } from 'expo-router';
 import { Alert } from 'react-native';
 import {
-  Button, ContextMenu, Form, HStack, Host, Image, Section, Spacer, SwipeActions, Text, TextField, VStack,
+  Button, ContextMenu, Form, HStack, Host, Image, ProgressView, Section, Spacer, SwipeActions, Text, TextField, VStack,
   type TextFieldRef,
 } from '@expo/ui/swift-ui';
 import {
@@ -16,25 +16,24 @@ import {
   textContentType, textInputAutocapitalization,
 } from '@expo/ui/swift-ui/modifiers';
 import {
-  addMyEmail, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession,
-  type MyEmailsResponse, type Session,
+  addMyEmail, deleteSession, getMyEmails, getSessions, removeMyEmail, renameSession, type Session,
 } from '@wingbeat/core/api/me';
 import type { UserEmail } from '@wingbeat/core/api/users';
 import { deviceDetail, deviceLabel, deviceRenameRequest, emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings';
 import { DELETE_ACCOUNT_KEEPS, useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
-import { errorText } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { Placeholder } from '@/lib/placeholder';
 import { useTokens } from '@/lib/theme';
-import { useBusy } from '@/lib/use-busy';
+import { useBusy, type RunAction } from '@/lib/use-busy';
+import { useLoaded, type Loaded } from '@/lib/use-loaded';
 
 const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
 const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 const FOOTNOTE = font({ textStyle: 'footnote' });
 
 /** A row's title with its detail under it, and anything trailing at the right. */
-function DetailRow({ title, detail, trailing }: { title: string; detail: string; trailing?: ReactNode }) {
+function DetailRow({ title, detail, trailing }: { title: string; detail?: string; trailing?: ReactNode }) {
   return (
     <HStack>
       <VStack alignment="leading" spacing={2}>
@@ -47,6 +46,21 @@ function DetailRow({ title, detail, trailing }: { title: string; detail: string;
   );
 }
 
+/** A section's rows once loaded; a spinner until then, or why the load failed. */
+function LoadedRows<T>({ loaded, what, children }: { loaded: Loaded<T>; what: string; children: (data: T) => ReactNode }) {
+  if (loaded.data) return children(loaded.data);
+  if (loaded.failed) return <DetailRow title={`Couldn’t load ${what}`} detail={loaded.failed} />;
+  return <ProgressView />;
+}
+
+/** A confirmation whose destructive button runs `action` (with `run`'s busy state and failure Alert). */
+function confirmDestructive(run: RunAction, title: string, message: string, label: string, failure: string, action: () => Promise<void>) {
+  Alert.alert(title, message, [
+    { text: 'Cancel', style: 'cancel' },
+    { text: label, style: 'destructive', onPress: () => run(failure, action) },
+  ]);
+}
+
 export default function AccountScreen() {
   const t = useTokens();
   const router = useRouter();
@@ -54,11 +68,11 @@ export default function AccountScreen() {
   const { bootstrap } = useBootstrap();
   const [busy, run] = useBusy();
   const { confirmSignOut, confirmDelete } = useAccountActions(run);
-  const [sessions, setSessions] = useState<Session[] | null>(null);
-  const [emails, setEmails] = useState<MyEmailsResponse | null>(null);
+  const sendsEmail = !!bootstrap?.instance?.email;
+  const sessions = useLoaded(getSessions);
+  const emails = useLoaded(sendsEmail ? getMyEmails : null);
   const [newEmail, setNewEmail] = useState('');
   const emailField = useRef<TextFieldRef>(null);
-  const sendsEmail = !!bootstrap?.instance?.email;
 
   // The page is the account it opened on: removing or deleting that one makes another active.
   const [shownId] = useState(active?.id);
@@ -66,65 +80,51 @@ export default function AccountScreen() {
     if (active?.id !== shownId && router.canGoBack()) router.back();
   }, [active?.id, shownId, router]);
 
-  const loadSessions = useCallback(async () => {
-    if (client) setSessions((await getSessions(client)).sessions);
-  }, [client]);
-  const loadEmails = useCallback(async () => {
-    if (client && sendsEmail) setEmails(await getMyEmails(client));
-  }, [client, sendsEmail]);
-  useEffect(() => {
-    loadSessions().catch((err) => Alert.alert('Couldn’t load your devices', errorText(err)));
-  }, [loadSessions]);
-  useEffect(() => {
-    loadEmails().catch((err) => Alert.alert('Couldn’t load your email addresses', errorText(err)));
-  }, [loadEmails]);
-
   if (!active) return <Placeholder />;
-  const tz = bootstrap?.instance?.timezone;
+  // The rows' dates are in the operator's timezone, and this phone's own row is the session
+  // bootstrap names: a signed-in account waits for it.
+  if (!active.signedOut && !bootstrap) return <Placeholder />;
+  // Only the signed-in sections use these, and they have bootstrap.
+  const tz = bootstrap?.instance?.timezone ?? 'UTC';
   const thisSession = bootstrap?.me.session_id;
 
-  // The web's inline rename form, as an Alert with a text field.
+  // The web's inline rename form, as an Alert with a text field. Alert.prompt is iOS only, as
+  // this screen's SwiftUI is: Android's version needs an AlertDialog with a TextField.
   const rename = (s: Session) => Alert.prompt('Rename Device', undefined, [
     { text: 'Cancel', style: 'cancel' },
     {
       text: 'Save', onPress: (name?: string) => run('Couldn’t rename the device', async () => {
         await renameSession(client!, s.id, deviceRenameRequest(name ?? ''));
-        await loadSessions();
+        await sessions.reload();
       }),
     },
   ], 'plain-text', s.device_name ?? '');
 
   // This phone's own session signs the account out of the phone, as Sign Out below does.
-  const signOutDevice = (s: Session) => s.id === thisSession ? confirmSignOut(active) : Alert.alert(
-    `Sign out “${deviceLabel(s)}”?`, 'It will have to sign in again.', [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        text: 'Sign Out', style: 'destructive', onPress: () => run('Couldn’t sign out the device', async () => {
-          await deleteSession(client!, s.id);
-          await loadSessions();
-        }),
-      },
-    ],
+  const signOutDevice = (s: Session) => s.id === thisSession ? confirmSignOut(active) : confirmDestructive(
+    run, `Sign out “${deviceLabel(s)}”?`, 'It will have to sign in again.', 'Sign Out', 'Couldn’t sign out the device',
+    async () => {
+      await deleteSession(client!, s.id);
+      await sessions.reload();
+    },
   );
 
-  const removeEmail = (e: UserEmail) => Alert.alert(`Remove ${e.email}?`, 'It will no longer sign in.', [
-    { text: 'Cancel', style: 'cancel' },
-    {
-      text: 'Remove', style: 'destructive', onPress: () => run('Couldn’t remove the address', async () => {
-        await removeMyEmail(client!, e.id);
-        await loadEmails();
-      }),
+  const removeEmail = (e: UserEmail) => confirmDestructive(
+    run, `Remove ${e.email}?`, 'It will no longer sign in.', 'Remove', 'Couldn’t remove the address',
+    async () => {
+      await removeMyEmail(client!, e.id);
+      await emails.reload();
     },
-  ]);
+  );
 
   const sendEmailLink = () => {
     const body = emailAddRequest(newEmail);
-    if (!body) return;
+    if (!body || busy) return;
     run('Couldn’t send the verification email', async () => {
       await addMyEmail(client!, body);
       await emailField.current?.clear();
       setNewEmail('');
-      await loadEmails();
+      await emails.reload();
     });
   };
 
@@ -143,7 +143,7 @@ export default function AccountScreen() {
         </ContextMenu.Items>
         <ContextMenu.Trigger>
           <Button onPress={() => rename(s)}>
-            <DetailRow title={deviceLabel(s)} detail={tz ? deviceDetail(tz, s) : ''}
+            <DetailRow title={deviceLabel(s)} detail={deviceDetail(tz, s)}
               trailing={s.id === thisSession ? <Text modifiers={[FOOTNOTE, SECONDARY]}>This Phone</Text> : undefined} />
           </Button>
         </ContextMenu.Trigger>
@@ -171,17 +171,21 @@ export default function AccountScreen() {
       <Form modifiers={[disabled(busy)]}>
         {!active.signedOut && (
           <Section title="Devices" footer={<Text>Tap a device to rename it. Touch and hold or swipe it to sign it out.</Text>}>
-            {sessions ? sessions.map(deviceRow) : <Text modifiers={[SECONDARY]}>Loading…</Text>}
+            <LoadedRows loaded={sessions} what="your devices">{(d) => d.sessions.map(deviceRow)}</LoadedRows>
           </Section>
         )}
         {/* As the web's, only when the instance sends email. */}
         {!active.signedOut && sendsEmail && (
           <Section title="Email Addresses" footer={<Text>Verified email addresses can be used to sign in.</Text>}>
-            {emails?.emails.map(emailRow)}
-            {emails?.pending_emails.map((p) => (
-              <DetailRow key={p.email} title={p.email} detail={tz ? pendingEmailDetail(tz, p) : ''}
-                trailing={<Image systemName="envelope.badge" color={t['text-faint']} />} />
-            ))}
+            <LoadedRows loaded={emails} what="your email addresses">{(d) => (
+              <>
+                {d.emails.map(emailRow)}
+                {d.pending_emails.map((p) => (
+                  <DetailRow key={p.email} title={p.email} detail={pendingEmailDetail(tz, p)}
+                    trailing={<Image systemName="envelope.badge" color={t['text-faint']} />} />
+                ))}
+              </>
+            )}</LoadedRows>
             <TextField ref={emailField} placeholder="Add an address" onTextChange={setNewEmail}
               modifiers={[keyboardType('email-address'), textContentType('emailAddress'), textInputAutocapitalization('never'),
                 autocorrectionDisabled(), submitLabel('send'), onSubmit(sendEmailLink)]} />
