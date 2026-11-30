@@ -37,7 +37,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { errorText, origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
-import { initialView } from '@/lib/live';
+import { EMPTY_COLLECTION, initialView } from '@/lib/live';
 import { LiveMap, type LiveMapRef } from '@/lib/live-map';
 import { LoadedRows } from '@/lib/loaded-rows';
 import { nearestIndex, screenDistance, TAP_REACH } from '@/lib/map-hit';
@@ -52,7 +52,6 @@ type Mode = { kind: 'list' } | { kind: 'region'; lid: string; corner: string | n
 type RegionMode = Extract<Mode, { kind: 'region' }>;
 
 const LIST: Mode = { kind: 'list' };
-const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
 
 const loadRegions = async (client: ApiClient) => new RegionTopology((await getRegions(client)).features);
 
@@ -104,7 +103,7 @@ export default function RegionsScreen() {
   const dirty = !!topo && topo.dirty.size > 0;
 
   const marks = useMemo(() => {
-    if (!topo) return { regions: EMPTY, editor: EMPTY };
+    if (!topo) return { regions: EMPTY_COLLECTION, editor: EMPTY_COLLECTION };
     const features: GeoJSON.Feature[] = [];
     const at = (pid: string) => topo.points.get(pid)!;
     if (mode.kind === 'region') {
@@ -214,8 +213,8 @@ export default function RegionsScreen() {
         origin={origin(active.host)}
         initialView={initialView(bootstrap.instance, [])}
         sheetHeight={sheetHeight}
-        positions={EMPTY}
-        tracks={EMPTY}
+        positions={EMPTY_COLLECTION}
+        tracks={EMPTY_COLLECTION}
         regions={marks.regions}
         editorMarks={marks.editor}
         onPress={press}

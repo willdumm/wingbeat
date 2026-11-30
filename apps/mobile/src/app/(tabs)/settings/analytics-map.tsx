@@ -6,11 +6,12 @@
  * the web's legend does, with the endpoint heat on to start. A tap inside a region, while the
  * outlines are shown, shows its name at the top, as the web's tap does.
  */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { GeoJSONSource, Layer } from '@maplibre/maplibre-react-native';
 import { availableBasemaps } from '@wingbeat/core/map-style';
+import type { EndpointWeighting } from '@wingbeat/core/analytics';
 import { endpointHeatFeatures, flightLineFeatures, regionBoundFeatures, routeHeatFeature } from '@wingbeat/core/map-features';
 import { endpointHeatLayer, endpointHeatSource, flightLinesLayer, routeHeatLayer } from '@wingbeat/core/map-layers';
 import { findRegion, OTHER_REGION } from '@wingbeat/core/regions';
@@ -20,7 +21,7 @@ import { origin } from '@/lib/api';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { ChoicePicker, ToggleSection } from '@/lib/choice-list';
 import { FilterToolbarButton } from '@/lib/filter-button';
-import { initialView } from '@/lib/live';
+import { EMPTY_COLLECTION, featureCollection, initialView } from '@/lib/live';
 import { LiveMap } from '@/lib/live-map';
 import { MapPill } from '@/lib/map-pill';
 import type { MapTool } from '@/lib/map-tools';
@@ -29,7 +30,6 @@ import { useTokens } from '@/lib/theme';
 import { useLoaded } from '@/lib/use-loaded';
 
 type HeatLayer = 'endpoint' | 'route' | 'lines' | 'regions';
-type Weighting = 'time' | 'stops';
 
 /** The web legend's layers, in its order. */
 const LAYERS: { value: HeatLayer; label: string }[] = [
@@ -38,13 +38,11 @@ const LAYERS: { value: HeatLayer; label: string }[] = [
   { value: 'lines', label: 'Flight lines' },
   { value: 'regions', label: 'Region boundaries' },
 ];
-const WEIGHTINGS: { value: Weighting; label: string }[] = [
+const WEIGHTINGS: { value: EndpointWeighting; label: string }[] = [
   { value: 'time', label: 'Time' },
   { value: 'stops', label: 'Stops' },
 ];
 
-const EMPTY: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] };
-const collection = (features: object[]) => ({ type: 'FeatureCollection', features }) as GeoJSON.FeatureCollection;
 
 export default function AnalyticsMapScreen() {
   const t = useTokens();
@@ -55,24 +53,27 @@ export default function AnalyticsMapScreen() {
   const loaded = useLoaded(loadAnalyticsRegions);
   const regions = loaded.data?.regions ?? null;
   const [shown, setShown] = useState<HeatLayer[]>(['endpoint']);
-  const [weighting, setWeighting] = useState<Weighting>('time');
+  const [weighting, setWeighting] = useState<EndpointWeighting>('time');
   const [tapped, setTapped] = useState<string | null>(null);
+  useEffect(() => setTapped(null), [active?.id]);
   const on = (layer: HeatLayer) => shown.includes(layer);
+  const [showEndpoint, showRoute, showLines, showRegions] = LAYERS.map((l) => on(l.value));
 
-  // Each only while it's shown: the route heat interpolates every track. The endpoint heat
-  // waits for the regions, which say where the home bases are.
+  // Each only while it's shown, and rebuilt only when its own inputs change: the route heat
+  // interpolates every track, and new data is sent to the map again. The endpoint heat waits
+  // for the regions, which say where the home bases are.
   const endpoint = useMemo(
-    () => (on('endpoint') && flights && loaded.data ? collection(endpointHeatFeatures(regions, flights, weighting)) : null),
-    [shown, flights, loaded.data, weighting],
+    () => (showEndpoint && flights && loaded.data ? featureCollection(endpointHeatFeatures(regions, flights, weighting)) : null),
+    [showEndpoint, flights, loaded.data, weighting],
   );
   const route = useMemo(() => {
-    const feature = on('route') && flights ? routeHeatFeature(flights) : null;
-    return feature && collection([feature]);
-  }, [shown, flights]);
-  const lines = useMemo(() => (on('lines') && flights ? collection(flightLineFeatures(flights, t['accent'])) : null), [shown, flights, t]);
-  const bounds = useMemo(() => (on('regions') && regions ? collection(regionBoundFeatures(regions, t['accent'])) : undefined), [shown, regions, t]);
+    const feature = showRoute && flights ? routeHeatFeature(flights) : null;
+    return feature && featureCollection([feature]);
+  }, [showRoute, flights]);
+  const lines = useMemo(() => (showLines && flights ? featureCollection(flightLineFeatures(flights, t['accent'])) : null), [showLines, flights, t]);
+  const bounds = useMemo(() => (showRegions && regions ? featureCollection(regionBoundFeatures(regions, t['accent'])) : null), [showRegions, regions, t]);
 
-  if (!bootstrap?.instance || !active) return <Placeholder />;
+  if (!bootstrap?.instance || !active || !flights) return <Placeholder />;
 
   const tool: MapTool = {
     id: 'heatmaps',
@@ -89,7 +90,9 @@ export default function AnalyticsMapScreen() {
       </>
     ),
   };
-  const note = loaded.failed ? 'Couldn’t load the regions: ' + loaded.failed : on('regions') ? tapped : null;
+  const note = loaded.failed ? 'Couldn’t load the regions: ' + loaded.failed
+    : !loaded.data ? 'Loading the regions…'
+    : showRegions ? tapped : null;
 
   return (
     <View style={{ flex: 1, backgroundColor: t['bg-base'] }}>
@@ -101,9 +104,9 @@ export default function AnalyticsMapScreen() {
         overlays={bootstrap.overlays}
         origin={origin(active.host)}
         initialView={initialView(bootstrap.instance, [])}
-        positions={EMPTY}
-        tracks={EMPTY}
-        regions={bounds}
+        positions={EMPTY_COLLECTION}
+        tracks={EMPTY_COLLECTION}
+        regions={bounds ?? undefined}
         // The web's order, bottom up: the route heat, the lines, the endpoint heat.
         layers={(
           <>

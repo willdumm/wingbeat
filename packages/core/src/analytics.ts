@@ -14,6 +14,9 @@ import { tzAddDays, tzAddMonths, tzAxisMonthLabel, tzDayStartUnix, tzShortDate, 
 
 export type StreamInterval = 'day' | 'week' | 'month';
 
+/** What the endpoint heat and the stream graph weigh: a flight's hours away from a home base, or its stops. */
+export type EndpointWeighting = 'time' | 'stops';
+
 /** A stream graph bucket: [start, end) in Unix seconds, and its axis label. */
 export interface StreamBucket {
   start: number;
@@ -68,7 +71,7 @@ export function sgGenerateBuckets(tz: string, s: number, e: number, iv: StreamIn
 /** Each bucket's region hours ('time') or stops, of the flights that started in it within [s, e). */
 export function sgComputeData(
   regions: Regions, buckets: StreamBucket[], s: number, e: number,
-  flights: AccountingFlight[], mode: 'time' | 'stops',
+  flights: AccountingFlight[], mode: EndpointWeighting,
 ): RegionTotals[] {
   return buckets.map(b => {
     const bs = Math.max(b.start, s);
@@ -112,7 +115,7 @@ export function interpolateRoutePoints(flights: { points?: { lat: number; lon: n
  * flights' endpoints without coordinates count in the totals, not on the map.
  */
 export function endpointHeatPoints(
-  regions: Regions, flights: AccountingFlight[], mode: 'time' | 'stops',
+  regions: Regions, flights: AccountingFlight[], mode: EndpointWeighting,
 ): [number, number, number][] {
   const pts: [number | null, number | null, number][] = [];
   if (mode === 'stops') {

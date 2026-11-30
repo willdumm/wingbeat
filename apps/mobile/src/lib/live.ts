@@ -86,6 +86,12 @@ export function cardStack(cards: StatusCard[], pinnedIds: number[], open: boolea
   return { shown, moreInFlight: cards.filter((c) => c.inFlight && !shown.includes(c)).length };
 }
 
+export const featureCollection = <G extends GeoJSON.Geometry>(features: GeoJSON.Feature<G>[]): GeoJSON.FeatureCollection<G> =>
+  ({ type: 'FeatureCollection', features });
+
+/** Nothing to draw (a map screen with no positions or tracks). */
+export const EMPTY_COLLECTION = featureCollection([]);
+
 /**
  * The cards' positions as map points: plane markers (`plane`), turned to their `course`.
  * With trails, each tracker's ground trail's pilot too (`pilot`: a hollow dot).

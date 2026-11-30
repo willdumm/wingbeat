@@ -4,9 +4,9 @@
  * map's heat, lines and region outlines, and the bounds the map fits. Coordinates are [lon, lat].
  */
 import type { AccountingFlight } from './accounting';
-import { endpointHeatPoints, interpolateRoutePoints } from './analytics';
+import { endpointHeatPoints, interpolateRoutePoints, type EndpointWeighting } from './analytics';
 import { dayFlightNumbers, type GroundTrail } from './live';
-import { regionDisplayName } from './regions';
+import { regionDisplayName, type Regions } from './regions';
 
 export type LngLat = [number, number];
 /** [west, south, east, north], as MapLibre takes it. */
@@ -132,7 +132,7 @@ export function groundTrailFeatures(
 
 /** The endpoint heat's points (endpointHeatPoints), each with its `weight`, for endpointHeatLayer. */
 export function endpointHeatFeatures(
-  regions: Parameters<typeof endpointHeatPoints>[0], flights: AccountingFlight[], mode: 'time' | 'stops',
+  regions: Regions, flights: AccountingFlight[], mode: EndpointWeighting,
 ): MapFeature<'Point', { weight: number }>[] {
   return endpointHeatPoints(regions, flights, mode).map(([lat, lon, weight]) => pointFeature({ lat, lon }, { weight }));
 }
@@ -155,18 +155,23 @@ export function flightLineFeatures(flights: { points?: readonly Position[] | nul
 
 type RegionPolygon = { type: 'Polygon'; coordinates: LngLat[][] } | { type: 'MultiPolygon'; coordinates: LngLat[][][] };
 
+/** A region's outline (regionBoundFeatures). */
+export interface RegionBoundFeature {
+  type: 'Feature';
+  geometry: RegionPolygon;
+  properties: { color: string; name: string; idx: number };
+}
+
 /**
  * The regions' polygons (a feature of another type is left out) in color, for regionFillLayer
  * and regionOutlineLayer, each with its display `name` and its `idx` among them.
  */
-export function regionBoundFeatures(
-  regions: { features: { properties: { Name?: string | null }; geometry?: { type?: string; coordinates: unknown } | null }[] } | null,
-  color: string,
-): { type: 'Feature'; geometry: RegionPolygon; properties: { color: string; name: string; idx: number } }[] {
+export function regionBoundFeatures(regions: Regions, color: string): RegionBoundFeature[] {
   return (regions?.features ?? [])
     .filter((f) => f.geometry?.type === 'Polygon' || f.geometry?.type === 'MultiPolygon')
     .map((f, idx) => ({
-      type: 'Feature', geometry: f.geometry as RegionPolygon,
+      // RegionFeature types its coordinates as a Polygon's; the type checked above says which.
+      type: 'Feature', geometry: f.geometry as unknown as RegionPolygon,
       properties: { color, name: regionDisplayName(f.properties.Name), idx },
     }));
 }

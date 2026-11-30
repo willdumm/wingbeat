@@ -2,9 +2,11 @@
  * Settings → Analytics, the web's analytics page (docs/mobile-app-plan.md, phase 11: a page
  * under Settings): the flight-hour accounting by region (core's accounting): the overall
  * totals, then each month, newest first, which a tap opens to its regions, as the web's
- * selected month. Heatmaps opens the web page's map (analytics-map.tsx). It reads the active trackers' completed flights, filtered by the Flights
+ * selected month. It reads the active trackers' completed flights, filtered by the Flights
  * tab's filter, which the web's dashboard and analytics pages share too; the toolbar's filter
  * button opens the same sheet.
+ *
+ * The Heatmaps row above them opens the web page's map (analytics-map.tsx).
  */
 import { useMemo, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';

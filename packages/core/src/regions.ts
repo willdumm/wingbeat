@@ -49,7 +49,8 @@ export type Ring = [number, number][];
 /** One region of `/api/regions`: a polygon, its outer ring first. */
 export interface RegionFeature {
   properties: { Name?: string | null; id?: number };
-  geometry: { coordinates: Ring[] };
+  /** /api/regions sends Polygons; an imported MultiPolygon is drawn, not looked up (its rings are a level deeper). */
+  geometry: { type?: string; coordinates: Ring[] };
 }
 
 /** The `/api/regions` FeatureCollection, or null before it's loaded. */
