@@ -529,5 +529,23 @@ describe('the Get Started checklist', () => {
     assert.equal(trackersState([{ ...tracker, deleted: 1 }]), 'todo');
     assert.equal(settings.setupSteps({ ...base, pilots: 0, trackers: [{ ...tracker, assigned_pilot: null }] }, true)[2].state, 'done');
     assert.equal(settings.setupSteps({ ...data, settings: null }, false)[0].state, 'todo');
+    assert.equal(trackersState([tracker, { ...tracker, assigned_pilot: null, deleted: true }]), 'done');
+  });
+
+  test('the basics need both a name and a map view of the instance’s own', () => {
+    const basics = (s) => settings.setupSteps({ ...data, settings: s }, true)[0].state;
+    assert.equal(basics({ ...fresh, app_name: 'Seahawk Air' }), 'todo');
+    assert.equal(basics({ ...setUp, app_name: 'Wingbeat' }), 'todo');
+    assert.equal(basics({ ...fresh, app_name: 'Seahawk Air', map_default_zoom: '5' }), 'done');
+  });
+
+  test('pilots but no aircraft: the aircraft’s add form; each optional step done on its own count', () => {
+    const step = settings.setupSteps({ ...data, pilots: 1 }, false)[1];
+    assert.deepEqual([step.page, step.add], ['aircraft', true]);
+    const state = (change, i) => settings.setupSteps({ ...data, ...change }, true)[i].state;
+    assert.equal(state({ places: 1 }, 3), 'done');
+    assert.equal(state({ users: 2 }, 5), 'done');
+    assert.equal(state({ invites: 1 }, 5), 'done');
+    assert.equal(state({ webhooks: 1 }, 6), 'done');
   });
 });

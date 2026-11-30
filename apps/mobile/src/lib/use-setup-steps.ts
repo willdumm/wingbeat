@@ -12,7 +12,7 @@ import { getRegions } from '@wingbeat/core/api/regions';
 import { getSettings } from '@wingbeat/core/api/settings';
 import { getInvites, getUsers } from '@wingbeat/core/api/users';
 import { getWebhooks } from '@wingbeat/core/api/webhooks';
-import { setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
+import { setupDismissed, setupSteps, type SetupData, type SetupStep } from '@wingbeat/core/settings';
 import { useBootstrap } from './bootstrap-context';
 import { useLoaded } from './use-loaded';
 
@@ -20,9 +20,17 @@ type SetupReads = Omit<SetupData, 'trackers' | 'aircraft' | 'pilots'>;
 
 const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-async function loadSetupReads(client: ApiClient): Promise<SetupReads> {
+const NOTHING_COUNTED = { places: 0, users: 0, invites: 0, webhooks: 0 };
+
+/** With `skipWhenHidden` (Settings' row), the settings alone once it's hidden, since nothing else could show it. */
+async function readSetup(client: ApiClient, skipWhenHidden: boolean): Promise<SetupReads> {
+  const settingsRead = orNull(getSettings(client));
+  if (skipWhenHidden) {
+    const settings = await settingsRead;
+    if (setupDismissed(settings)) return { settings, ...NOTHING_COUNTED };
+  }
   const [settings, regions, namedPoints, users, invites, webhooks] = await Promise.all([
-    orNull(getSettings(client)),
+    settingsRead,
     orNull(getRegions(client)),
     orNull(getNamedPoints(client)),
     orNull(getUsers(client)),
@@ -38,14 +46,17 @@ async function loadSetupReads(client: ApiClient): Promise<SetupReads> {
   };
 }
 
+const loadSetupReads = (client: ApiClient) => readSetup(client, false);
+const loadSetupReadsUnlessHidden = (client: ApiClient) => readSetup(client, true);
+
 /**
  * The steps, or null while there are none to show: not an admin, not loaded yet, or (unless
- * `force`, the General page's Show) done or hidden.
+ * `force`, as on the checklist's own page) done or hidden.
  */
 export function useSetupSteps(force: boolean): SetupStep[] | null {
   const { bootstrap } = useBootstrap();
   const admin = bootstrap?.me.role === 'admin';
-  const reads = useLoaded(admin ? loadSetupReads : null);
+  const reads = useLoaded(admin ? (force ? loadSetupReads : loadSetupReadsUnlessHidden) : null);
 
   const focused = useIsFocused();
   const wasFocused = useRef(focused);

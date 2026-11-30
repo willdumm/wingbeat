@@ -2,12 +2,13 @@
  * The settings page's logic: the tracker history import's month windows and default start
  * date, in operator days; the General page's timezones, its request body, and the warning
  * before its timezone change moves the duty log's records (docs/mobile-app-plan.md, "Times
- * and the operator's timezone"); the Account page's device and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
- * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
- * page's rows, its forms' request bodies, what follows an edit, and the history import's run
- * and status lines; and the Users page's rows, a user's pilot choices, and the invite form's
- * body; and the Notifications page's signal-gap and Pushover bodies, and its targets' rows and
- * add form; and the Get Started checklist's steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
+ * and the operator's timezone"); the Account page's device and email rows and request bodies;
+ * the Pilots page's rows and name; and the Aircraft page's rows, its add form and an aircraft's
+ * name (its meters are maintenance.ts's); and the Trackers page's rows, its forms' request
+ * bodies, what follows an edit, and the history import's run and status lines; and the Users
+ * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
+ * signal-gap and Pushover bodies, and its targets' rows and add form; and the Get Started
+ * checklist's steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
  * stay with the page.
  */
 import {
@@ -730,7 +731,7 @@ export const setupDismissRequest = (dismissed: boolean): { setup_dismissed: stri
 /**
  * The checklist's steps, or null when it isn't shown. Unprompted (`force` false) it shows only
  * while a required step is left (so established instances never see it) and it hasn't been
- * hidden; Show (`force`) brings it back with the optional steps.
+ * hidden; `force` (Show, and the checklist's own page) always lists every step.
  */
 export function setupSteps(d: SetupData, force: boolean): SetupStep[] | null {
   if (!force && setupDismissed(d.settings)) return null;
