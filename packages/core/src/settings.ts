@@ -9,9 +9,8 @@
  * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
  * signal-gap and Pushover bodies, and its targets' rows and add form; and the Map Content
  * page's basemap and overlay rows, forms and Look up details, and its named points' rows and
- * form; and the Get Started checklist's
- * steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
- * stay with the page.
+ * form; and the Get Started checklist's steps. The modal itself, and its requests
+ * (api/settings.ts, api/trackers.ts, …), stay with the page.
  */
 import {
   dutyDatedRemoveQuestion, dutyDatedReplaceQuestion, dutyDefaultOn, dutyMethodOn,
@@ -876,7 +875,7 @@ export const tileLookupError = (err: unknown): string =>
 
 /** What the named points are, above their list. */
 export const NAMED_POINTS_ABOUT = 'Named places (airstrips, lodges) that name flights’ takeoffs and landings: a flight that starts or ' +
-  'ends within a point’s radius takes its name. A point without a radius has ' + NAMED_POINT_DEFAULT_KM + ' km.';
+  'ends within a point’s radius takes its name. A point’s radius defaults to ' + NAMED_POINT_DEFAULT_KM + ' km.';
 
 /** One named point, from GET /api/named-points. */
 export interface NamedPoint { id: number; name: string; maxKm: number | null; lat: number; lon: number }
@@ -904,7 +903,7 @@ export const namedPointFields = (p?: { name: string; maxKm: number | null }): Na
 });
 
 /** The form's PUT /api/named-points/:id body, or why it can't be sent. */
-export function namedPointRequest(f: NamedPointFields): NamedPointUpdateRequest & { name: string } | string {
+export function namedPointRequest(f: NamedPointFields): (NamedPointUpdateRequest & { name: string }) | string {
   const name = f.name.trim();
   if (!name) return 'Enter a name.';
   const radius = f.radius.trim();
