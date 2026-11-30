@@ -680,7 +680,7 @@ export function pilotDutyScript(): string {
     function _dutyOpenDefaultForm({ edit = null } = {}) {
       if (!_dutyLog) return;
       const pilotId = _dutyPilotId;
-      const entries = [..._dutyLog.default_duties].sort((a, b) => a.effective_date < b.effective_date ? 1 : -1);
+      const entries = dutyDatedNewestFirst(_dutyLog.default_duties);
       const baseHistoryId = _dutyLog.last_history_id;
       const today = unixToTzDateStr(Math.floor(Date.now() / 1000));
       const timesOf = e => e.duty_start ? e.duty_start + '–' + e.duty_end : 'No default';
@@ -733,8 +733,7 @@ export function pilotDutyScript(): string {
         if (!btn) return;
         const entry = entries[Number(btn.dataset.edit ?? btn.dataset.remove)];
         if (btn.dataset.edit != null) { _dutyOpenDefaultForm({ edit: entry }); return; }
-        if (!confirm('Remove the default duty entry “' + _dutyDatedWhen(entries, entry) + ': ' + timesOf(entry) +
-          '”? The days it covered then follow the other entries.')) return;
+        if (!confirm(dutyDatedRemoveQuestion('default duty', entries, entry, timesOf))) return;
         const ok = await _dutySave(buttons, errorEl, async () => saved(await deleteDefaultDuty(pilotId,
           entry.effective_date, baseHistoryId)), onConflict);
         if (ok) _dutyOpenDefaultForm();
@@ -747,8 +746,8 @@ export function pilotDutyScript(): string {
         if ((start == null) !== (end == null)) { errorEl.textContent = 'Enter both times, or neither for no default.'; return; }
         if (start != null && start === end) { errorEl.textContent = 'The duty end must differ from its start.'; return; }
         // Another entry on that date is replaced: say so.
-        const other = entries.find(x => x.effective_date === from && x !== edit);
-        if (other && !confirm('There’s already an entry dated ' + tzShortDate(from, null) + ' (' + timesOf(other) + '). Replace it?')) return;
+        const replace = dutyDatedReplaceQuestion(entries, edit, from, timesOf);
+        if (replace && !confirm(replace)) return;
         const body = { effective_date: from, duty_start: start, duty_end: end, base_history_id: baseHistoryId };
         if (edit) body.replaces = edit.effective_date;
         const ok = await _dutySave(buttons, errorEl, async () => saved(await putDefaultDuty(pilotId, body)), onConflict);
@@ -756,21 +755,12 @@ export function pilotDutyScript(): string {
       });
     }
 
-    // "From Jun 15, 2026", or for the earliest entry, which also covers the days before
-    // it (dutyEntryOn), "Before Jul 1, 2026" or "Every day" when it's the only one.
-    // entries: newest first.
-    function _dutyDatedWhen(entries, entry) {
-      const i = entries.indexOf(entry);
-      if (i < entries.length - 1) return 'From ' + tzShortDate(entry.effective_date, null);
-      return i > 0 ? 'Before ' + tzShortDate(entries[i - 1].effective_date, null) : 'Every day';
-    }
-
     // A dated list (newest first) with Edit and Remove on each entry (data-edit /
     // data-remove: its index), what(entry) its value. The entry being edited is left out.
     // Shared with settings' Duty limits page (settings.ts).
     function _dutyDatedListHtml(entries, what, editing = null) {
       return '<ul class="duty-dated-list">' + entries.map((e, i) => e === editing ? '' :
-        '<li><span class="duty-dated-when">' + escHtml(_dutyDatedWhen(entries, e)) + '</span>' +
+        '<li><span class="duty-dated-when">' + escHtml(dutyDatedWhen(entries, e)) + '</span>' +
           '<span class="duty-dated-what">' + escHtml(what(e)) + '</span>' +
           '<span><button type="button" class="duty-link-btn" data-edit="' + i + '">Edit</button>' +
           '<button type="button" class="duty-link-btn" data-remove="' + i + '">Remove</button></span></li>'

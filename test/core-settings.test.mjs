@@ -3,7 +3,8 @@
 // timezone change moves the duty log's records; and the Account page's device and email
 // rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
 // request bodies and questions, and the history import's run and status lines. The modal and its requests
-// stay on the page (checked through the shipped bundle at the end).
+// stay on the page (checked through the shipped bundle at the end). Also the Duty limits page's
+// dated list, form, body and questions.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,6 +12,7 @@ import { importCore, plain, TZ } from './core.mjs';
 import { loadEngine } from './harness.mjs';
 
 const settings = await importCore('settings');
+const duty = await importCore('duty');
 const { tzLocalToEpoch } = await importCore('time');
 const at = (date, hhmm = '12:00') => tzLocalToEpoch(TZ, date, hhmm);
 
@@ -402,5 +404,40 @@ describe('the Users page', () => {
     assert.deepEqual(plain(settings.inviteRequest({ name: 'Jo', role: 'viewer', email: '   ' }, true)), { name: 'Jo', role: 'viewer' });
     assert.equal(settings.inviteLinkTitle({ name: 'Jo', email: 'jo@example.com' }, true), 'Invite emailed to jo@example.com. Its link, to share another way:');
     assert.equal(settings.inviteLinkTitle({ name: 'Jo' }, false), 'Invite link for Jo');
+  });
+});
+
+describe('Duty limits', () => {
+  const methods = [{ effective_date: '2026-03-01', method: 'c' }, { effective_date: '2026-01-01', method: 'b' }];
+  const newest = duty.dutyDatedNewestFirst([...methods].reverse());
+
+  test('the list newest first, each entry by when it applies', () => {
+    assert.deepEqual(newest.map(e => e.effective_date), ['2026-03-01', '2026-01-01']);
+    assert.equal(duty.dutyDatedWhen(newest, newest[0]), 'From Mar 1, 2026');
+    assert.equal(duty.dutyDatedWhen(newest, newest[1]), 'Before Mar 1, 2026');
+    assert.equal(duty.dutyDatedWhen([newest[1]], newest[1]), 'Every day');
+  });
+
+  test('the form: an entry as it is, a new one from today with today’s method', () => {
+    assert.deepEqual(plain(settings.dutyMethodFields(TZ, at('2026-11-03'), methods, methods[1])), { method: 'b', from: '2026-01-01' });
+    assert.deepEqual(plain(settings.dutyMethodFields(TZ, at('2026-11-03'), methods, null)), { method: 'c', from: '2026-11-03' });
+    assert.deepEqual(plain(settings.dutyMethodFields(TZ, at('2026-11-03'), [], null)), { method: 'b', from: '2026-11-03' });
+  });
+
+  test('the body: as of the history id, an edit replacing its date; a blank date is refused', () => {
+    assert.deepEqual(plain(settings.dutyMethodRequest({ method: 'b', from: '2026-11-03' }, null, 7)),
+      { effective_date: '2026-11-03', method: 'b', base_history_id: 7 });
+    assert.deepEqual(plain(settings.dutyMethodRequest({ method: 'c', from: '2026-02-01' }, methods[1], 7)),
+      { effective_date: '2026-02-01', method: 'c', base_history_id: 7, replaces: '2026-01-01' });
+    assert.equal(settings.dutyMethodRequest({ method: 'b', from: '' }, null, 7), 'Enter the date it applies from.');
+  });
+
+  test('the questions: another entry on the date, not the one edited; a removal', () => {
+    assert.equal(settings.dutyMethodReplaceQuestion(methods, null, '2026-03-01'),
+      'There’s already an entry dated Mar 1, 2026 ((c) Regularly assigned duty period). Replace it?');
+    assert.equal(settings.dutyMethodReplaceQuestion(methods, methods[0], '2026-03-01'), null);
+    assert.equal(settings.dutyMethodReplaceQuestion(methods, null, '2026-04-01'), null);
+    assert.equal(settings.dutyMethodRemoveQuestion(newest, newest[1]),
+      'Remove the duty method entry “Before Mar 1, 2026: (b) Flight time in any 24 hours”? The days it covered then follow the other entries.');
   });
 });

@@ -232,6 +232,41 @@ export function dutyMethodOn(methods: DutyMethodEntry[] | null | undefined, date
   return e && e.method === 'c' ? 'c' : 'b';
 }
 
+/** A dated list newest first, as its forms show it. */
+export function dutyDatedNewestFirst<E extends { effective_date: string }>(entries: E[]): E[] {
+  return [...entries].sort((a, b) => (a.effective_date < b.effective_date ? 1 : -1));
+}
+
+/**
+ * "From Jun 15, 2026", or for the earliest entry, which also covers the days before it
+ * (dutyEntryOn), "Before Jul 1, 2026", or "Every day" when it's the only one. entries: newest
+ * first (dutyDatedNewestFirst).
+ */
+export function dutyDatedWhen<E extends { effective_date: string }>(entries: E[], entry: E): string {
+  const i = entries.indexOf(entry);
+  if (i < entries.length - 1) return 'From ' + tzShortDate(entry.effective_date);
+  return i > 0 ? 'Before ' + tzShortDate(entries[i - 1].effective_date) : 'Every day';
+}
+
+/**
+ * The question before saving an entry dated from, when another entry (not the one being
+ * edited) has that date and would be replaced; null when none does. what: an entry's value.
+ */
+export function dutyDatedReplaceQuestion<E extends { effective_date: string }>(
+  entries: E[], editing: E | null, from: string, what: (e: E) => string,
+): string | null {
+  const other = entries.find((e) => e.effective_date === from && e.effective_date !== editing?.effective_date);
+  return other ? 'There’s already an entry dated ' + tzShortDate(from) + ' (' + what(other) + '). Replace it?' : null;
+}
+
+/** The question before removing an entry from a dated list (kind: "default duty"); entries newest first. */
+export function dutyDatedRemoveQuestion<E extends { effective_date: string }>(
+  kind: string, entries: E[], entry: E, what: (e: E) => string,
+): string {
+  return 'Remove the ' + kind + ' entry “' + dutyDatedWhen(entries, entry) + ': ' + what(entry) +
+    '”? The days it covered then follow the other entries.';
+}
+
 // computeDutyData's and dutyTotals' defaultDuty and method options as lookups by date:
 // a dated list, or one value for every day.
 function dutyDefaultLookup(defaultDuty: DefaultDutyOption): (dateKey: string) => DutyTimes | null {

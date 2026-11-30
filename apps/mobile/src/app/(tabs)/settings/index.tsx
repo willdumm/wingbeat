@@ -92,6 +92,9 @@ export default function SettingsScreen() {
             {active.user.role === 'admin' && (
               <SettingsLink title="Users" systemImage="person.3" onPress={() => router.push('/settings/users')} />
             )}
+            {active.user.role === 'admin' && (
+              <SettingsLink title="Duty Limits" systemImage="scalemass" onPress={() => router.push('/settings/duty-limits')} />
+            )}
             {/* A browser already signed in goes straight to the dashboard (/join/<token>); the
                 unused link expires in 15 minutes. */}
             <Button label="Open on the Web" systemImage="safari" modifiers={[disabled(!client)]}

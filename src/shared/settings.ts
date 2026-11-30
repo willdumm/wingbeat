@@ -7,6 +7,7 @@ import { escapeHtml } from './html';
 import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
+import { DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
 import { flightEditorMarkup } from './flight-editor';
@@ -304,8 +305,7 @@ function settingsPages(): SettingsPage[] {
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-duty-method">Method</label>
                       <select id="settings-tenant-duty-method">
-                        <option value="b">(b) Flight time in any 24 hours</option>
-                        <option value="c">(c) Regularly assigned duty period</option>
+                        ${DUTY_METHOD_CHOICES.map((c) => `<option value="${c.value}">${escapeHtml(c.label)}</option>`).join('')}
                       </select>
                     </div>
                     <div class="settings-form-row">
@@ -320,8 +320,7 @@ function settingsPages(): SettingsPage[] {
                   <p id="settings-duty-method-error" class="settings-msg" role="alert"></p>
                   <p id="settings-duty-method-last-edit" class="settings-section-desc"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">Which method the pilot duty log checks. A change applies from its date
-                on: past months keep the method that was in force then. To correct a mistake, edit the entry.
+                desc: `<p class="settings-section-desc">${escapeHtml(DUTY_LIMITS_ABOUT)}
                 ${docsLinkMarkup('features/pilot-duty-log/#limits-b-or-c', 'How the two methods differ')}</p>`,
               })}`,
     },
@@ -3636,8 +3635,6 @@ export function settingsModalScript(): string {
     let _dutyMethods = { methods: [], last_history_id: 0 };
     let _dutyMethodEditing = null;
 
-    const _DUTY_METHOD_NAMES = { b: '(b) Flight time in any 24 hours', c: '(c) Regularly assigned duty period' };
-
     async function _loadDutyMethods() {
       const errorEl = document.getElementById('settings-duty-method-error');
       try {
@@ -3652,10 +3649,9 @@ export function settingsModalScript(): string {
     // Shows the list and fills the form: for entry (Edit) or for a new entry from today.
     function _editDutyMethod(entry) {
       _dutyMethodEditing = entry;
-      const entries = [..._dutyMethods.methods].sort((a, b) => a.effective_date < b.effective_date ? 1 : -1);
-      const today = unixToTzDateStr(Math.floor(Date.now() / 1000));
+      const entries = dutyDatedNewestFirst(_dutyMethods.methods);
       const listEl = document.getElementById('settings-duty-methods');
-      listEl.innerHTML = entries.length ? _dutyDatedListHtml(entries, e => _DUTY_METHOD_NAMES[e.method] || e.method, entry) : '';
+      listEl.innerHTML = entries.length ? _dutyDatedListHtml(entries, e => dutyMethodName(e.method), entry) : '';
       listEl.onclick = e => {
         const btn = e.target.closest('[data-edit], [data-remove]');
         if (!btn) return;
@@ -3663,9 +3659,9 @@ export function settingsModalScript(): string {
         if (btn.dataset.edit != null) _editDutyMethod(picked);
         else _removeDutyMethod(entries, picked);
       };
-      const current = dutyMethodOn(_dutyMethods.methods, today);
-      document.getElementById('settings-tenant-duty-method').value = entry ? entry.method : current;
-      document.getElementById('settings-duty-method-from').value = entry ? entry.effective_date : today;
+      const fields = dutyMethodFields(_dutyMethods.methods, entry);
+      document.getElementById('settings-tenant-duty-method').value = fields.method;
+      document.getElementById('settings-duty-method-from').value = fields.from;
       document.getElementById('settings-duty-method-save').textContent = entry ? 'Save entry' : 'Save method';
       document.getElementById('settings-duty-method-cancel').hidden = !entry;
       const errorEl = document.getElementById('settings-duty-method-error');
@@ -3690,23 +3686,21 @@ export function settingsModalScript(): string {
     }
 
     function _removeDutyMethod(entries, entry) {
-      if (!confirm('Remove the duty method entry “' + _dutyDatedWhen(entries, entry) + ': ' + _DUTY_METHOD_NAMES[entry.method] +
-        '”? The days it covered then follow the other entries.')) return;
+      if (!confirm(dutyMethodRemoveQuestion(entries, entry))) return;
       _writeDutyMethods(() => deleteDutyMethod(entry.effective_date, _dutyMethods.last_history_id));
     }
 
     document.getElementById('settings-duty-method-cancel').addEventListener('click', () => _editDutyMethod(null));
     document.getElementById('settings-duty-method-save').addEventListener('click', () => {
       const errorEl = document.getElementById('settings-duty-method-error');
-      const from = document.getElementById('settings-duty-method-from').value;
-      const method = document.getElementById('settings-tenant-duty-method').value;
-      if (!from) { errorEl.textContent = 'Enter the date it applies from.'; return; }
-      const edit = _dutyMethodEditing;
-      const other = _dutyMethods.methods.find(x => x.effective_date === from && x !== edit);
-      if (other && !confirm('There’s already an entry dated ' + tzShortDate(from, null) + ' (' +
-        _DUTY_METHOD_NAMES[other.method] + '). Replace it?')) return;
-      const body = { effective_date: from, method, base_history_id: _dutyMethods.last_history_id };
-      if (edit) body.replaces = edit.effective_date;
+      const fields = {
+        from: document.getElementById('settings-duty-method-from').value,
+        method: document.getElementById('settings-tenant-duty-method').value,
+      };
+      const body = dutyMethodRequest(fields, _dutyMethodEditing, _dutyMethods.last_history_id);
+      if (typeof body === 'string') { errorEl.textContent = body; return; }
+      const replace = dutyMethodReplaceQuestion(_dutyMethods.methods, _dutyMethodEditing, fields.from);
+      if (replace && !confirm(replace)) return;
       _writeDutyMethods(() => putDutyMethod(body));
     });
 
