@@ -7,23 +7,24 @@
  * aircraftAddRequest). The maintenance schedule is still the web's. Each change reloads
  * bootstrap, where the app's aircraft come from.
  */
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
 import { autocorrectionDisabled, disabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import { createAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
-import { correctionFactorInput, estimatedMeter, type Meter } from '@wingbeat/core/maintenance';
+import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
+import { correctionFactorInput, correctionFactorRequest, estimatedMeter, type Meter } from '@wingbeat/core/maintenance';
 import { aircraftAddRequest, aircraftLabel, aircraftNameInput } from '@wingbeat/core/settings';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { METER_NAMES, useAircraftActions } from '@/lib/aircraft-actions';
 import { useBootstrap } from '@/lib/bootstrap-context';
-import { useFlights } from '@/lib/flights-context';
+import { useAllFlights } from '@/lib/flights-context';
 import { Placeholder } from '@/lib/placeholder';
 import { stringParam } from '@/lib/route-params';
-import { useBusy, type RunAction } from '@/lib/use-busy';
+import { useBusy } from '@/lib/use-busy';
 
 export default function AircraftInfoScreen() {
   const tail = stringParam(useLocalSearchParams<{ tail?: string }>().tail);
@@ -81,9 +82,7 @@ function NewAircraftForm({ client }: { client: ApiClient }) {
 function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: string; isAdmin: boolean }) {
   const [busy, run] = useBusy();
   const { save, setShown } = useAircraftActions(run);
-  const { store, generation } = useFlights();
-  // Read again whenever the store's flights may have changed (generation).
-  const flights = useMemo(() => store?.getAll() ?? [], [store, generation]);
+  const flights = useAllFlights();
   const field = useNativeState(aircraft.name ?? '');
   const [name, setName] = useState(aircraft.name ?? '');
   const newName = aircraftNameInput(name);
@@ -117,9 +116,8 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
               : <LabeledContent label="Shown"><Text>{aircraft.active ? 'Yes' : 'No'}</Text></LabeledContent>}
           </Section>
           {(['hobbs', 'tach'] as const).map((meter) => (
-            <MeterSection key={meter} meter={meter} aircraft={aircraft} tz={tz} isAdmin={isAdmin} run={run}
-              estimate={estimatedMeter(aircraft[`${meter}_time`], aircraft[`${meter}_recorded_at`],
-                aircraft[`${meter}_correction`], aircraft.tail_number, flights)} />
+            <MeterSection key={meter} meter={meter} aircraft={aircraft} flights={flights} tz={tz}
+              onSave={isAdmin ? save : null} />
           ))}
         </Form>
       </Host>
@@ -127,20 +125,22 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
   );
 }
 
-/** A meter as the web's timer section shows it, with an admin's Set/Update Reading and correction factor edit. */
-function MeterSection({ meter, aircraft, estimate, tz, isAdmin, run }: {
+/**
+ * A meter as the web's timer section shows it, with an admin's (onSave) Set/Update Reading and
+ * correction factor edit. flights is null until the flight store is read, when there's no estimate yet.
+ */
+function MeterSection({ meter, aircraft, flights, tz, onSave }: {
   meter: Meter;
   aircraft: Aircraft;
-  estimate: number | null;
+  flights: EffectiveFlight[] | null;
   tz: string;
-  isAdmin: boolean;
-  run: RunAction;
+  onSave: ReturnType<typeof useAircraftActions>['save'] | null;
 }) {
   const router = useRouter();
-  const { save } = useAircraftActions(run);
   const value = aircraft[`${meter}_time`];
   const recordedAt = aircraft[`${meter}_recorded_at`];
   const factor = aircraft[`${meter}_correction`];
+  const estimate = flights && estimatedMeter(value, recordedAt, factor, aircraft.tail_number, flights);
   const openReading = () => router.push({ pathname: '/settings/meter-reading', params: { tail: aircraft.tail_number, meter } });
 
   // The web's inline correction factor field, as an Alert with a text field (iOS only, as
@@ -151,16 +151,16 @@ function MeterSection({ meter, aircraft, estimate, tz, isAdmin, run }: {
       text: 'Save', onPress: (input?: string) => {
         const cf = correctionFactorInput(input ?? '');
         if (cf === null) Alert.alert('Enter a value between 0.1 and 3.0');
-        else save(aircraft, 'Couldn’t save the correction factor', { [`${meter}_correction`]: cf });
+        else onSave?.(aircraft, 'Couldn’t save the correction factor', correctionFactorRequest(meter, cf));
       },
     },
   ], 'plain-text', factor.toFixed(3), 'decimal-pad');
 
-  if (value === null || value === undefined) {
+  if (value == null) {
     return (
       <Section title={`${METER_NAMES[meter]} Time`}>
         <LabeledContent label="Recorded"><Text>Not recorded</Text></LabeledContent>
-        {isAdmin && <Button label={`Set ${METER_NAMES[meter]} Reading`} systemImage="gauge.with.needle" onPress={openReading} />}
+        {onSave && <Button label={`Set ${METER_NAMES[meter]} Reading`} systemImage="gauge.with.needle" onPress={openReading} />}
       </Section>
     );
   }
@@ -170,11 +170,11 @@ function MeterSection({ meter, aircraft, estimate, tz, isAdmin, run }: {
       <LabeledContent label="Recorded">
         <Text>{value.toFixed(1) + ' hr' + (recordedAt ? ' · ' + tzShortDate(unixToTzDateStr(tz, recordedAt)) : '')}</Text>
       </LabeledContent>
-      <LabeledContent label="Estimated Now"><Text>{estimate !== null ? '~' + estimate.toFixed(1) + ' hr' : 'N/A'}</Text></LabeledContent>
-      {isAdmin
+      <LabeledContent label="Estimated Now"><Text>{flights ? (estimate !== null ? '~' + estimate.toFixed(1) + ' hr' : 'N/A') : '…'}</Text></LabeledContent>
+      {onSave
         ? <Button onPress={editFactor}><LabeledContent label="Correction Factor"><Text>{factor.toFixed(3)}</Text></LabeledContent></Button>
         : <LabeledContent label="Correction Factor"><Text>{factor.toFixed(3)}</Text></LabeledContent>}
-      {isAdmin && <Button label="Update Reading" systemImage="gauge.with.needle" onPress={openReading} />}
+      {onSave && <Button label="Update Reading" systemImage="gauge.with.needle" onPress={openReading} />}
     </Section>
   );
 }

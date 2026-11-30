@@ -77,7 +77,7 @@ const EXPORTS = [
   'filterStore',
   // the core bundle (@wingbeat/core/live, maintenance, alerts)
   'isInFlight', 'isGpsFresh', 'nextLivePoll', 'nearestPointIdx', 'pickedPointDetails', '_maintenanceStatus', '_estimatedMeter', 'computeAlertsFor',
-  'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionProposal',
+  'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionFactorRequest', 'correctionProposal',
   // the core bundle (@wingbeat/core/regions, accounting, analytics)
   'haversineKm', 'homeBaseNamesIn', 'computeRegionHoursIn', 'computeMonthlyAccountingIn', 'tzLongMonthLabel',
   'sgGenerateBuckets', 'sgComputeDataIn', 'interpolateRoutePoints', 'endpointHeatPointsIn',

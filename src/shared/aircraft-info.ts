@@ -741,9 +741,7 @@ export function aircraftInfoScript(): string {
         document.getElementById('ac-' + type + '-cf-save-btn').addEventListener('click', async function() {
           var val = correctionFactorInput(document.getElementById('ac-' + type + '-cf-input').value);
           if (val === null) { alert('Enter a value between 0.1 and 3.0'); return; }
-          var body = {};
-          body[type + '_correction'] = val;
-          var ok = await _acSaveAircraft(body);
+          var ok = await _acSaveAircraft(correctionFactorRequest(type, val));
           if (ok) _acInfoRender();
         });
 

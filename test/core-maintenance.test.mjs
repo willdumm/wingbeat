@@ -41,6 +41,7 @@ describe('the aircraft page’s meter forms', () => {
     assert.equal(m.meterReadingInput('-1'), null);
     assert.equal(m.meterReadingInput(''), null);
     assert.equal(m.meterReadingInput('abc'), null);
+    assert.equal(m.meterReadingInput('1e999'), null, 'not finite');
     assert.equal(m.correctionFactorInput('1.05'), 1.05);
     assert.equal(m.correctionFactorInput('0.1'), 0.1);
     assert.equal(m.correctionFactorInput('3'), 3);
@@ -52,6 +53,9 @@ describe('the aircraft page’s meter forms', () => {
   test('a reading’s body: the meter’s time and when it was taken, and a correction factor if given', () => {
     assert.deepEqual(m.meterReadingRequest('hobbs', 1000, NOW), { hobbs_time: 1000, hobbs_recorded_at: NOW });
     assert.deepEqual(m.meterReadingRequest('tach', 900, NOW, 0.9), { tach_time: 900, tach_recorded_at: NOW, tach_correction: 0.9 });
+    assert.deepEqual(m.correctionFactorRequest('hobbs', 1.05), { hobbs_correction: 1.05 });
+    assert.equal(m.isMeter('tach'), true);
+    assert.equal(m.isMeter('calendar'), false);
   });
 
   test('a new reading proposes the change over the hours flown since the last, from 2 hours on', () => {
@@ -66,6 +70,9 @@ describe('the aircraft page’s meter forms', () => {
     assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(2)]).unusual, false);
     assert.equal(m.correctionProposal(1000, recordedAt, 1000.9, 'N1', [flight(2)]).unusual, true);
     assert.equal(m.correctionProposal(1000, recordedAt, 1003.2, 'N1', [flight(2)]).unusual, true);
+    // None outside what can be set: a reading below the last (a new meter), or one far above it.
+    assert.equal(m.correctionProposal(1000, recordedAt, 990, 'N1', [flight(2)]), null);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1007, 'N1', [flight(2)]), null);
   });
 });
 

@@ -178,6 +178,7 @@ Object.assign(globalThis, {
   meterReadingInput: maintenance.meterReadingInput,
   correctionFactorInput: maintenance.correctionFactorInput,
   meterReadingRequest: maintenance.meterReadingRequest,
+  correctionFactorRequest: maintenance.correctionFactorRequest,
   correctionProposal: maintenance.correctionProposal,
   _maintenanceStatus: (item: MaintenanceItem, estHobbs: number | null, estTach: number | null) =>
     maintenance.maintenanceStatus(tz(), now(), item, estHobbs, estTach),

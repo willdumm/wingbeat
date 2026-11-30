@@ -9,6 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import Storage from 'expo-sqlite/kv-store';
+import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import type { FlightStore, RefreshResult } from '@wingbeat/core/flight-store';
 import { activeTrackers, nextLivePoll, trackerLiveData } from '@wingbeat/core/live';
 import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
@@ -124,4 +125,11 @@ export function FlightsProvider({ children }: { children: ReactNode }) {
 
 export function useFlights(): FlightsValue {
   return useContext(FlightsContext);
+}
+
+/** The store's flights (getAll()), read again whenever they may have changed; null until the store is read. */
+export function useAllFlights(): EffectiveFlight[] | null {
+  const { store, generation } = useFlights();
+  // generation says when to read the store again.
+  return useMemo(() => (store ? store.getAll() : null), [store, generation]);
 }
