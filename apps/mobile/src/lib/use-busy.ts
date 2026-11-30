@@ -2,8 +2,8 @@
  * A screen's one action at a time: `run` marks the screen busy (its Form disables itself)
  * while the action runs, and shows an Alert titled `failure` with the error if it fails;
  * confirmDestructive asks first, with askConfirm. `close` dismisses the screen after an
- * action has gone through, and keeps it busy while it goes: a second Save in the dismissal
- * would write again.
+ * action has gone through (back, or `go`'s navigation), and keeps it busy while it goes: a
+ * second Save in the dismissal would write again.
  */
 import { useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
@@ -12,7 +12,7 @@ import { errorText } from './api';
 
 export type RunAction = (failure: string, fn: () => Promise<void>) => Promise<void>;
 
-export function useBusy(): [boolean, RunAction, () => void] {
+export function useBusy(): [boolean, RunAction, (go?: () => void) => void] {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
@@ -29,9 +29,12 @@ export function useBusy(): [boolean, RunAction, () => void] {
       if (--running.current === 0) setBusy(false);
     }
   }, []);
-  const close = useCallback(() => {
+  const close = useCallback((go?: () => void) => {
+    // A modal opened on its own (a link) has nowhere to go back to: it stays, usable.
+    if (!go && !router.canGoBack()) return;
     setClosing(true);
-    router.back();
+    if (go) go();
+    else router.back();
   }, [router]);
   return [busy || closing, run, close];
 }

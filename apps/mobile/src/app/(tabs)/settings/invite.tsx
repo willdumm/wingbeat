@@ -21,7 +21,7 @@ export default function InviteScreen() {
   const router = useRouter();
   const { active, client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<Role>('viewer');
@@ -31,10 +31,10 @@ export default function InviteScreen() {
   const body = inviteRequest({ name, role, email }, sendsEmail);
   const create = () => body && run('Couldn’t create the invite', async () => {
     const data = await createInvite(client, body);
-    router.replace({
+    close(() => router.replace({
       pathname: '/settings/link',
       params: { url: origin(active.host) + data.url, title: inviteLinkTitle(body, data.emailed) },
-    });
+    }));
   });
 
   return (

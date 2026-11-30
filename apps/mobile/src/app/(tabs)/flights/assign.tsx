@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Form, Host, Section } from '@expo/ui/swift-ui';
 import { setFlightAssignment } from '@wingbeat/core/api/corrections';
 import { useAccounts } from '@/lib/accounts-context';
@@ -17,7 +17,6 @@ import { useFlightsTab } from '@/lib/use-flights-tab';
  * and the detail.
  */
 export default function AssignScreen() {
-  const router = useRouter();
   const id = useIntParam('id');
   const { client } = useAccounts();
   const { store } = useFlights();
@@ -39,7 +38,7 @@ export default function AssignScreen() {
     await setFlightAssignment(client, body);
     await store.refresh().catch(() => {});
     close();
-  }) : router.back());
+  }) : close());
 
   return (
     <>

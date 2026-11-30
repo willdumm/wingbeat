@@ -196,7 +196,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
     const go = (key: string) => { setPicked(null); onDay?.(key); };
     return {
       title: info!.title,
-      summary: (hidden.length ? day!.flights.length + ' of ' : '') + plural(info!.count, 'flight', 'flights'),
+      summary: (hidden.length ? day!.flights.length.toLocaleString('en-US') + ' of ' : '') + plural(info!.count, 'flight', 'flights'),
       actions: (
         <HStack spacing={8}>
           {iconButton('Older day', 'chevron.left', () => older && go(older), !older)}

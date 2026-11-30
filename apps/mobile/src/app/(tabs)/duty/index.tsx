@@ -1,10 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { currentDutyMonth, defaultDutyLine, dutyMonthIndex, dutyMonthOf, dutyPeriodLabel } from '@wingbeat/core/duty';
 import { tzAddDays, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
-import { errorText } from '@/lib/api';
 import {
   completedFlights, dutyExportOptions, dutyMonth, dutyMonthView, dutyPdfOf, dutyPilots, dutyPilotShown,
   type DutyExportOption,
@@ -95,9 +93,7 @@ export default function DutyScreen() {
     const at = nowSeconds();
     const { source, name } = dutyPdfOf(tab.tz, at, completedFlights(store), store.getUnmatched(), pilot,
       o.from, o.to, log, tab.bootstrap.instance?.app_name ?? 'Wingbeat');
-    pdf.exportPdf(source, name).catch((e: unknown) => {
-      Alert.alert('PDF export failed', errorText(e));
-    });
+    pdf.exportPdf(source, name);
   };
   return (
     <>

@@ -88,3 +88,6 @@ tag, an `extra`) goes through `src/lib/sentry-scrub.ts`'s rules.
 - Routes live in `src/app/` (Expo Router); everything else in `src/lib/`.
 - Colors come from the design tokens (`useTokens()` in `src/lib/theme.ts`, from
   `@wingbeat/core/tokens`), never literals.
+- A form's writes go through `useBusy`'s `run` (`src/lib/use-busy.ts`), and a form that closes
+  after one closes with its `close`, never `router.back()` inside `run`: `close` keeps the form
+  disabled while it dismisses, so a second Save can't write again.

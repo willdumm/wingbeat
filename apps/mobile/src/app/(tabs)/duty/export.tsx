@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { Alert } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import { currentDutyMonth, dutyExportEarliest, dutyExportRangeError, dutyMonthIndex, dutyMonthYm, dutyRangeLabel } from '@wingbeat/core/duty';
-import { errorText } from '@/lib/api';
 import { completedFlights, dutyExportMonths, dutyPdfOf } from '@/lib/duty';
 import { DutyExportFields } from '@/lib/duty-export-form';
 import { useDutyPdf } from '@/lib/duty-pdf';
@@ -54,12 +53,7 @@ export default function DutyExportScreen() {
     if (error) { Alert.alert('Can’t Export', error); return; }
     const { source, name } = dutyPdfOf(tz, nowSeconds(), flights, store.getUnmatched(), pilot, fromI, toI, log,
       tab.bootstrap.instance?.app_name ?? 'Wingbeat');
-    try {
-      await pdf.exportPdf(source, name);
-      router.back();
-    } catch (e) {
-      Alert.alert('PDF export failed', errorText(e));
-    }
+    if (await pdf.exportPdf(source, name)) router.back();
   };
 
   return (
