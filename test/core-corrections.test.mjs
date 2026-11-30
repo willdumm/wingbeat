@@ -66,6 +66,7 @@ describe('bulk requests', () => {
 
   test('Remove while a selected flight is in the log, Restore while one was removed', () => {
     const removed = { ...flights[0], edit: { entry: { id: 4 }, original: {}, excluded: true } };
+    assert.deepEqual(corrections.bulkFlagActions([]), ['part91', 'part135']);
     assert.deepEqual(corrections.bulkFlagActions(flights), ['part91', 'part135', 'remove']);
     assert.deepEqual(corrections.bulkFlagActions([removed]), ['part91', 'part135', 'restore']);
     assert.deepEqual(corrections.bulkFlagActions([removed, flights[1]]), ['part91', 'part135', 'remove', 'restore']);

@@ -22,11 +22,11 @@ export function flightRef(f: EffectiveFlight): FlightRef {
   return { tracker_id: f.tracker_id, flight_start_time: start };
 }
 
+/** A change of flights' aircraft and/or pilot (null: unknown). */
+export interface AssignmentChange { aircraft_tail?: string | null; pilot_id?: number | null }
+
 /** Aircraft/pilot for tracked flights (by id) and manual flights (by row) in one request. */
-export function flightAssignmentRequest(
-  flights: EffectiveFlight[],
-  assign: { aircraft_tail?: string | null; pilot_id?: number | null },
-): AssignmentRequest {
+export function flightAssignmentRequest(flights: EffectiveFlight[], assign: AssignmentChange): AssignmentRequest {
   const tracked = flights.filter(f => f.tracker_id != null);
   const manual = flights.filter(f => f.tracker_id == null);
   return { flight_ids: tracked.map(f => f.id), entry_ids: manual.map(f => f.edit!.entry.id), ...assign };
@@ -66,12 +66,12 @@ export function bulkRemoveQuestion(n: number): string {
 }
 
 export interface BulkAssignChoice<V> { value: V; label: string }
+/** The instance's aircraft and pilots, as bulkAssignChoices reads them (active: SQLite's 0/1). */
+export interface BulkAircraft { tail_number: string; name: string | null; active: number }
+export interface BulkPilot { id: number; name: string; active: number }
 
 /** What selected flights' aircraft and pilot can be set to: unknown (null), then the active ones. */
-export function bulkAssignChoices(
-  aircraft: { tail_number: string; name: string | null; active: number }[],
-  pilots: { id: number; name: string; active: number }[],
-): { aircraft: BulkAssignChoice<string | null>[]; pilots: BulkAssignChoice<number | null>[] } {
+export function bulkAssignChoices(aircraft: BulkAircraft[], pilots: BulkPilot[]): { aircraft: BulkAssignChoice<string | null>[]; pilots: BulkAssignChoice<number | null>[] } {
   return {
     aircraft: [{ value: null, label: 'Unknown' }, ...aircraft.filter(a => a.active).map(a => ({ value: a.tail_number, label: aircraftLabel(a) }))],
     pilots: [{ value: null, label: 'Unknown' }, ...pilots.filter(p => p.active).map(p => ({ value: p.id, label: p.name }))],

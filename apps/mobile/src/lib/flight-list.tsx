@@ -9,6 +9,7 @@
  */
 import { useMemo, useState, type ReactElement } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
+import { plural } from '@wingbeat/core/format';
 import { NO_OPEN_DAYS, withDaysShown, withDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
 import { flightSections, type FlightDay, type FlightRow } from './flights';
 import { SFIcon } from './map-tools';
@@ -31,46 +32,48 @@ function Chip({ label, tone }: { label: string; tone: keyof typeof CHIP_TONES })
   );
 }
 
+/** A row's place in the list's Select mode: checked or not, or a flight that can't be selected. */
+export type SelectState = 'checked' | 'unchecked' | 'disabled';
+
 /**
- * One flight's row, also the duty log's (duty-list.tsx). With checked (the list's Select
- * mode), a check mark circle leads it: true or false, or null for a flight that can't be
- * selected, which is dimmed and disabled.
+ * One flight's row, also the duty log's (duty-list.tsx). With select (the list's Select
+ * mode), a check mark circle leads it; a 'disabled' row is dimmed and can't be tapped.
  */
-export function FlightRowView({ row, checked, onPress }: { row: FlightRow; checked?: boolean | null; onPress: () => void }) {
+export function FlightRowView({ row, select, onPress }: { row: FlightRow; select?: SelectState; onPress: () => void }) {
   const t = useTokens();
   const dim = { fontSize: 14, color: t['text-muted'] };
-  const selecting = checked !== undefined;
+  const checked = select === 'checked';
   return (
     <Pressable
       onPress={onPress}
-      disabled={checked === null}
-      accessibilityState={selecting ? { selected: !!checked, disabled: checked === null } : undefined}
+      disabled={select === 'disabled'}
+      accessibilityState={select ? { selected: checked, disabled: select === 'disabled' } : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: px(t['space-3']),
         paddingVertical: px(t['space-3']), paddingHorizontal: px(t['space-4']),
         backgroundColor: pressed ? t['surface-hover'] : checked ? t['accent-surface'] : t['surface-1'],
         borderBottomWidth: 1, borderBottomColor: t['border-subtle'],
-        opacity: checked === null ? 0.4 : 1,
+        opacity: select === 'disabled' ? 0.4 : 1,
       })}
     >
-      {selecting && (
+      {select && (
         <SFIcon name={checked ? 'checkmark.circle.fill' : 'circle'} fallback={checked ? '●' : '○'} size={22}
           color={checked ? t['accent'] : t['text-muted']} />
       )}
       <View style={{ flex: 1, gap: 2 }}>
-      <Text style={{ fontSize: 16, fontWeight: '600', color: t['text-primary'] }}>
-        {row.time}{row.timesEdited ? ' †' : ''}
-        {!!row.duration && <Text style={{ fontWeight: '400', color: t['text-muted'] }}> {row.duration}</Text>}
-      </Text>
-      {(row.route || row.manual || row.removed) && (
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-          {!!row.route && <Text style={{ fontSize: 15, color: t['text-secondary'] }}>{row.route}{row.routeEdited ? ' †' : ''}</Text>}
-          {row.manual && <Chip label="Manual" tone="accent" />}
-          {row.removed && <Chip label="Removed" tone="danger" />}
-        </View>
-      )}
-      {!!row.assignment && <Text style={dim}>{row.assignment}</Text>}
-      {row.remarks.map((r, i) => <Text key={i} style={{ ...dim, fontStyle: 'italic' }}>{r}</Text>)}
+        <Text style={{ fontSize: 16, fontWeight: '600', color: t['text-primary'] }}>
+          {row.time}{row.timesEdited ? ' †' : ''}
+          {!!row.duration && <Text style={{ fontWeight: '400', color: t['text-muted'] }}> {row.duration}</Text>}
+        </Text>
+        {(row.route || row.manual || row.removed) && (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            {!!row.route && <Text style={{ fontSize: 15, color: t['text-secondary'] }}>{row.route}{row.routeEdited ? ' †' : ''}</Text>}
+            {row.manual && <Chip label="Manual" tone="accent" />}
+            {row.removed && <Chip label="Removed" tone="danger" />}
+          </View>
+        )}
+        {!!row.assignment && <Text style={dim}>{row.assignment}</Text>}
+        {row.remarks.map((r, i) => <Text key={i} style={{ ...dim, fontStyle: 'italic' }}>{r}</Text>)}
       </View>
     </Pressable>
   );
@@ -88,17 +91,36 @@ function useOpenDays(days: FlightDay[]): [OpenDays, (dayKey: string) => void] {
   return [shown, toggle];
 }
 
+/** The list's Select mode (flight-selection.tsx): each row's state, and the bar that replaces the notice. */
+export interface FlightSelection {
+  stateOf: (row: FlightRow) => SelectState;
+  toggle: (row: FlightRow) => void;
+  count: number;
+  /** Every flight that can be selected is. */
+  allSelected: boolean;
+  /** Selects every flight that can be (closed days' too), or none when allSelected. */
+  toggleAll: () => void;
+}
+
+/** "3 flights selected" and Select All or Deselect All, over the days in Select mode. */
+function SelectionBar({ selection }: { selection: FlightSelection }) {
+  const t = useTokens();
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: px(t['space-4']), paddingBottom: px(t['space-2']) }}>
+      <Text style={{ flex: 1, fontSize: 13, color: t['text-muted'] }}>
+        {selection.count ? plural(selection.count, 'flight', 'flights') + ' selected' : 'Select flights to edit'}
+      </Text>
+      <Pressable onPress={selection.toggleAll} accessibilityRole="button" hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+        <Text style={{ fontSize: 13, fontWeight: '600', color: t['accent'] }}>{selection.allSelected ? 'Deselect All' : 'Select All'}</Text>
+      </Pressable>
+    </View>
+  );
+}
+
 /**
  * The flight list. Render it with the account as its key, so another account's list
  * starts over (its open days, its scroll).
  */
-/** The list's Select mode: each row is checked or not, or can't be selected; bar replaces the notice. */
-export interface FlightSelection {
-  checked: (row: FlightRow) => boolean | null;
-  toggle: (row: FlightRow) => void;
-  bar: ReactElement;
-}
-
 export function FlightList({ days, filtered, selection, empty, notice, onSelect, onMapDay, onRefresh }: {
   days: FlightDay[];
   /** The filter is set: every day is open. */
@@ -130,7 +152,7 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
       contentContainerStyle={days.length ? undefined : { flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       stickySectionHeadersEnabled
-      ListHeaderComponent={!days.length ? undefined : selection ? selection.bar : notice ? (
+      ListHeaderComponent={!days.length ? undefined : selection ? <SelectionBar selection={selection} /> : notice ? (
         <Text style={{ fontSize: 13, color: t['text-muted'], textAlign: 'center', paddingBottom: px(t['space-2']) }}>{notice}</Text>
       ) : undefined}
       renderSectionHeader={({ section }) => (
@@ -157,8 +179,10 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
           )}
         </View>
       )}
+      // The rows read selection, which the sections don't change with.
+      extraData={selection}
       renderItem={({ item }) => selection
-        ? <FlightRowView row={item} checked={selection.checked(item)} onPress={() => selection.toggle(item)} />
+        ? <FlightRowView row={item} select={selection.stateOf(item)} onPress={() => selection.toggle(item)} />
         : <FlightRowView row={item} onPress={() => onSelect(item)} />}
       ListEmptyComponent={empty}
     />

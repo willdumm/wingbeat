@@ -41,7 +41,7 @@ export default function FlightsScreen() {
   return (
     <>
       {select.selecting ? (
-        <SelectionToolbar chosen={select.chosen} aircraft={tab.bootstrap.aircraft} pilots={tab.bootstrap.pilots} onDone={select.stop} />
+        <SelectionToolbar selected={select.selected} aircraft={tab.bootstrap.aircraft} pilots={tab.bootstrap.pilots} onDone={select.stop} />
       ) : (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button icon={alerts?.length ? 'bell.badge' : 'bell'}
