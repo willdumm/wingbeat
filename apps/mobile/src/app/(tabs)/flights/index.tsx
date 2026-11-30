@@ -1,13 +1,14 @@
 import { useMemo } from 'react';
 import { Stack, useRouter } from 'expo-router';
-import { emptyFilterState, matchesFlight } from '@wingbeat/core/filters';
+import { emptyFilterState, isFilterSet, matchesFlight } from '@wingbeat/core/filters';
 import { relativeTime } from '@wingbeat/core/time';
+import { useAccounts } from '@/lib/accounts-context';
 import { useAppliedFilter, useFlightFilter } from '@/lib/flight-filter-context';
 import { EmptyState } from '@/lib/empty-state';
 import { FilterToolbarButton } from '@/lib/filter-button';
 import { FlightList } from '@/lib/flight-list';
 import { useFlights } from '@/lib/flights-context';
-import { flightDays, isFiltered } from '@/lib/flights';
+import { flightDays } from '@/lib/flights';
 import { Placeholder } from '@/lib/placeholder';
 import { useAlerts } from '@/lib/use-alerts';
 import { useFlightsTab } from '@/lib/use-flights-tab';
@@ -15,6 +16,7 @@ import { useNow } from '@/lib/use-now';
 
 export default function FlightsScreen() {
   const router = useRouter();
+  const { active } = useAccounts();
   const tab = useFlightsTab();
   const { refresh, lastRefresh } = useFlights();
   const { setFilter, setPreset, showRemoved } = useFlightFilter();
@@ -30,7 +32,7 @@ export default function FlightsScreen() {
   );
 
   if (!tab.ready) return <Placeholder />;
-  const filtered = isFiltered(applied);
+  const filtered = isFilterSet(applied);
   return (
     <>
       <Stack.Toolbar placement="right">
@@ -41,6 +43,8 @@ export default function FlightsScreen() {
       </Stack.Toolbar>
       <FlightList
         days={days}
+        filtered={filtered}
+        owner={active?.id ?? ''}
         // The dashboard's "updated" time: when the server last polled the trackers.
         notice={lastRefresh?.lastPolled ? 'Updated ' + relativeTime(now, lastRefresh.lastPolled) : null}
         // A removed flight opens its form, to restore it.

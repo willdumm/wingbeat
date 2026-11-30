@@ -152,15 +152,10 @@ export function dashboardScriptsFlightList(): string {
 
       const dayGroups = groupFlightsByDay(flights);
 
-      // Auto-expand any of the two most recent days the first time they appear.
-      if (expandedDays === null) expandedDays = new Set();
-      dayGroups.slice(0, 2).forEach(g => {
-        if (!seenDayKeys.has(g.dayKey)) expandedDays.add(g.dayKey);
-      });
-      dayGroups.forEach(g => seenDayKeys.add(g.dayKey));
+      openDays = openDaysShown(openDays, dayGroups.map(g => g.dayKey));
 
       for (const group of dayGroups) {
-        const isExpanded = isFiltered || expandedDays.has(group.dayKey);
+        const isExpanded = isDayOpen(openDays, group.dayKey, isFiltered);
 
         const chronoFlights = [...group.flights].reverse();
         const { heading, chevron } = buildFlightDayHeading(group, {
@@ -197,16 +192,10 @@ export function dashboardScriptsFlightList(): string {
 
         if (!isFiltered) {
           heading.addEventListener('click', () => {
-            const nowExpanded = expandedDays.has(group.dayKey);
-            if (nowExpanded) {
-              expandedDays.delete(group.dayKey);
-              body.style.display = 'none';
-              chevron.setAttribute('data-open', 'false');
-            } else {
-              expandedDays.add(group.dayKey);
-              body.style.display = '';
-              chevron.setAttribute('data-open', 'true');
-            }
+            const open = !openDays.open.has(group.dayKey);
+            openDays = openDaysWith(openDays, group.dayKey, open);
+            body.style.display = open ? '' : 'none';
+            chevron.setAttribute('data-open', open ? 'true' : 'false');
           });
         }
       }
@@ -225,8 +214,9 @@ export function dashboardScriptsFlightList(): string {
       const flight = findFlightByKey(allFlights, key);
       if (!flight) return false;
       lastUserInteractionTime = Date.now();
-      if (!expandedDays.has(dayKey(flight.start_time))) {
-        expandedDays.add(dayKey(flight.start_time));
+      const opened = openDaysWith(openDays, dayKey(flight.start_time), true);
+      if (opened !== openDays) {
+        openDays = opened;
         applyFilter();
       }
       const el = document.querySelector('.flight-item[data-id="' + flight.id + '"]');
@@ -298,10 +288,8 @@ export function dashboardScriptsFlightList(): string {
     }
 
     function applyFilter() {
-      const isFiltered = !!(activeFilters.dateFrom || activeFilters.dateTo ||
-        activeFilters.trackerIds.length || activeFilters.pilotIds.length || activeFilters.aircraftTails.length);
       filteredFlights = allFlights.filter(f => filterStore.matchesFlight(f, activeFilters));
-      renderFlightList(filteredFlights, isFiltered);
+      renderFlightList(filteredFlights, isFilterSet(activeFilters));
     }
   `;
 }

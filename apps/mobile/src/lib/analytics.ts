@@ -8,10 +8,10 @@ import { useMemo } from 'react';
 import type { AccountingFlight } from '@wingbeat/core/accounting';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import { getRegions } from '@wingbeat/core/api/regions';
-import { matchesFlight } from '@wingbeat/core/filters';
+import { isFilterSet, matchesFlight } from '@wingbeat/core/filters';
 import type { Regions } from '@wingbeat/core/regions';
 import { useAppliedFilter } from './flight-filter-context';
-import { isFiltered, type Flight } from './flights';
+import type { Flight } from './flights';
 import { useFlightsTab } from './use-flights-tab';
 import { useNow } from './use-now';
 
@@ -32,5 +32,5 @@ export function useAnalyticsFlights(): { tz: string | null; flights: CompletedFl
     () => (tz && all ? all.filter((f): f is CompletedFlight => f.end_time != null && matchesFlight(tz, f, applied)) : null),
     [tz, all, applied],
   );
-  return { tz, flights, filtered: isFiltered(applied) };
+  return { tz, flights, filtered: isFilterSet(applied) };
 }

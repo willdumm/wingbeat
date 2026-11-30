@@ -23,6 +23,7 @@ import type { EditHistoryRow } from '@wingbeat/core/api/edit-history';
 import * as filters from '@wingbeat/core/filters';
 import type { FilterState } from '@wingbeat/core/filters';
 import * as flightLink from '@wingbeat/core/flight-link';
+import * as flightList from '@wingbeat/core/flight-list';
 import * as live from '@wingbeat/core/live';
 import * as maintenance from '@wingbeat/core/maintenance';
 import type { MaintenanceItem } from '@wingbeat/core/maintenance';
@@ -153,6 +154,12 @@ Object.assign(globalThis, {
   normalizeFilterState: filters.normalizeFilterState,
   flightMatchesFilters: (flight: Parameters<typeof filters.matchesFlight>[1], state: FilterState) =>
     filters.matchesFlight(tz(), flight, state),
+  isFilterSet: filters.isFilterSet,
+  // ── flight-list: which days the flight list shows open ──
+  NO_OPEN_DAYS: flightList.NO_OPEN_DAYS,
+  openDaysShown: flightList.openDaysShown,
+  openDaysWith: flightList.openDaysWith,
+  isDayOpen: flightList.isDayOpen,
   // ── live: the status cards' and Live view's rules (the threshold is the server's) ──
   trackerLiveData: live.trackerLiveData,
   trackerColor: live.trackerColor,

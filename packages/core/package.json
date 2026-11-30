@@ -59,6 +59,7 @@
     "./flight-edits": "./src/flight-edits.ts",
     "./flight-export": "./src/flight-export.ts",
     "./flight-link": "./src/flight-link.ts",
+    "./flight-list": "./src/flight-list.ts",
     "./flight-store": "./src/flight-store.ts",
     "./live": "./src/live.ts",
     "./maintenance": "./src/maintenance.ts",

@@ -147,11 +147,6 @@ export function customDateRange(tz: string, now: number, from: DatePresetId): Pi
   return { dateFrom: presetDateRange(tz, now, from).dateFrom ?? tzAddDays(today, -29), dateTo: today };
 }
 
-/** Whether any filter is set. */
-export function isFiltered(s: FilterState): boolean {
-  return !!(s.dateFrom || s.dateTo || s.trackerIds.length || s.pilotIds.length || s.aircraftTails.length);
-}
-
 export interface FilterChoice<V> {
   value: V;
   label: string;
