@@ -103,17 +103,24 @@ describe('flightExportFile', () => {
   const now = at('2026-11-17 08:00');
 
   test('CSV with a byte-order mark, JSON as flightsJson writes it, each named for its range', () => {
-    const csv = x.flightExportFile(TZ, now, [tracked, manual], 'csv', { from: '2026-07-02' });
+    const { file: csv } = x.flightExportFile(TZ, now, [tracked, manual], 'csv', { from: '2026-07-02' });
     assert.deepEqual([csv.name, csv.type], ['flights-2026-07-02-to-now.csv', 'text/csv;charset=utf-8']);
-    assert.equal(csv.text, '﻿' + x.flightsCsv(x.flightExportRows(TZ, [tracked])));
-    const json = x.flightExportFile(TZ, now, [tracked, manual], 'json');
+    assert.equal(csv.text.charCodeAt(0), 0xFEFF);
+    assert.equal(csv.text.slice(1), x.flightsCsv(x.flightExportRows(TZ, [tracked])));
+    const { file: json } = x.flightExportFile(TZ, now, [tracked, manual], 'json');
     assert.deepEqual([json.name, json.type], ['flights-all.json', 'application/json']);
     assert.equal(json.text, x.flightsJson(TZ, now, x.flightExportRows(TZ, [tracked, manual])));
   });
 
+  test('a single day: From and To the same date', () => {
+    const day = x.flightExportRows(TZ, [tracked])[0].date;
+    const { file } = x.flightExportFile(TZ, now, [tracked, manual], 'json', { from: day, to: day });
+    assert.deepEqual(JSON.parse(file.text).flights.map((f) => f.id), [tracked.id]);
+  });
+
   test('dates out of order, or no flights in the range: why there’s no file', () => {
-    assert.equal(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04', to: '2026-07-03' }), 'From must be on or before To.');
-    assert.equal(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04' }), 'No flights in that range.');
-    assert.equal(x.flightExportFile(TZ, now, [], 'json'), 'No flights in that range.');
+    assert.deepEqual(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04', to: '2026-07-03' }), { error: 'From must be on or before To.' });
+    assert.deepEqual(x.flightExportFile(TZ, now, [tracked], 'csv', { from: '2026-07-04' }), { error: 'No flights in that range.' });
+    assert.deepEqual(x.flightExportFile(TZ, now, [], 'json'), { error: 'No flights in that range.' });
   });
 });

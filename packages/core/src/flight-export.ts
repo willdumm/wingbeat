@@ -160,24 +160,32 @@ export function flightExportFileName(format: 'csv' | 'json', from?: string | nul
 /** What the export is, as Settings' Export flights page says it. */
 export const FLIGHT_EXPORT_ABOUT = 'Times, pilot, aircraft and start and end places, as CSV or JSON. No tracks.';
 
-/** The export form's hint (the web adds how to leave a date empty). */
-export const FLIGHT_EXPORT_FORM_HINT = 'One row per flight, in the flight list’s corrected form.';
+/** The export form's hint. */
+export const FLIGHT_EXPORT_FORM_HINT = 'One row per flight, in the flight list’s corrected form. '
+  + 'Without a From or To date, it starts at the first flight or runs through the last.';
+
+// Before a CSV's text, or Excel reads the UTF-8 (names, remarks) as the system's code page.
+const CSV_BYTE_ORDER_MARK = '\uFEFF';
 
 /** A file the export form saves or shares: its name, contents and media type. */
 export interface FlightExportFile { name: string; text: string; type: string }
+
+/** The export form's file, or why there's none. */
+export type FlightExportResult = { file: FlightExportFile } | { error: string };
 
 /**
  * The export form's file of flights (oldest first) in the options' date range, as CSV or
  * JSON; or why there's none (the dates out of order, or no flights in the range).
  */
 export function flightExportFile(tz: string, now: number, flights: EffectiveFlight[], format: 'csv' | 'json',
-                                 opts: FlightExportOptions = {}): FlightExportFile | string {
-  if (opts.from && opts.to && opts.from > opts.to) return 'From must be on or before To.';
+                                 opts: FlightExportOptions = {}): FlightExportResult {
+  if (opts.from && opts.to && opts.from > opts.to) return { error: 'From must be on or before To.' };
   const rows = flightExportRows(tz, flights, opts);
-  if (!rows.length) return 'No flights in that range.';
+  if (!rows.length) return { error: 'No flights in that range.' };
   const name = flightExportFileName(format, opts.from, opts.to);
-  return format === 'csv'
-    // A byte-order mark, or Excel reads the UTF-8 (names, remarks) as the system's code page.
-    ? { name, text: '﻿' + flightsCsv(rows), type: 'text/csv;charset=utf-8' }
-    : { name, text: flightsJson(tz, now, rows, opts), type: 'application/json' };
+  return {
+    file: format === 'csv'
+      ? { name, text: CSV_BYTE_ORDER_MARK + flightsCsv(rows), type: 'text/csv;charset=utf-8' }
+      : { name, text: flightsJson(tz, now, rows, opts), type: 'application/json' },
+  };
 }

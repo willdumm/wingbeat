@@ -2730,8 +2730,7 @@ export function settingsModalScript(): string {
         id: 'flight-export-modal',
         title: 'Export flights',
         bodyHtml:
-          '<p class="form-modal-hint">${escapeHtml(FLIGHT_EXPORT_FORM_HINT)} Leave a date ' +
-            'empty to export from the first flight or through the last.</p>' +
+          '<p class="form-modal-hint">${escapeHtml(FLIGHT_EXPORT_FORM_HINT)}</p>' +
           '<div class="form-field">' + segmentedHtml('format', [['csv', 'CSV'], ['json', 'JSON']], 'csv',
             { label: 'Format' }) + '</div>' +
           '<div class="form-field-row">' +
@@ -2750,9 +2749,10 @@ export function settingsModalScript(): string {
       modal.querySelector('[data-act="export"]').addEventListener('click', () => {
         const from = modal.querySelector('#flight-x-from').value || null;
         const to = modal.querySelector('#flight-x-to').value || null;
-        const file = flightExportFile(flightStore.getCompleted(), format(),
+        const result = flightExportFile(flightStore.getCompleted(), format(),
           { from, to, trackers: trackerList || [], aircraft: aircraftList || [] });
-        if (typeof file === 'string') { errorEl.textContent = file; return; }
+        if (result.error) { errorEl.textContent = result.error; return; }
+        const { file } = result;
         downloadBlob(new Blob([file.text], { type: file.type }), file.name);
         close();
       });
