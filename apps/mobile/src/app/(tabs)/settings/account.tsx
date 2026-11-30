@@ -20,7 +20,7 @@ export default function AccountScreen() {
   // The page is the account it opened on: removing or deleting that one makes another active.
   const [shownId] = useState(active?.id);
   useEffect(() => {
-    if (active?.id !== shownId) router.back();
+    if (active?.id !== shownId && router.canGoBack()) router.back();
   }, [active?.id, shownId, router]);
   if (!active) return <Placeholder />;
 
@@ -32,7 +32,7 @@ export default function AccountScreen() {
         </Section>
         {!active.signedOut && (
           <Section title="Delete Account" footer={<Text>{`Signs out all your devices. ${DELETE_ACCOUNT_KEEPS}`}</Text>}>
-            <Button role="destructive" label="Delete My Account" modifiers={[disabled(!client)]} onPress={() => confirmDelete(active)} />
+            <Button role="destructive" label="Delete My Account" modifiers={[disabled(!client)]} onPress={confirmDelete} />
           </Section>
         )}
       </Form>

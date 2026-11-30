@@ -14,7 +14,7 @@ import type { RunAction } from './use-busy';
 export const DELETE_ACCOUNT_KEEPS = 'Flights, duty days and edit history stay with the operator.';
 
 export function useAccountActions(run: RunAction) {
-  const { client, remove, signOut } = useAccounts();
+  const { active, client, remove, signOut } = useAccounts();
 
   // A signed-out account's session is already gone, so it's only removed from the phone.
   const confirmSignOut = (a: Account) => a.signedOut
@@ -27,10 +27,10 @@ export function useAccountActions(run: RunAction) {
       { text: 'Sign out', style: 'destructive', onPress: () => run('Couldn’t sign out', () => signOut(a.id)) },
     ]);
 
-  /** The active account's: `client` is its session. */
-  const confirmDelete = (a: Account) => Alert.alert(
+  // The active account, the one `client` is the session of.
+  const confirmDelete = () => active && Alert.alert(
     'Delete your account?',
-    `This deletes ${a.user.name} on ${a.host} and signs out all your devices. ${DELETE_ACCOUNT_KEEPS}`,
+    `This deletes ${active.user.name} on ${active.host} and signs out all your devices. ${DELETE_ACCOUNT_KEEPS}`,
     [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -39,8 +39,8 @@ export function useAccountActions(run: RunAction) {
           if (!client) throw new Error('This account isn’t signed in.');
           await deleteMe(client);
           await run('Your account is deleted, but couldn’t be removed from this phone', async () => {
-            await remove(a.id);
-            Alert.alert('Account deleted', `${a.user.name} on ${a.host} is deleted.`);
+            await remove(active.id);
+            Alert.alert('Account deleted', `${active.user.name} on ${active.host} is deleted.`);
           });
         }),
       },

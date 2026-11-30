@@ -1673,9 +1673,9 @@ the Duty tab shows by default only to an admin or a user linked to a pilot. Sett
 Appearance → Show Duty changes that per account (`duty-tab` in `prefs.ts`, `duty-tab.ts`), and
 while the tab is hidden, Settings → Duty Log (under Your Account) opens the same log in
 Settings' stack (`settings/duty/`), since a hidden tab can't be navigated to. Which tab opens
-first, and what Live emphasizes, depends on the user. A user linked to a pilot (`users.pilot_id`, Decision 5) opens on **Duty log** with their
-own month and "my flights" first, unless they've hidden the Duty tab. Everyone else opens on
-**Live**.
+first, and what Live emphasizes, depends on the user. A user linked to a pilot
+(`users.pilot_id`, Decision 5) opens on **Duty log** with their own month and "my flights"
+first, unless they've hidden the Duty tab. Everyone else opens on **Live**.
 
 Times follow the same rule as the web: the operator's timezone with its abbreviation, from
 core's `time`, whatever the phone's zone (see "Times and the operator's timezone"). For an

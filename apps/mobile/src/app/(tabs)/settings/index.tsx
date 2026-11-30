@@ -66,7 +66,8 @@ export default function SettingsScreen() {
         {/* The web's scope captions (SCOPES in src/shared/settings.ts) as the footers. */}
         <Section title="This Device" footer={<Text>Saved on this phone only.</Text>}>
           <SettingsLink title="Appearance" systemImage="paintpalette" onPress={() => router.push('/settings/appearance')} />
-          {active && <SettingsLink title="Storage" systemImage="internaldrive" onPress={() => router.push('/settings/storage')} />}
+          {/* A signed-out account has no flight store to clear. */}
+          {signedIn && <SettingsLink title="Storage" systemImage="internaldrive" onPress={() => router.push('/settings/storage')} />}
           {signedIn && <SettingsLink title="Push Notifications" systemImage="bell.badge" onPress={() => router.push('/settings/push')} />}
         </Section>
 
