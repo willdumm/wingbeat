@@ -97,27 +97,33 @@ export default function NotificationsScreen() {
   );
 }
 
-/** The signal-gap and Pushover sections, from the settings as loaded (read once, when they mount). */
-function SettingsSections({ client, saved, reload, busy, run }: {
+interface SectionProps {
   client: ApiClient;
   saved: SettingsResponse;
   reload: () => Promise<void>;
   busy: boolean;
   run: RunAction;
-}) {
-  const [initial] = useState<GapAlertFields & { token: string }>(() => ({
-    after: saved.gap_alert_minutes ?? '',
-    stopAfter: saved.gap_alert_stop_minutes ?? '',
-    token: saved.pushover_api_token ?? '',
-  }));
-  const afterField = useNativeState(initial.after);
-  const stopField = useNativeState(initial.stopAfter);
-  const tokenField = useNativeState(initial.token);
-  const [gap, setGap] = useState<GapAlertFields>(initial);
-  const [token, setToken] = useState(initial.token);
-  // What's saved now, so Save is offered only for a change.
-  const [savedGap, setSavedGap] = useState<GapAlertFields>(initial);
-  const [savedToken, setSavedToken] = useState(initial.token);
+}
+
+/**
+ * The signal-gap and Pushover sections, each keyed by its saved values: a save reloads the
+ * settings, and the section starts again from what's saved now, while the other keeps its edits.
+ */
+function SettingsSections(props: SectionProps) {
+  const { gap_alert_minutes: after, gap_alert_stop_minutes: stopAfter, pushover_api_token: token } = props.saved;
+  return (
+    <>
+      <GapAlertSection key={`${after}:${stopAfter}`} {...props} />
+      <PushoverSection key={token ?? ''} {...props} />
+    </>
+  );
+}
+
+function GapAlertSection({ client, saved, reload, busy, run }: SectionProps) {
+  const savedGap: GapAlertFields = { after: saved.gap_alert_minutes ?? '', stopAfter: saved.gap_alert_stop_minutes ?? '' };
+  const afterField = useNativeState(savedGap.after);
+  const stopField = useNativeState(savedGap.stopAfter);
+  const [gap, setGap] = useState(savedGap);
 
   const gapBody = gapAlertRequest(gap);
   // A blank stop time isn't sent (gapAlertRequest), so it keeps the saved one.
@@ -125,39 +131,41 @@ function SettingsSections({ client, saved, reload, busy, run }: {
   const gapChanged = gap.after.trim() !== savedGap.after.trim() || keptStop !== savedGap.stopAfter.trim();
   const saveGap = () => typeof gapBody !== 'string' && run('Couldn’t save the alert times', async () => {
     await patchSettings(client, gapBody);
-    const now = { after: gap.after.trim(), stopAfter: keptStop };
-    setSavedGap(now);
-    setGap(now);
-    stopField.set(keptStop);
-    await reload();
-  });
-  const tokenBody = pushoverTokenRequest(token);
-  const saveToken = () => run('Couldn’t save the token', async () => {
-    await patchSettings(client, tokenBody);
-    setSavedToken(tokenBody.pushover_api_token);
     await reload();
   });
 
   return (
-    <>
-      <Section title="Signal-Gap Alerts" footer={<Text>{gapChanged && typeof gapBody === 'string' ? gapBody : GAP_ALERTS_ABOUT}</Text>}>
-        <LabeledContent label="Alert After (Minutes)">
-          <TextField text={afterField} placeholder="Minutes" onTextChange={(after) => setGap((g) => ({ ...g, after }))}
-            modifiers={[keyboardType('ascii-capable-number-pad')]} />
-        </LabeledContent>
-        <LabeledContent label="Stop Alerts After (Minutes)">
-          <TextField text={stopField} placeholder={String(GAP_ALERT_STOP_DEFAULT)} onTextChange={(stopAfter) => setGap((g) => ({ ...g, stopAfter }))}
-            modifiers={[keyboardType('ascii-capable-number-pad')]} />
-        </LabeledContent>
-        <Button label="Save" modifiers={[disabled(busy || !gapChanged || typeof gapBody === 'string')]} onPress={saveGap} />
-      </Section>
-      <Section title="Pushover" footer={<Text>{PUSHOVER_ABOUT}</Text>}>
-        <LabeledContent label="Application Token">
-          <TextField text={tokenField} placeholder="From pushover.net/apps/build" onTextChange={setToken}
-            modifiers={NO_CAPS} />
-        </LabeledContent>
-        <Button label="Save Token" modifiers={[disabled(busy || tokenBody.pushover_api_token === savedToken)]} onPress={saveToken} />
-      </Section>
-    </>
+    <Section title="Signal-Gap Alerts" footer={<Text>{gapChanged && typeof gapBody === 'string' ? gapBody : GAP_ALERTS_ABOUT}</Text>}>
+      <LabeledContent label="Alert After (Minutes)">
+        <TextField text={afterField} placeholder="Minutes" onTextChange={(after) => setGap((g) => ({ ...g, after }))}
+          modifiers={[keyboardType('ascii-capable-number-pad')]} />
+      </LabeledContent>
+      <LabeledContent label="Stop Alerts After (Minutes)">
+        <TextField text={stopField} placeholder={String(GAP_ALERT_STOP_DEFAULT)} onTextChange={(stopAfter) => setGap((g) => ({ ...g, stopAfter }))}
+          modifiers={[keyboardType('ascii-capable-number-pad')]} />
+      </LabeledContent>
+      <Button label="Save" modifiers={[disabled(busy || !gapChanged || typeof gapBody === 'string')]} onPress={saveGap} />
+    </Section>
+  );
+}
+
+function PushoverSection({ client, saved, reload, busy, run }: SectionProps) {
+  const savedToken = saved.pushover_api_token ?? '';
+  const tokenField = useNativeState(savedToken);
+  const [token, setToken] = useState(savedToken);
+  const tokenBody = pushoverTokenRequest(token);
+  const saveToken = () => run('Couldn’t save the token', async () => {
+    await patchSettings(client, tokenBody);
+    await reload();
+  });
+
+  return (
+    <Section title="Pushover" footer={<Text>{PUSHOVER_ABOUT}</Text>}>
+      <LabeledContent label="Application Token">
+        <TextField text={tokenField} placeholder="From pushover.net/apps/build" onTextChange={setToken}
+          modifiers={NO_CAPS} />
+      </LabeledContent>
+      <Button label="Save Token" modifiers={[disabled(busy || tokenBody.pushover_api_token === savedToken)]} onPress={saveToken} />
+    </Section>
   );
 }

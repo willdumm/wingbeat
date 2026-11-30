@@ -26,7 +26,7 @@ export function useAnalyticsFlights(): { tz: string | null; flights: CompletedFl
   const now = useNow(60_000);
   const tz = tab.ready ? tab.tz : null;
   const applied = useAppliedFilter(tz, now);
-  const all = tab.ready ? tab.completedFlights : null;
+  const all = tab.ready ? tab.completedFlights() : null;
   // A completed flight has an end time; the check narrows the type.
   const flights = useMemo(
     () => (tz && all ? all.filter((f): f is CompletedFlight => f.end_time != null && matchesFlight(tz, f, applied)) : null),

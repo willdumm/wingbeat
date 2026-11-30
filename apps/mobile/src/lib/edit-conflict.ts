@@ -64,6 +64,7 @@ export function useLastEdit(tz: string, ref: HistoryRef | null, base: number, on
       if (h.id > base) newer.current(h);
     }, () => {});
     return () => { live = false; };
+    // ref itself is left out: a new object each render, it changes only with key.
   }, [client, key, base, tz]);
   return text;
 }

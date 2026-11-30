@@ -44,26 +44,25 @@ export default function TrackerScreen() {
   return <TrackerForm key={tracker.id} tracker={tracker} aircraft={aircraft} pilots={pilots} />;
 }
 
+/** What the form's fields hold, every one of them (fields leaves out an assignment it doesn't offer). */
+type TrackerDraft = Required<TrackerFields>;
+
 /** A tracker form's fields' state, starting from tracker's (null: empty, for the add form). */
 function useTrackerFields(tracker: Tracker | null, aircraft: Aircraft[], pilots: Pilot[]) {
   const nameField = useNativeState(tracker?.name ?? '');
   const urlField = useNativeState(tracker?.source_url ?? '');
-  const [name, setName] = useState(tracker?.name ?? '');
-  const [sourceUrl, setSourceUrl] = useState(tracker?.source_url ?? '');
-  const [accessCode, setAccessCode] = useState('');
-  const [assignedAircraft, setAssignedAircraft] = useState(tracker?.assigned_aircraft ?? null);
-  const [assignedPilot, setAssignedPilot] = useState(tracker?.assigned_pilot ?? null);
+  const [draft, setDraft] = useState<TrackerDraft>({
+    name: tracker?.name ?? '', sourceUrl: tracker?.source_url ?? '', accessCode: '',
+    aircraft: tracker?.assigned_aircraft ?? null, pilot: tracker?.assigned_pilot ?? null,
+  });
+  const update = (patch: Partial<TrackerDraft>) => setDraft((d) => ({ ...d, ...patch }));
   const assignable = trackerAssignable(aircraft, pilots, tracker);
   const fields: TrackerFields = {
-    name, sourceUrl, accessCode,
-    aircraft: assignable.aircraft.length ? assignedAircraft : undefined,
-    pilot: assignable.pilots.length ? assignedPilot : undefined,
+    ...draft,
+    aircraft: assignable.aircraft.length ? draft.aircraft : undefined,
+    pilot: assignable.pilots.length ? draft.pilot : undefined,
   };
-  return {
-    fields, assignable, nameField, urlField,
-    set: { setName, setSourceUrl, setAccessCode, setAssignedAircraft, setAssignedPilot },
-    values: { assignedAircraft, assignedPilot },
-  };
+  return { draft, update, fields, assignable, nameField, urlField };
 }
 type TrackerFieldsState = ReturnType<typeof useTrackerFields>;
 
@@ -75,32 +74,32 @@ function TrackerFieldSections({ type, state, editing, children }: {
   /** Under the feed URL: the add form's Test Feed. */
   children?: ReactNode;
 }) {
-  const { assignable, set, values, nameField, urlField } = state;
+  const { assignable, draft, update, nameField, urlField } = state;
   return (
     <>
       <Section title="Name">
-        <TextField text={nameField} placeholder="Display name" onTextChange={set.setName}
+        <TextField text={nameField} placeholder="Display name" onTextChange={(name) => update({ name })}
           modifiers={NAME_FIELD} />
       </Section>
       <Section title="MapShare URL" footer={<Text>{trackerUrlHelp(type)}</Text>}>
         <LabeledContent label="Type"><Text>{trackerTypeName(type)}</Text></LabeledContent>
-        <TextField text={urlField} placeholder="https://share.garmin.com/Feed/Share/…" onTextChange={set.setSourceUrl}
+        <TextField text={urlField} placeholder="https://share.garmin.com/Feed/Share/…" onTextChange={(sourceUrl) => update({ sourceUrl })}
           modifiers={[keyboardType('url'), ...NO_CAPS]} />
         {children}
       </Section>
       {type === 'inreach' && (
         <Section title="Access Code" footer={<Text>{editing ? 'Leave it blank to keep the saved one.' : 'Leave it blank if the MapShare page has none.'}</Text>}>
-          <SecureField placeholder={editing ? 'Unchanged' : 'Optional'} onTextChange={set.setAccessCode} />
+          <SecureField placeholder={editing ? 'Unchanged' : 'Optional'} onTextChange={(accessCode) => update({ accessCode })} />
         </Section>
       )}
       {(assignable.aircraft.length > 0 || assignable.pilots.length > 0) && (
         <Section title="Assigned To" footer={<Text>New flights from this tracker get its aircraft and pilot.</Text>}>
           {assignable.aircraft.length > 0 && (
-            <ChoicePicker label="Aircraft" value={values.assignedAircraft} onChange={set.setAssignedAircraft}
+            <ChoicePicker label="Aircraft" value={draft.aircraft} onChange={(aircraft) => update({ aircraft })}
               choices={[{ value: null, label: 'No Aircraft' }, ...assignable.aircraft.map((a) => ({ value: a.tail_number, label: aircraftLabel(a) }))]} />
           )}
           {assignable.pilots.length > 0 && (
-            <ChoicePicker label="Pilot" value={values.assignedPilot} onChange={set.setAssignedPilot}
+            <ChoicePicker label="Pilot" value={draft.pilot} onChange={(pilot) => update({ pilot })}
               choices={[{ value: null, label: 'No Pilot' }, ...assignable.pilots.map((p) => ({ value: p.id, label: p.name }))]} />
           )}
         </Section>
@@ -114,11 +113,11 @@ function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft
   const [busy, run] = useBusy();
   const { setActive, remove, save } = useTrackerActions(run);
   const state = useTrackerFields(tracker, aircraft, pilots);
-  const { fields, values } = state;
+  const { fields, draft } = state;
 
   const body = trackerUpdateRequest(fields);
   const changed = !!body && (body.name !== tracker.name || body.source_url !== tracker.source_url || !!fields.accessCode ||
-    values.assignedAircraft !== tracker.assigned_aircraft || values.assignedPilot !== tracker.assigned_pilot);
+    draft.aircraft !== tracker.assigned_aircraft || draft.pilot !== tracker.assigned_pilot);
 
   return (
     <>

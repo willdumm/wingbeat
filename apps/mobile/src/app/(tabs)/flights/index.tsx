@@ -34,7 +34,7 @@ export default function FlightsScreen() {
     () => (tz && roster ? flightDays(tz, shown, roster) : []),
     [shown, roster?.hasAircraft, roster?.hasPilots, tz],
   );
-  const select = useFlightSelection(shown, tab.ready ? tab.completedFlights : NO_FLIGHTS);
+  const select = useFlightSelection(shown, tab.ready ? tab.completedFlights() : NO_FLIGHTS);
 
   if (!tab.ready) return <Placeholder />;
   const filtered = isFilterSet(applied);

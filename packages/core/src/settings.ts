@@ -161,7 +161,7 @@ export const MAP_VIEW_PICKER_ABOUT = 'Pan and zoom to the view everyone should s
 export const MAP_VIEW_PICKED = 'Map view filled in. Save to apply.';
 
 /** Set from map's zoom limits (the map's zoom): the zoom field's range. */
-export const MAP_VIEW_PICKER_ZOOM: [number, number] = [
+export const MAP_VIEW_PICKER_ZOOM: readonly [number, number] = [
   zoomFromStored(SETTING_NUMBER_RANGES.map_default_zoom[0]),
   zoomFromStored(SETTING_NUMBER_RANGES.map_default_zoom[1]),
 ];

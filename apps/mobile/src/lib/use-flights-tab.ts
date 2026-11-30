@@ -18,8 +18,11 @@ type Ready = {
   tz: string;
   bootstrap: BootstrapResponse;
   flights: Flight[];
-  /** flights without each tracker's newest while it's still airborne (the store's getCompleted). */
-  completedFlights: Flight[];
+  /**
+   * flights without each tracker's newest while it's still airborne (the store's getCompleted),
+   * worked out when first asked for, once per change of the store: few screens ask.
+   */
+  completedFlights: () => Flight[];
   /** flights with the removed ones too, in start-time order. */
   flightsWithRemoved: Flight[];
   /**
@@ -46,10 +49,10 @@ export function useFlightsTab(): Ready | { ready: false } {
     [store, trackerIds.join(','), generation],
   );
   const flights = useMemo(() => flightsWithRemoved.filter((f) => !f.edit?.excluded), [flightsWithRemoved]);
-  const completedFlights = useMemo(
-    () => (store ? store.getCompleted(trackerIds) as Flight[] : []),
-    [store, trackerIds.join(','), generation],
-  );
+  const completedFlights = useMemo(() => {
+    let completed: Flight[] | null = null;
+    return () => (completed ??= store ? store.getCompleted(trackerIds) as Flight[] : []);
+  }, [store, trackerIds.join(','), generation]);
   if (!loaded || !active || active.signedOut || handshake === 'server-too-old' || !bootstrap?.instance || !store) {
     return { ready: false };
   }

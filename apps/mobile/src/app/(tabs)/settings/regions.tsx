@@ -75,12 +75,10 @@ interface Editor {
   busy: boolean;
   run: RunAction;
   setMode: (mode: Mode) => void;
-  /** Runs an edit of the topology, and draws again. */
-  change: (fn: () => void) => void;
+  /** Runs an edit of the topology, and draws again; returns the edit's result. */
+  change: <T>(fn: () => T) => T;
   select: (lid: string) => void;
   finishDraw: (ring: string[]) => void;
-  /** Save, while there are changes (false when there are none). */
-  saveButton: ReactNode | false;
 }
 
 export default function RegionsScreen() {
@@ -97,8 +95,11 @@ export default function RegionsScreen() {
   const map = useRef<LiveMapRef>(null);
   const { height: screen } = useWindowDimensions();
   const [sheetHeight, setSheetHeight] = useState<number>();
-  const [mode, setMode] = useState<Mode>(LIST);
-  useEffect(() => setMode(LIST), [topo]);
+  // The mode belongs to the topology it was set on: a new one (another account's, say) starts
+  // at the list, and with it go a drawing's corners, which only the old one held.
+  const [modeOn, setModeOn] = useState<{ topo: RegionTopology | null; mode: Mode }>({ topo, mode: LIST });
+  const mode = modeOn.topo === topo ? modeOn.mode : LIST;
+  const setMode = (next: Mode) => setModeOn({ topo, mode: next });
 
   const region = mode.kind === 'region' ? topo?.region(mode.lid) ?? null : null;
   const dirty = !!topo && topo.dirty.size > 0;
@@ -166,7 +167,7 @@ export default function RegionsScreen() {
     const lons = ring.map(([x]) => x), lats = ring.map(([, y]) => y);
     map.current?.fitBounds([Math.min(...lons), Math.min(...lats), Math.max(...lons), Math.max(...lats)], { bottom: sheetHeight });
   };
-  const change = (fn: () => void) => { fn(); changed(); };
+  const change = <T,>(fn: () => T): T => { const result = fn(); changed(); return result; };
 
   const save = () => run('Couldn’t save the regions', async () => {
     try {
@@ -183,7 +184,7 @@ export default function RegionsScreen() {
     changed();
     setMode({ kind: 'region', lid, corner: null });
   };
-  const editor: Editor | null = topo && { topo, client, busy, run, setMode, change, select, finishDraw, saveButton };
+  const editor: Editor | null = topo && { topo, client, busy, run, setMode, change, select, finishDraw };
 
   // A tap: in a drawing, a corner; on a selected region, a corner picked, moved or added;
   // elsewhere (or away from the selected region's corners and edges), the region there.
@@ -217,7 +218,8 @@ export default function RegionsScreen() {
         editorMarks={marks.editor}
         onPress={press}
       />
-      <MapSheet title={sheet.title} summary={sheet.summary} leading={sheet.leading} actions={sheet.actions || undefined}
+      {/* A sheet without actions of its own (not a drawing's Done) has Save, while there are changes. */}
+      <MapSheet title={sheet.title} summary={sheet.summary} leading={sheet.leading} actions={(sheet.actions ?? saveButton) || undefined}
         isPresented={focused} onHeight={setSheetHeight}
         onDetent={(d) => { if (d !== 'large' && at) map.current?.reveal([at.lon, at.lat], { bottom: sheetDetentHeight(d, screen) }); }}>
         {sheet.content}
@@ -261,9 +263,7 @@ function pressRegion({ topo, setMode, change }: Editor, mode: RegionMode, tap: T
   const edge = nearestIndex(ring.map((_, i) => topo.edgeMidpoint(lid, i)), tap.lngLat, tap.zoom);
   if (edge === -1) return false;
   const mid = topo.edgeMidpoint(lid, edge);
-  let added = '';
-  change(() => { added = topo.insertVertex(lid, edge, mid.lat, mid.lon); });
-  setMode({ ...mode, corner: added });
+  setMode({ ...mode, corner: change(() => topo.insertVertex(lid, edge, mid.lat, mid.lon)) });
   return true;
 }
 
@@ -301,7 +301,7 @@ function drawSheet({ topo, setMode, finishDraw }: Editor, ring: string[]): Sheet
 
 /** A selected region: its name, and Delete Region, or (with a corner picked) that corner's deletes. */
 function regionSheet(editor: Editor, region: EditorRegion, mode: RegionMode): Sheet {
-  const { topo, client, busy, run, setMode, change, saveButton } = editor;
+  const { topo, client, busy, run, setMode, change } = editor;
   const { corner } = mode;
   // A corner delete, and why it couldn't, if it couldn't.
   const deleteCorner = (fn: () => string | null) => change(() => {
@@ -319,7 +319,6 @@ function regionSheet(editor: Editor, region: EditorRegion, mode: RegionMode): Sh
       <Button label="Back to the list" systemImage="chevron.left" onPress={() => setMode(LIST)}
         modifiers={[buttonStyle('glass'), labelStyle('iconOnly')]} />
     ),
-    actions: saveButton,
     content: (
       <>
         <NameField key={region.lid} name={region.name} busy={busy} problem={topo.saveProblem()}
@@ -348,18 +347,17 @@ function regionSheet(editor: Editor, region: EditorRegion, mode: RegionMode): Sh
   };
 }
 
-/** The regions, by name, with Draw Region (and why the changes can't be saved, if they can't). */
+/** The regions, by the name shown, with Draw Region (and why the changes can't be saved, if they can't). */
 function listSheet(loaded: Loaded<RegionTopology>, editor: Editor | null): Sheet {
   const problem = editor?.topo.saveProblem();
   return {
     title: 'Regions',
     summary: editor ? regionsCount(editor.topo.regions.length) : undefined,
-    actions: editor?.saveButton,
     content: (
       <>
         <Section footer={<Text>{REGIONS_ABOUT + ' Import and export GeoJSON on the web.'}</Text>}>
           <LoadedRows loaded={loaded} what="the regions">
-            {(rs) => rs.regions.length ? [...rs.regions].sort((a, b) => a.name.localeCompare(b.name)).map((r) => (
+            {(rs) => rs.regions.length ? [...rs.regions].sort((a, b) => regionTitle(a).localeCompare(regionTitle(b))).map((r) => (
               <Button key={r.lid} onPress={() => editor?.select(r.lid)}>
                 <DetailRow title={regionTitle(r)} detail={regionDetail(r) + (rs.dirty.has(r.lid) ? ' · Not saved' : '')} />
               </Button>
