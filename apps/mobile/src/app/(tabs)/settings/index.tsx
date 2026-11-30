@@ -2,7 +2,8 @@
  * Settings: the phone's accounts (switch, add, sign out), then the web's settings groups and
  * pages in its order (settingsPages() in src/shared/settings.ts; docs/mobile-app-plan.md,
  * phase 11, "The settings layout"): This Device, Your Account, and the active account's
- * instance under its name. A page the app hasn't built yet is left out. Until the instance's
+ * instance under its name, led for an admin by Get Started while its checklist has a required
+ * step left (use-setup-steps.ts). A page the app hasn't built yet is left out. Until the instance's
  * pages are built, "Open on the Web" opens it in the browser (not an in-app one, where the
  * session wouldn't last), signed in by a device link.
  */
@@ -18,6 +19,7 @@ import type { Account } from '@/lib/accounts';
 import { SettingsLink } from '@/lib/settings-link';
 import { useTokens } from '@/lib/theme';
 import { useBusy } from '@/lib/use-busy';
+import { useSetupSteps } from '@/lib/use-setup-steps';
 
 const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
 const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
@@ -34,6 +36,7 @@ export default function SettingsScreen() {
   const dutyTab = useDutyTab();
   const [busy, run] = useBusy();
   const { confirmSignOut } = useAccountActions(run);
+  const setupSteps = useSetupSteps(false);
   const signedIn = !!active && !active.signedOut;
 
   return (
@@ -83,6 +86,9 @@ export default function SettingsScreen() {
 
         {signedIn && (
           <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes. Its other settings are on the web for now.</Text>}>
+            {setupSteps && (
+              <SettingsLink title="Get Started" systemImage="checklist" onPress={() => router.push('/settings/get-started')} />
+            )}
             {active.user.role === 'admin' && (
               <SettingsLink title="General" systemImage="gearshape" onPress={() => router.push('/settings/general')} />
             )}

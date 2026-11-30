@@ -4,7 +4,8 @@
 // rows and request bodies; the Pilots page's rows and name; and the Trackers page's rows,
 // request bodies and questions, and the history import's run and status lines. The modal and its requests
 // stay on the page (checked through the shipped bundle at the end). Also the Duty limits page's
-// dated list, form, body and questions; and the Notifications page's bodies and target rows.
+// dated list, form, body and questions; and the Notifications page's bodies and target rows; and
+// the Get Started checklist.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -480,5 +481,53 @@ describe('Notifications', () => {
     assert.deepEqual(plain(settings.webhookToggleRequest(hook)), { active: false });
     assert.deepEqual(plain(settings.webhookToggleRequest({ active: 0 })), { active: true });
     assert.equal(settings.webhookDeleteQuestion({ ...hook, label: 'Ops' }), 'Delete Ops? It gets no more notifications.');
+  });
+});
+
+describe('the Get Started checklist', () => {
+  const fresh = { app_name: 'Wingbeat', map_default_lat: '30', map_default_lng: '0', map_default_zoom: '2' };
+  const setUp = { app_name: 'Seahawk Air', map_default_lat: '47.6', map_default_lng: '-122.3', map_default_zoom: '8' };
+  const tracker = { assigned_aircraft: 'N12345', assigned_pilot: 1 };
+  const data = { settings: fresh, trackers: [], aircraft: 0, pilots: 0, places: 0, users: 1, invites: 0, webhooks: 0 };
+  const states = (steps) => steps.map((s) => s.title + ': ' + s.state);
+
+  test('a new instance: every step left, each page’s add form opened where there’s nothing yet', () => {
+    const steps = settings.setupSteps(data, false);
+    assert.deepEqual(states(steps), [
+      'Organization basics: todo', 'Aircraft and pilots: todo', 'Trackers: todo', 'Regions and named points: optional',
+      'Import history: optional', 'Invite people: optional', 'Notifications: optional',
+    ]);
+    assert.deepEqual(steps.map((s) => s.page + (s.add ? '+add' : '')),
+      ['general', 'aircraft+add', 'trackers+add', 'map-content', 'trackers', 'users+add', 'notifications']);
+  });
+
+  test('aircraft but no pilots: the step opens the pilots’ add form', () => {
+    const step = settings.setupSteps({ ...data, aircraft: 1 }, false)[1];
+    assert.equal(step.page, 'pilots');
+    assert.equal(step.add, true);
+  });
+
+  test('hidden once the required steps are done, or once dismissed; Show brings it back', () => {
+    const done = { ...data, settings: setUp, trackers: [tracker], aircraft: 1, pilots: 1 };
+    assert.equal(settings.setupSteps(done, false), null);
+    assert.deepEqual(states(settings.setupSteps({ ...done, places: 2, users: 2, webhooks: 1 }, true)), [
+      'Organization basics: done', 'Aircraft and pilots: done', 'Trackers: done', 'Regions and named points: done',
+      'Import history: optional', 'Invite people: done', 'Notifications: done',
+    ]);
+    const dismissed = { ...data, settings: { ...fresh, setup_dismissed: '1' } };
+    assert.equal(settings.setupSteps(dismissed, false), null);
+    assert.ok(settings.setupSteps(dismissed, true));
+    assert.deepEqual(plain(settings.setupDismissRequest(true)), { setup_dismissed: '1' });
+    assert.deepEqual(plain(settings.setupDismissRequest(false)), { setup_dismissed: '0' });
+  });
+
+  test('trackers: done when each live one has its aircraft and pilot (where there are any); unread settings leave the basics to do', () => {
+    const base = { ...data, settings: setUp, aircraft: 1, pilots: 1 };
+    const trackersState = (trackers) => settings.setupSteps({ ...base, trackers }, true)[2].state;
+    assert.equal(trackersState([tracker, { ...tracker, assigned_pilot: null, deleted: 1 }]), 'done');
+    assert.equal(trackersState([{ ...tracker, assigned_pilot: null }]), 'todo');
+    assert.equal(trackersState([{ ...tracker, deleted: 1 }]), 'todo');
+    assert.equal(settings.setupSteps({ ...base, pilots: 0, trackers: [{ ...tracker, assigned_pilot: null }] }, true)[2].state, 'done');
+    assert.equal(settings.setupSteps({ ...data, settings: null }, false)[0].state, 'todo');
   });
 });

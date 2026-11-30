@@ -295,6 +295,8 @@ Object.assign(globalThis, {
   webhookCreateRequest: settings.webhookCreateRequest,
   webhookToggleRequest: settings.webhookToggleRequest,
   webhookDeleteQuestion: settings.webhookDeleteQuestion,
+  setupSteps: settings.setupSteps,
+  setupDismissRequest: settings.setupDismissRequest,
   TRACKER_CREDENTIALS_CLEARED: settings.TRACKER_CREDENTIALS_CLEARED,
   testFeedRequest: settings.testFeedRequest,
   testFeedResult: (r: trackersApi.TestFeedResponse) => settings.testFeedResult(tz(), r),
