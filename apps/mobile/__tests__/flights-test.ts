@@ -22,7 +22,7 @@ const edit = (over: Partial<FlightEdit>): FlightEdit => ({
 test('a row: zoned time, duration, route, assignment and remarks, as the dashboard shows them', () => {
   expect(flightRow(TZ, flight({}), roster)).toEqual({
     id: 1, time: '08:00 AKDT', timesEdited: false, duration: '(1.2 hr)', route: 'Kodiak → Larsen Bay',
-    routeEdited: false, manual: false, assignment: 'N123AB · Jane Pilot', remarks: [],
+    routeEdited: false, manual: false, removed: false, assignment: 'N123AB · Jane Pilot', remarks: [],
   });
   const corrected = flight({
     end_time: null, destination_label: null, aircraft_tail: null, pilot_id: null, pilot_name: null,
@@ -36,6 +36,7 @@ test('a row: zoned time, duration, route, assignment and remarks, as the dashboa
     .toBeNull();
   expect(flightRow(TZ, flight({ tracker_id: null, origin_label: null, destination_label: null, edit: edit({ manual: true }) }), roster))
     .toMatchObject({ manual: true, route: '? → ?' });
+  expect(flightRow(TZ, flight({ edit: edit({ excluded: true }) }), roster).removed).toBe(true);
 });
 
 test('days are operator days, newest first', () => {

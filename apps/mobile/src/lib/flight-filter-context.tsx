@@ -1,9 +1,10 @@
 /**
  * The Flights tab's filter, shared by the list and the filter sheet: core's FilterState and
  * the date preset that sets its dates (presetDateRange(), recomputed as the day changes).
- * Each account keeps its own, between launches too (prefs.ts).
+ * Each account keeps its own, between launches too (prefs.ts). Show Removed Flights (an
+ * admin's, as the web flight editor's Show removed) lasts until the app quits.
  */
-import { createContext, useContext, useMemo, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useState, type ReactNode } from 'react';
 import type { FilterState } from '@wingbeat/core/filters';
 import { unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from './accounts-context';
@@ -16,6 +17,8 @@ interface FlightFilterValue {
   setFilter: (f: FilterState) => void;
   preset: DatePresetId;
   setPreset: (p: DatePresetId) => void;
+  showRemoved: boolean;
+  setShowRemoved: (on: boolean) => void;
 }
 
 const FlightFilterContext = createContext<FlightFilterValue | null>(null);
@@ -24,11 +27,14 @@ export function FlightFilterProvider({ children }: { children: ReactNode }) {
   const { active } = useAccounts();
   const key = active ? accountPrefKey(active.host, active.user.id, 'flight-filter') : null;
   const [pref, setPref] = useStoredState(key, parseFlightFilter);
+  const [showRemoved, setShowRemoved] = useState(false);
   const value = useMemo<FlightFilterValue>(() => ({
     ...pref,
     setFilter: (filter) => setPref((p) => ({ ...p, filter })),
     setPreset: (preset) => setPref((p) => ({ ...p, preset })),
-  }), [pref, setPref]);
+    showRemoved,
+    setShowRemoved,
+  }), [pref, setPref, showRemoved]);
   return <FlightFilterContext.Provider value={value}>{children}</FlightFilterContext.Provider>;
 }
 

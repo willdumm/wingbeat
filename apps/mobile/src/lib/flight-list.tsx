@@ -2,7 +2,8 @@
  * The flight list (the dashboard's): operator days as sticky headings with their flight
  * count and, when a flight has a track, "Map all" (the day's flights on a map), newest first,
  * and each flight's time and duration, route, assignment and remarks.
- * A corrected time or label has the web's †; a manual flight its "Manual" chip. Pull to
+ * A corrected time or label has the web's †; a manual flight its "Manual" chip, a removed one
+ * its "Removed" chip. Pull to
  * refresh; with no flights, the empty state fills the screen.
  */
 import { useState, type ReactElement } from 'react';
@@ -10,6 +11,17 @@ import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native
 import type { FlightDay, FlightRow } from './flights';
 import { SFIcon } from './map-tools';
 import { px, useTokens } from './theme';
+
+/** A row's small label, in the accent's colors or the danger's (the web's flight chips). */
+function Chip({ label, danger = false }: { label: string; danger?: boolean }) {
+  const t = useTokens();
+  return (
+    <Text style={{
+      fontSize: 11, fontWeight: '700', color: t[danger ? 'danger-fg' : 'accent-text'], backgroundColor: t[danger ? 'danger-surface' : 'accent-surface'],
+      paddingHorizontal: 6, paddingVertical: 1, borderRadius: px(t['radius-pill']), overflow: 'hidden',
+    }}>{label}</Text>
+  );
+}
 
 /** One flight's row, also the duty log's (duty-list.tsx). */
 export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () => void }) {
@@ -28,15 +40,11 @@ export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () =>
         {row.time}{row.timesEdited ? ' †' : ''}
         {!!row.duration && <Text style={{ fontWeight: '400', color: t['text-muted'] }}> {row.duration}</Text>}
       </Text>
-      {(row.route || row.manual) && (
+      {(row.route || row.manual || row.removed) && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {!!row.route && <Text style={{ fontSize: 15, color: t['text-secondary'] }}>{row.route}{row.routeEdited ? ' †' : ''}</Text>}
-          {row.manual && (
-            <Text style={{
-              fontSize: 11, fontWeight: '700', color: t['accent-text'], backgroundColor: t['accent-surface'],
-              paddingHorizontal: 6, paddingVertical: 1, borderRadius: px(t['radius-pill']), overflow: 'hidden',
-            }}>Manual</Text>
-          )}
+          {row.manual && <Chip label="Manual" />}
+          {row.removed && <Chip label="Removed" danger />}
         </View>
       )}
       {!!row.assignment && <Text style={dim}>{row.assignment}</Text>}
@@ -50,7 +58,7 @@ export function FlightList({ days, empty, notice, onSelect, onMapDay, onRefresh 
   empty: ReactElement;
   /** Above the days: when the trackers were last polled. */
   notice: string | null;
-  onSelect: (id: number) => void;
+  onSelect: (row: FlightRow) => void;
   onMapDay: (dayKey: string) => void;
   onRefresh: () => Promise<void>;
 }) {
@@ -91,7 +99,7 @@ export function FlightList({ days, empty, notice, onSelect, onMapDay, onRefresh 
           )}
         </View>
       )}
-      renderItem={({ item }) => <FlightRowView row={item} onPress={() => onSelect(item.id)} />}
+      renderItem={({ item }) => <FlightRowView row={item} onPress={() => onSelect(item)} />}
       ListEmptyComponent={empty}
     />
   );

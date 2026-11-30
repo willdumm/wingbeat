@@ -19,6 +19,8 @@ import { Placeholder } from '@/lib/placeholder';
 import { dayParam, intParam } from '@/lib/route-params';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
+const REMOVED_HINT = 'Removed from the log: hidden everywhere except the flight list with Show Removed Flights.';
+
 /** Resolves with whether the user chose OK. */
 const confirm = (title: string, message: string, ok: string, destructive = false) => new Promise<boolean>((resolve) => {
   Alert.alert(title, message, [
@@ -33,7 +35,8 @@ const confirm = (title: string, message: string, ok: string, destructive = false
  * params id, the edit of a flight from its detail (Edit): a manual flight's row (PUT
  * /api/flight-corrections/:id), which can also be deleted, or a tracked flight's correction
  * (POST, only what differs from the tracker, its aircraft/pilot change with it), which can be
- * reverted to the tracker's. Either can be removed from the log. The origin and destination take any text and suggest the named
+ * reverted to the tracker's. Either can be removed from the log, and a removed one (opened from
+ * the Flights list with Show Removed Flights) restored. The origin and destination take any text and suggest the named
  * points, fetched when the form opens; one that is a named point is saved with its
  * coordinates. A long flight asks first, as on the web. Saving refreshes the flight store,
  * which puts the flight in the duty log.
@@ -50,7 +53,7 @@ export default function FlightFormScreen() {
   const { client } = useAccounts();
   const { store } = useFlights();
   const tab = useFlightsTab();
-  const flight = id != null && tab.ready ? tab.findFlight(id) : null;
+  const flight = id != null && tab.ready ? tab.findFlight(id, { includeRemoved: true }) : null;
   const [fields, setFields] = useState<Fields | null>(id == null && date ? newFlightFields(date, intParam(params.pilot)) : null);
   const [target, setTarget] = useState<FlightFormTarget>({ tracked: false, entryId: null });
   // The store's history id the form was filled as of, and a count of the fills (which resets
@@ -134,11 +137,13 @@ export default function FlightFormScreen() {
   // An edited flight's buttons, as the web form's footer has them.
   const entryId = flight?.edit?.entry.id ?? null;
   const actions: FlightFormAction[] = !flight || saving ? [] : [
-    ...(removed ? [] : [{ label: 'Remove from Log', destructive: true, onPress: async () => {
-      if (!await confirm('Remove Flight?', 'It’s hidden everywhere (flight list, map, analytics, maintenance, duty log) except the web’s ' +
-        'flight editor with Show removed, where it can be restored.', 'Remove', true)) return;
-      await write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: true })), 'Couldn’t remove the flight');
-    } }]),
+    removed
+      ? { label: 'Restore to Log', onPress: () => write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: false })), 'Couldn’t restore the flight') }
+      : { label: 'Remove from Log', destructive: true, onPress: async () => {
+        if (!await confirm('Remove Flight?', 'It’s hidden everywhere (flight list, map, analytics, maintenance, duty log) except the ' +
+          'flight list with Show Removed Flights, where it can be restored.', 'Remove', true)) return;
+        await write(() => setFlightFlags(client, flightFlagsRequest([flight], { excluded: true })), 'Couldn’t remove the flight');
+      } },
     ...(target.tracked && entryId != null ? [{ label: 'Revert to Tracker', onPress: async () => {
       if (!await confirm('Revert to Tracker?', 'Drop this flight’s corrections, Part 91 and unpaid marks and remark, and show it as the ' +
         'tracker recorded it?', 'Revert', true)) return;
@@ -161,7 +166,7 @@ export default function FlightFormScreen() {
         timesHint={[times?.hint ?? '', ...notes?.times ?? []].filter(Boolean).join('\n')}
         placesHint={notes?.places.join('\n') ?? ''}
         onChange={(patch) => setFields((f) => (f ? { ...f, ...patch } : f))}
-        actions={actions} actionsHint={notes?.flight ?? ''} lastEdit={lastEdit} />
+        actions={actions} actionsHint={[removed ? REMOVED_HINT : '', notes?.flight ?? ''].filter(Boolean).join('\n')} lastEdit={lastEdit} />
     </>
   );
 }

@@ -16,12 +16,12 @@ export default function FlightsScreen() {
   const router = useRouter();
   const tab = useFlightsTab();
   const { refresh, lastRefresh } = useFlights();
-  const { setFilter, setPreset } = useFlightFilter();
+  const { setFilter, setPreset, showRemoved } = useFlightFilter();
   const now = useNow(60_000);
   const alerts = useAlerts();
   const tz = tab.ready ? tab.tz : null;
   const applied = useAppliedFilter(tz, now);
-  const flights = tab.ready ? tab.flights : null;
+  const flights = tab.ready ? (showRemoved && tab.isAdmin ? tab.flightsWithRemoved : tab.flights) : null;
   const roster = tab.ready ? tab.roster : null;
   const days = useMemo(
     () => (tz && flights && roster ? flightDays(tz, flights.filter((f) => matchesFlight(tz, f, applied)), roster) : []),
@@ -43,7 +43,8 @@ export default function FlightsScreen() {
         days={days}
         // The dashboard's "updated" time: when the server last polled the trackers.
         notice={lastRefresh?.lastPolled ? 'Updated ' + relativeTime(now, lastRefresh.lastPolled) : null}
-        onSelect={(id) => router.push({ pathname: '/flights/[id]', params: { id: String(id) } })}
+        // A removed flight opens its form, to restore it.
+        onSelect={(row) => router.push({ pathname: row.removed ? '/flights/flight' : '/flights/[id]', params: { id: String(row.id) } })}
         onMapDay={(day) => router.push({ pathname: '/flights/day', params: { day } })}
         onRefresh={refresh}
         empty={filtered ? (

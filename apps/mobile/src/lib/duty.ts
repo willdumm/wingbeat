@@ -163,6 +163,7 @@ function flightRow(tz: string, f: DutyFlight): FlightRow {
     route: (f.origin_label || '—') + ' → ' + (f.destination_label || '—'),
     routeEdited: flightFieldEdited(f, 'origin_label') || flightFieldEdited(f, 'destination_label'),
     manual: f.manual,
+    removed: false,  // the duty log leaves removed flights out
     assignment: typeof f.aircraft_tail === 'string' && f.aircraft_tail ? f.aircraft_tail : null,
     remarks: f.remarks.length ? [dutyRemarksText(f)] : [],
   };

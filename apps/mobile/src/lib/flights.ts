@@ -43,6 +43,8 @@ export interface FlightRow {
   route: string | null;
   routeEdited: boolean;
   manual: boolean;
+  /** Removed from the log (listed only with Show Removed Flights). */
+  removed: boolean;
   /** "N123AB · Jane Pilot", with "Unknown Aircraft"/"Unknown Pilot" when the instance has any. */
   assignment: string | null;
   remarks: string[];
@@ -92,6 +94,7 @@ export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
     route: route(f),
     routeEdited: flightFieldEdited(f, 'origin_label') || flightFieldEdited(f, 'destination_label'),
     manual: !!f.edit?.manual,
+    removed: !!f.edit?.excluded,
     assignment: assignment(f, roster),
     remarks: flightRemarks(f),
   };
