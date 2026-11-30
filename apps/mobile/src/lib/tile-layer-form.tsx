@@ -1,0 +1,80 @@
+/**
+ * The basemap and overlay forms' shared fields (settings/basemap.tsx, settings/overlay.tsx):
+ * the label, the URL, the attribution and the max native zoom, as core's TileLayerFields, and,
+ * for a raster layer, the web's Look up details (GET /api/tile-metadata; core's
+ * tileLookupResult fills only the empty fields), whose status line is the last section's footer.
+ * `problem` (why the form can't be saved, from core's basemapRequest or overlayRequest) takes
+ * the footer's place once the fields have changed.
+ */
+import { useState } from 'react';
+import { Button, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import type { ApiClient } from '@wingbeat/core/api/client';
+import { getTileMetadata } from '@wingbeat/core/api/overlays';
+import { TILE_LOOKUP_BUSY, TILE_LOOKUP_NO_URL, tileLookupError, tileLookupResult, type TileLayerFields } from '@wingbeat/core/settings';
+
+const NO_CAPS = [textInputAutocapitalization('never'), autocorrectionDisabled()];
+
+export function TileLayerSections({ client, initial, fields, onChange, urlLabel, urlPlaceholder, lookup, problem }: {
+  client: ApiClient;
+  /** The fields as the form opened (the text fields start from them). */
+  initial: TileLayerFields;
+  fields: TileLayerFields;
+  onChange: (f: TileLayerFields) => void;
+  urlLabel: string;
+  urlPlaceholder: string;
+  /** Whether to offer Look up details (a raster layer: vector archives publish nothing to look up). */
+  lookup: boolean;
+  problem: string | null;
+}) {
+  const labelField = useNativeState(initial.label);
+  const urlField = useNativeState(initial.url);
+  const attributionField = useNativeState(initial.attribution);
+  const zoomField = useNativeState(initial.maxZoom);
+  const [status, setStatus] = useState('');
+  const [looking, setLooking] = useState(false);
+  const changed = (Object.keys(initial) as (keyof TileLayerFields)[]).some((k) => fields[k].trim() !== initial[k].trim());
+  const set = (key: keyof TileLayerFields) => (value: string) => onChange({ ...fields, [key]: value });
+
+  const lookUp = async () => {
+    if (!fields.url.trim()) { setStatus(TILE_LOOKUP_NO_URL); return; }
+    setLooking(true);
+    setStatus(TILE_LOOKUP_BUSY);
+    try {
+      const r = tileLookupResult(fields, (await getTileMetadata(client, fields.url.trim())).metadata);
+      labelField.set(r.fields.label);
+      urlField.set(r.fields.url);
+      attributionField.set(r.fields.attribution);
+      zoomField.set(r.fields.maxZoom);
+      onChange(r.fields);
+      setStatus(r.status);
+    } catch (err) {
+      setStatus(tileLookupError(err));
+    } finally {
+      setLooking(false);
+    }
+  };
+
+  const footer = (changed && problem) || status;
+  return (
+    <>
+      <Section title="Label">
+        <TextField text={labelField} placeholder="Label" onTextChange={set('label')} />
+      </Section>
+      <Section title={urlLabel}>
+        <TextField text={urlField} placeholder={urlPlaceholder} onTextChange={set('url')}
+          modifiers={[keyboardType('url'), textContentType('URL'), ...NO_CAPS]} />
+      </Section>
+      <Section footer={footer ? <Text>{footer}</Text> : undefined}>
+        <LabeledContent label="Attribution">
+          <TextField text={attributionField} placeholder="Optional" onTextChange={set('attribution')} modifiers={NO_CAPS} />
+        </LabeledContent>
+        <LabeledContent label="Max Native Zoom">
+          <TextField text={zoomField} placeholder="Optional" onTextChange={set('maxZoom')}
+            modifiers={[keyboardType('ascii-capable-number-pad')]} />
+        </LabeledContent>
+        {lookup && <Button label="Look Up Details" systemImage="magnifyingglass" modifiers={[disabled(looking)]} onPress={lookUp} />}
+      </Section>
+    </>
+  );
+}

@@ -1,4 +1,9 @@
+import { BASEMAP_KIND_CHOICES, basemapUrlLabel, basemapUrlPlaceholder, MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings';
+import { escapeHtml } from './html';
 import { icon } from './icons';
+
+// The add form's URL placeholder for each kind.
+const urlPlaceholder = (kind: 'raster' | 'vector') => basemapUrlLabel(kind) + ', e.g. ' + basemapUrlPlaceholder(kind);
 
 /**
  * Settings' "Basemaps" section: the tenant's basemaps (the map's base layers, tenant data in
@@ -8,7 +13,8 @@ import { icon } from './icons';
  * maps are redrawn from GET /api/bootstrap after every change, so an edit applies at once.
  * Depends on mapLayersRuntimeScript() (`_ftPresets`, `_ftVectorBasemaps`, `_ftNotifyLayersChanged`,
  * `_ftLookupTileMetadata`) and the page globals `fetchBasemaps`/`createBasemap`/`updateBasemap`/
- * `reorderBasemaps`/`deleteBasemap`/`fetchBootstrap`.
+ * `reorderBasemaps`/`deleteBasemap`/`fetchBootstrap`, and core's form helpers (`basemapRequest`,
+ * `basemapMoveRequest`, `tileLayerFields`, …, bound in core-entry.ts).
  */
 
 export function basemapSettingsMarkup(): string {
@@ -19,12 +25,11 @@ export function basemapSettingsMarkup(): string {
       <div class="settings-add-inner">
         <input type="text" id="settings-add-basemap-label" placeholder="Label (e.g. Imagery)" autocomplete="off" />
         <select id="settings-add-basemap-kind" aria-label="Basemap type">
-          <option value="raster">Raster tiles</option>
-          <option value="vector">Vector (PMTiles)</option>
+          ${BASEMAP_KIND_CHOICES.map((c) => `<option value="${c.value}">${escapeHtml(c.label)}</option>`).join('')}
         </select>
-        <input type="text" id="settings-add-basemap-url" placeholder="Tile URL, e.g. https://example.com/{z}/{x}/{y}.png" autocomplete="off" />
+        <input type="text" id="settings-add-basemap-url" placeholder="${escapeHtml(urlPlaceholder('raster'))}" autocomplete="off" />
         <input type="text" id="settings-add-basemap-attribution" placeholder="Attribution (optional)" autocomplete="off" />
-        <input type="number" id="settings-add-basemap-maxzoom" placeholder="Max native zoom (optional)" min="1" max="22" step="1" autocomplete="off" />
+        <input type="number" id="settings-add-basemap-maxzoom" placeholder="Max native zoom (optional)" min="${MAX_NATIVE_ZOOM_RANGE[0]}" max="${MAX_NATIVE_ZOOM_RANGE[1]}" step="1" autocomplete="off" />
         <p id="settings-add-basemap-lookup-status" class="settings-msg" aria-live="polite"></p>
         <div class="settings-add-actions">
           <button id="settings-add-basemap-submit" class="btn-primary">Add</button>
@@ -62,12 +67,8 @@ export function basemapSettingsScript(): string {
       _refreshOverlayBasemapDefaults();
     }
 
-    function _basemapKindNote(b) {
-      return b.kind === 'vector' ? 'Vector' : 'Raster';
-    }
-
     function _buildBasemapRow(b, i) {
-      const row = _settingsRow(b.label, _basemapKindNote(b));
+      const row = _settingsRow(b.label, basemapKindName(b));
       const admin = _settingsUser?.role === 'admin';
       _settingsFinishRow(row, {
         chip: b.shown ? null : 'hidden',
@@ -113,11 +114,9 @@ export function basemapSettingsScript(): string {
     }
 
     function settingsMoveBasemap(i, delta) {
-      const ids = basemapList.map(b => b.id);
-      const j = i + delta;
-      if (j < 0 || j >= ids.length) return;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-      return _basemapWrite(() => reorderBasemaps({ ids }), 'Failed to reorder basemaps.');
+      const body = basemapMoveRequest(basemapList, i, delta);
+      if (!body) return;
+      return _basemapWrite(() => reorderBasemaps(body), 'Failed to reorder basemaps.');
     }
 
     function settingsSetBasemapShown(b, shown) {
@@ -125,7 +124,7 @@ export function basemapSettingsScript(): string {
     }
 
     function settingsDeleteBasemap(b) {
-      if (!confirm('Delete "' + b.label + '"? This removes it from every viewer\\'s map.')) return;
+      if (!confirm(tileLayerDeleteQuestion(b))) return;
       return _basemapWrite(() => deleteBasemap(b.id), 'Failed to delete basemap.');
     }
 
@@ -140,28 +139,7 @@ export function basemapSettingsScript(): string {
       const form = document.createElement('div');
       form.className = 'settings-edit-form';
 
-      const labelInput = document.createElement('input');
-      labelInput.type = 'text';
-      labelInput.value = b.label;
-      form.appendChild(_lbl('Label', labelInput));
-
-      const urlInput = document.createElement('input');
-      urlInput.type = 'text';
-      urlInput.value = b.url;
-      form.appendChild(_lbl(b.kind === 'vector' ? 'PMTiles URL' : 'Tile URL', urlInput));
-
-      const attrInput = document.createElement('input');
-      attrInput.type = 'text';
-      attrInput.value = b.attribution || '';
-      form.appendChild(_lbl('Attribution', attrInput));
-
-      const maxZoomInput = document.createElement('input');
-      maxZoomInput.type = 'number';
-      maxZoomInput.min = '1';
-      maxZoomInput.max = '22';
-      maxZoomInput.step = '1';
-      maxZoomInput.value = b.max_zoom != null ? String(b.max_zoom) : '';
-      form.appendChild(_lbl('Max native zoom', maxZoomInput));
+      const { labelInput, urlInput, attrInput, maxZoomInput } = _tileLayerInputs(form, tileLayerFields(b), basemapUrlLabel(b.kind));
 
       const lookupStatus = document.createElement('p');
       lookupStatus.className = 'settings-msg';
@@ -192,15 +170,8 @@ export function basemapSettingsScript(): string {
       form.appendChild(actionsDiv);
 
       saveBtn.addEventListener('click', async () => {
-        const label = labelInput.value.trim();
-        const url = urlInput.value.trim();
-        if (!label || !url) return;
-        const body = {
-          label,
-          attribution: attrInput.value.trim() || null,
-          max_zoom: maxZoomInput.value.trim() ? parseInt(maxZoomInput.value, 10) : null,
-        };
-        body.url = url;
+        const body = basemapRequest(b.kind, _tileLayerFieldsOf({ label: labelInput, url: urlInput, attribution: attrInput, maxZoom: maxZoomInput }), false);
+        if (typeof body === 'string') { alert(body); return; }
         await _basemapWrite(() => updateBasemap(b.id, body), 'Failed to save basemap.');
       });
       cancelBtn.addEventListener('click', () => _settingsCloseInlineForm(row, form));
@@ -212,8 +183,8 @@ export function basemapSettingsScript(): string {
       _addBasemapKind.addEventListener('change', () => {
         const vector = _addBasemapKind.value === 'vector';
         document.getElementById('settings-add-basemap-url').placeholder = vector
-          ? 'PMTiles URL, e.g. https://example.com/alaska.pmtiles'
-          : 'Tile URL, e.g. https://example.com/{z}/{x}/{y}.png';
+          ? ${JSON.stringify(urlPlaceholder('vector'))}
+          : ${JSON.stringify(urlPlaceholder('raster'))};
         document.getElementById('settings-add-basemap-lookup').style.display = vector ? 'none' : '';
       });
     }
@@ -221,16 +192,8 @@ export function basemapSettingsScript(): string {
     const _addBasemapSubmit = document.getElementById('settings-add-basemap-submit');
     if (_addBasemapSubmit) {
       _addBasemapSubmit.addEventListener('click', async () => {
-        const label = document.getElementById('settings-add-basemap-label').value.trim();
-        const url = document.getElementById('settings-add-basemap-url').value.trim();
-        const attribution = document.getElementById('settings-add-basemap-attribution').value.trim();
-        const maxZoomRaw = document.getElementById('settings-add-basemap-maxzoom').value.trim();
-        if (!label || !url) return;
-        const body = {
-          label, url, kind: _addBasemapKind.value,
-          attribution: attribution || null,
-          max_zoom: maxZoomRaw ? parseInt(maxZoomRaw, 10) : null,
-        };
+        const body = basemapRequest(_addBasemapKind.value, _tileLayerFieldsOf(_addBasemapInputs()), true);
+        if (typeof body === 'string') { alert(body); return; }
         const ok = await _basemapWrite(() => createBasemap(body), 'Failed to add basemap.');
         if (!ok) return;
         for (const f of ['label', 'url', 'attribution', 'maxzoom']) document.getElementById('settings-add-basemap-' + f).value = '';
@@ -238,15 +201,18 @@ export function basemapSettingsScript(): string {
         document.getElementById('settings-add-basemap').open = false;
       });
     }
+    function _addBasemapInputs() {
+      return {
+        url: document.getElementById('settings-add-basemap-url'),
+        label: document.getElementById('settings-add-basemap-label'),
+        attribution: document.getElementById('settings-add-basemap-attribution'),
+        maxZoom: document.getElementById('settings-add-basemap-maxzoom'),
+      };
+    }
     const _addBasemapLookup = document.getElementById('settings-add-basemap-lookup');
     if (_addBasemapLookup) {
       _addBasemapLookup.addEventListener('click', () => {
-        _ftLookupTileMetadata(_addBasemapLookup, document.getElementById('settings-add-basemap-lookup-status'), {
-          url: document.getElementById('settings-add-basemap-url'),
-          label: document.getElementById('settings-add-basemap-label'),
-          attribution: document.getElementById('settings-add-basemap-attribution'),
-          maxZoom: document.getElementById('settings-add-basemap-maxzoom'),
-        });
+        _ftLookupTileMetadata(_addBasemapLookup, document.getElementById('settings-add-basemap-lookup-status'), _addBasemapInputs());
       });
     }
     const _addBasemapCancel = document.getElementById('settings-add-basemap-cancel');

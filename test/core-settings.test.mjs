@@ -5,7 +5,7 @@
 // request bodies and questions, and the history import's run and status lines. The modal and its requests
 // stay on the page (checked through the shipped bundle at the end). Also the Duty limits page's
 // dated list, form, body and questions; and the Notifications page's bodies and target rows; and
-// the Get Started checklist.
+// the Get Started checklist; and the Map Content page's basemap and overlay forms.
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -547,5 +547,75 @@ describe('the Get Started checklist', () => {
     assert.equal(state({ users: 2 }, 5), 'done');
     assert.equal(state({ invites: 1 }, 5), 'done');
     assert.equal(state({ webhooks: 1 }, 6), 'done');
+  });
+});
+
+describe('Map content: basemaps and overlays', () => {
+  const fields = { label: ' Imagery ', url: ' https://t.example.com/{z}/{x}/{y}.png ', attribution: ' ', maxZoom: '' };
+
+  test('a basemap body: trimmed, blank attribution and zoom null, the kind only when adding', () => {
+    const body = { label: 'Imagery', url: 'https://t.example.com/{z}/{x}/{y}.png', attribution: null, max_zoom: null };
+    assert.deepEqual(settings.basemapRequest('raster', fields, false), body);
+    assert.deepEqual(settings.basemapRequest('raster', { ...fields, maxZoom: ' 17 ' }, true), { ...body, max_zoom: 17, kind: 'raster' });
+    const vector = { ...fields, url: 'https://example.com/alaska.pmtiles' };
+    assert.equal(settings.basemapRequest('vector', vector, true).kind, 'vector');
+  });
+
+  test('why a form can’t be saved: a label, a URL that suits the kind, a zoom from 1 to 22', () => {
+    assert.equal(settings.basemapRequest('raster', { ...fields, label: ' ' }, true), 'Enter a label.');
+    assert.equal(settings.basemapRequest('vector', { ...fields, url: '' }, true), 'Enter the PMTiles URL.');
+    assert.match(settings.basemapRequest('raster', { ...fields, url: 'https://t.example.com/tiles.json' }, true), /must include \{z\}/);
+    assert.match(settings.basemapRequest('vector', fields, true), /\.pmtiles archive/);
+    for (const maxZoom of ['0', '23', '5.5', 'x']) {
+      assert.equal(settings.basemapRequest('raster', { ...fields, maxZoom }, false), 'The max native zoom must be a whole number from 1 to 22.');
+    }
+    assert.equal(settings.overlayRequest({ ...fields, url: '' }, false, null), 'Enter the tile URL.');
+  });
+
+  test('moving a basemap swaps it with its neighbour; past either end, nothing', () => {
+    const rows = [{ id: 3 }, { id: 1 }, { id: 2 }];
+    assert.deepEqual(settings.basemapMoveRequest(rows, 1, -1), { ids: [1, 3, 2] });
+    assert.deepEqual(settings.basemapMoveRequest(rows, 1, 1), { ids: [3, 2, 1] });
+    assert.equal(settings.basemapMoveRequest(rows, 0, -1), null);
+    assert.equal(settings.basemapMoveRequest(rows, 2, 1), null);
+  });
+
+  test('rows, fields and the delete question', () => {
+    assert.equal(settings.basemapKindName({ kind: 'vector' }), 'Vector');
+    assert.equal(settings.basemapUrlLabel('raster'), 'Tile URL');
+    assert.deepEqual(settings.tileLayerFields({ label: 'A', url: 'u', attribution: null, max_zoom: 12 }),
+      { label: 'A', url: 'u', attribution: '', maxZoom: '12' });
+    assert.deepEqual(settings.tileLayerFields(), { label: '', url: '', attribution: '', maxZoom: '' });
+    assert.equal(settings.tileLayerDeleteQuestion({ label: 'Imagery' }), 'Delete “Imagery”? This removes it from every viewer’s map.');
+    assert.equal(settings.overlayDetail({ default_enabled: 1, default_enabled_by_basemap: null }), 'On by default');
+    assert.equal(settings.overlayDetail({ default_enabled: 0, default_enabled_by_basemap: { a: true } }), 'Off by default · 1 basemap override');
+    assert.equal(settings.overlayDetail({ default_enabled: 0, default_enabled_by_basemap: { a: true, b: false } }), 'Off by default · 2 basemap overrides');
+  });
+
+  test('per-basemap defaults: chosen ones set or dropped, a basemap without a choice kept', () => {
+    const existing = { topo: true, hidden: false };
+    assert.equal(settings.overlayBasemapChoice(existing, 'topo'), 'on');
+    assert.equal(settings.overlayBasemapChoice(existing, 'hidden'), 'off');
+    assert.equal(settings.overlayBasemapChoice(null, 'topo'), 'default');
+    assert.deepEqual(settings.overlayBasemapDefaults(existing, { topo: 'default', sat: 'off' }), { hidden: false, sat: false });
+    assert.equal(settings.overlayBasemapDefaults({ topo: true }, { topo: 'default' }), null);
+    assert.equal(settings.overlayBasemapDefaults(null, {}), null);
+    assert.deepEqual(settings.overlayRequest(fields, true, { sat: false }), {
+      label: 'Imagery', url: 'https://t.example.com/{z}/{x}/{y}.png', attribution: null, max_zoom: null,
+      default_enabled: true, default_enabled_by_basemap: { sat: false },
+    });
+  });
+
+  test('Look up details fills only empty fields, and the URL only when it isn’t a template', () => {
+    const typed = { label: 'Mine', url: 'https://t.example.com/MapServer', attribution: '', maxZoom: '' };
+    const r = settings.tileLookupResult(typed, { source: 'arcgis', label: 'Theirs', attribution: 'USGS', maxZoom: 16, url: 'https://t.example.com/{z}/{y}/{x}' });
+    assert.deepEqual(plain(r.fields), { label: 'Mine', url: 'https://t.example.com/{z}/{y}/{x}', attribution: 'USGS', maxZoom: '16' });
+    assert.equal(r.status, 'Filled in tile URL, attribution, max zoom from the server’s ArcGIS service info. Check them before saving.');
+    const full = { label: 'A', url: 'https://t.example.com/{z}/{x}/{y}', attribution: 'B', maxZoom: '3' };
+    const none = settings.tileLookupResult(full, { source: 'tilejson', label: 'X', url: 'https://other/{z}/{x}/{y}' });
+    assert.deepEqual(plain(none.fields), full);
+    assert.equal(none.status, 'Found the server’s TileJSON, but every field it covers is already filled in.');
+    assert.match(settings.tileLookupResult(full, null).status, /doesn’t publish any details/);
+    assert.equal(settings.tileLookupError(new Error('offline')), 'Couldn’t reach the server.');
   });
 });

@@ -7,8 +7,9 @@
  * name (its meters are maintenance.ts's); and the Trackers page's rows, its forms' request
  * bodies, what follows an edit, and the history import's run and status lines; and the Users
  * page's rows, a user's pilot choices, and the invite form's body; and the Notifications page's
- * signal-gap and Pushover bodies, and its targets' rows and add form; and the Get Started
- * checklist's steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
+ * signal-gap and Pushover bodies, and its targets' rows and add form; and the Map Content
+ * page's basemap and overlay rows, forms and Look up details; and the Get Started checklist's
+ * steps. The modal itself, and its requests (api/settings.ts, api/trackers.ts, …),
  * stay with the page.
  */
 import {
@@ -25,6 +26,10 @@ import type { AircraftCreateRequest } from './api/aircraft-requests';
 import type { ApplyAssignmentRequest, TestFeedRequest, TrackerCreateRequest, TrackerUpdateRequest } from './api/trackers-requests';
 import type { TestFeedResponse } from './api/trackers';
 import type { WebhookCreateRequest, WebhookUpdateRequest } from './api/webhooks-requests';
+import type { BasemapOrderRequest, BasemapRequest } from './api/basemaps-requests';
+import type { OverlayRequest } from './api/overlays-requests';
+import type { TileMetadataResponse } from './api/overlays';
+import { validPmtilesUrl, validTileTemplate } from './basemaps';
 import { ApiHttpError } from './api/client';
 
 /** One import request: d1 to d2 (YYYY-MM-DD; d2 null: to now), labeled with d1's month ("Oct 2026"). */
@@ -693,6 +698,164 @@ export const webhookToggleRequest = (hook: { active: number | boolean }): Webhoo
 /** The question before deleting a target. */
 export const webhookDeleteQuestion = (hook: Pick<WebhookRowFields, 'type' | 'url' | 'label'>): string =>
   'Delete ' + webhookTitle(hook) + '? It gets no more notifications.';
+
+// ── Map content: the basemaps and tile overlays ──
+
+export type BasemapKind = 'raster' | 'vector';
+
+/** A basemap's kinds, as the add form offers them. */
+export const BASEMAP_KIND_CHOICES: { value: BasemapKind; label: string }[] = [
+  { value: 'raster', label: 'Raster tiles' },
+  { value: 'vector', label: 'Vector (PMTiles)' },
+];
+
+/** A basemap's kind under its label. */
+export const basemapKindName = (b: { kind: BasemapKind }): string => (b.kind === 'vector' ? 'Vector' : 'Raster');
+
+/** What a basemap's URL field is called. */
+export const basemapUrlLabel = (kind: BasemapKind): string => (kind === 'vector' ? 'PMTiles URL' : 'Tile URL');
+
+/** The URL field's example, as its placeholder. */
+export const basemapUrlPlaceholder = (kind: BasemapKind): string =>
+  kind === 'vector' ? 'https://example.com/alaska.pmtiles' : 'https://example.com/{z}/{x}/{y}.png';
+
+/** The range of a basemap's or overlay's max native zoom (the zoom its tiles stop at, scaled beyond). */
+export const MAX_NATIVE_ZOOM_RANGE = [1, 22] as const;
+
+/** A basemap's or overlay's form fields as typed (max zoom blank: none). */
+export interface TileLayerFields { label: string; url: string; attribution: string; maxZoom: string }
+
+/** The form's fields for a basemap or overlay as listed, or blank for a new one. */
+export const tileLayerFields = (row?: { label: string; url: string; attribution: string | null; max_zoom: number | null }): TileLayerFields => ({
+  label: row?.label ?? '',
+  url: row?.url ?? '',
+  attribution: row?.attribution ?? '',
+  maxZoom: row?.max_zoom != null ? String(row.max_zoom) : '',
+});
+
+type TileLayerBody = { label: string; url: string; attribution: string | null; max_zoom: number | null };
+
+/** The fields' shared body, or why it can't be sent (the server's own URL checks, said first). */
+function tileLayerBody(kind: BasemapKind, f: TileLayerFields): TileLayerBody | string {
+  const label = f.label.trim();
+  const url = f.url.trim();
+  if (!label) return 'Enter a label.';
+  if (!url) return 'Enter the ' + (kind === 'vector' ? 'PMTiles' : 'tile') + ' URL.';
+  if (kind === 'vector' ? !validPmtilesUrl(url) : !validTileTemplate(url)) {
+    return kind === 'vector'
+      ? 'The PMTiles URL must be an https address of a .pmtiles archive.'
+      : 'The tile URL must include {z}, {x} and {y}. Look up details can find it from a TileJSON or ArcGIS address.';
+  }
+  const zoom = f.maxZoom.trim();
+  const [min, max] = MAX_NATIVE_ZOOM_RANGE;
+  const maxZoom = /^\d+$/.test(zoom) ? Number(zoom) : NaN;
+  if (zoom && !(maxZoom >= min && maxZoom <= max)) return 'The max native zoom must be a whole number from ' + min + ' to ' + max + '.';
+  return { label, url, attribution: f.attribution.trim() || null, max_zoom: zoom ? maxZoom : null };
+}
+
+/** The basemap form's POST /api/basemaps body (`adding`, with its kind) or PUT body, or why it can't be sent. */
+export function basemapRequest(kind: BasemapKind, f: TileLayerFields, adding: boolean): BasemapRequest | string {
+  const body = tileLayerBody(kind, f);
+  return typeof body === 'string' || !adding ? body : { ...body, kind };
+}
+
+/** The PUT /api/basemaps/order body that moves basemap i up (delta -1) or down (1), or null past either end. */
+export function basemapMoveRequest(basemaps: { id: number }[], i: number, delta: -1 | 1): BasemapOrderRequest | null {
+  const j = i + delta;
+  if (i < 0 || i >= basemaps.length || j < 0 || j >= basemaps.length) return null;
+  const ids = basemaps.map((b) => b.id);
+  [ids[i], ids[j]] = [ids[j], ids[i]];
+  return { ids };
+}
+
+/** The question before deleting a basemap or an overlay. */
+export const tileLayerDeleteQuestion = (layer: { label: string }): string =>
+  'Delete “' + layer.label + '”? This removes it from every viewer’s map.';
+
+/** Under an overlay's label: whether it starts on, and how many basemaps say otherwise. */
+export function overlayDetail(ov: { default_enabled: number | boolean; default_enabled_by_basemap: Record<string, boolean> | null }): string {
+  const overrides = ov.default_enabled_by_basemap ? Object.keys(ov.default_enabled_by_basemap).length : 0;
+  return (ov.default_enabled ? 'On by default' : 'Off by default') +
+    (overrides > 0 ? ' · ' + plural(overrides, 'basemap override', 'basemap overrides') : '');
+}
+
+/** An overlay's start over one basemap: the general default, or on or off there. */
+export type OverlayBasemapChoice = 'default' | 'on' | 'off';
+
+export const OVERLAY_BASEMAP_CHOICES: { value: OverlayBasemapChoice; label: string }[] = [
+  { value: 'default', label: 'Default' },
+  { value: 'on', label: 'On' },
+  { value: 'off', label: 'Off' },
+];
+
+/** An overlay's choice for basemap `key` (a basemap's key is the id the maps look overlay defaults up by). */
+export function overlayBasemapChoice(byBasemap: Record<string, boolean> | null | undefined, key: string): OverlayBasemapChoice {
+  if (!byBasemap || !Object.prototype.hasOwnProperty.call(byBasemap, key)) return 'default';
+  return byBasemap[key] ? 'on' : 'off';
+}
+
+/**
+ * The overlay's default_enabled_by_basemap after the form's choices (by basemap key), or null
+ * with none left. A basemap the form had no choice for keeps its entry.
+ */
+export function overlayBasemapDefaults(
+  existing: Record<string, boolean> | null | undefined,
+  choices: Record<string, OverlayBasemapChoice>,
+): Record<string, boolean> | null {
+  const result: Record<string, boolean> = { ...existing };
+  for (const [key, choice] of Object.entries(choices)) {
+    if (choice === 'default') delete result[key];
+    else result[key] = choice === 'on';
+  }
+  return Object.keys(result).length ? result : null;
+}
+
+/** The overlay form's POST /api/overlays or PUT /api/overlays/:id body, or why it can't be sent. */
+export function overlayRequest(
+  f: TileLayerFields,
+  defaultEnabled: boolean,
+  byBasemap: Record<string, boolean> | null,
+): (OverlayRequest & TileLayerBody) | string {
+  const body = tileLayerBody('raster', f);
+  return typeof body === 'string' ? body : { ...body, default_enabled: defaultEnabled, default_enabled_by_basemap: byBasemap };
+}
+
+/** Look up details' status line without a URL to look up. */
+export const TILE_LOOKUP_NO_URL = 'Enter the tile URL first.';
+
+/** Look up details' status line while it runs. */
+export const TILE_LOOKUP_BUSY = 'Looking up the tile server…';
+
+/**
+ * The form after GET /api/tile-metadata's answer, and the status line saying what it filled
+ * in. Only empty fields are filled, never something already typed; the URL is replaced only
+ * when it isn't a tile template yet (a pasted TileJSON or ArcGIS MapServer address).
+ */
+export function tileLookupResult(f: TileLayerFields, meta: TileMetadataResponse['metadata']): { fields: TileLayerFields; status: string } {
+  if (!meta) return { fields: f, status: 'This tile server doesn’t publish any details. Fill them in by hand.' };
+  const fields = { ...f };
+  const filled: string[] = [];
+  if (meta.url && !/\{z\}/i.test(f.url)) { fields.url = meta.url; filled.push('tile URL'); }
+  const fill = (key: 'label' | 'attribution' | 'maxZoom', value: string | number | undefined, name: string) => {
+    if (value === undefined || value === '' || fields[key].trim()) return;
+    fields[key] = String(value);
+    filled.push(name);
+  };
+  fill('label', meta.label, 'label');
+  fill('attribution', meta.attribution, 'attribution');
+  fill('maxZoom', meta.maxZoom, 'max zoom');
+  const from = meta.source === 'arcgis' ? 'ArcGIS service info' : 'TileJSON';
+  return {
+    fields,
+    status: filled.length
+      ? 'Filled in ' + filled.join(', ') + ' from the server’s ' + from + '. Check them before saving.'
+      : 'Found the server’s ' + from + ', but every field it covers is already filled in.',
+  };
+}
+
+/** Look up details' status line when the request failed: refused (it says why), or never answered. */
+export const tileLookupError = (err: unknown): string =>
+  err instanceof ApiHttpError ? 'Lookup failed: ' + err.message + '.' : 'Couldn’t reach the server.';
 
 // ── Get started: the first-run setup checklist ──
 

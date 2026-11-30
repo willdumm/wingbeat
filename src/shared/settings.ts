@@ -8,8 +8,8 @@ import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
 import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
 import {
-  DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, NOTIFICATION_TARGETS_ABOUT,
-  WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+  basemapUrlPlaceholder, DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES, GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT,
+  MAX_NATIVE_ZOOM_RANGE, NOTIFICATION_TARGETS_ABOUT, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
 } from '@wingbeat/core/settings';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
@@ -401,9 +401,9 @@ function settingsPages(): SettingsPage[] {
                     <summary>${icon('plus', { size: 16 })}Add overlay</summary>
                     <div class="settings-add-inner">
                       <input type="text" id="settings-add-overlay-label" placeholder="Label (e.g. Sectional chart)" autocomplete="off" />
-                      <input type="text" id="settings-add-overlay-url" placeholder="Tile URL, e.g. https://example.com/{z}/{x}/{y}.png" autocomplete="off" />
+                      <input type="text" id="settings-add-overlay-url" placeholder="Tile URL, e.g. ${escapeHtml(basemapUrlPlaceholder('raster'))}" autocomplete="off" />
                       <input type="text" id="settings-add-overlay-attribution" placeholder="Attribution (optional)" autocomplete="off" />
-                      <input type="number" id="settings-add-overlay-maxzoom" placeholder="Max native zoom (optional)" min="1" max="22" step="1" autocomplete="off" />
+                      <input type="number" id="settings-add-overlay-maxzoom" placeholder="Max native zoom (optional)" min="${MAX_NATIVE_ZOOM_RANGE[0]}" max="${MAX_NATIVE_ZOOM_RANGE[1]}" step="1" autocomplete="off" />
                       <label class="settings-check"><input type="checkbox" id="settings-add-overlay-default" /> On by default (fallback for basemaps not set below)</label>
                       <div class="settings-form-label">Default per basemap (optional)</div>
                       <div id="settings-add-overlay-basemap-defaults" class="settings-basemap-defaults"></div>
@@ -2146,14 +2146,13 @@ export function settingsModalScript(): string {
         span.textContent = p.label;
         const select = document.createElement('select');
         select.dataset.basemapId = p.id;
-        for (const [v, text] of [['', 'Default'], ['on', 'On'], ['off', 'Off']]) {
+        for (const c of OVERLAY_BASEMAP_CHOICES) {
           const opt = document.createElement('option');
-          opt.value = v;
-          opt.textContent = text;
+          opt.value = c.value;
+          opt.textContent = c.label;
           select.appendChild(opt);
         }
-        select.value = existingDefaults && Object.prototype.hasOwnProperty.call(existingDefaults, p.id)
-          ? (existingDefaults[p.id] ? 'on' : 'off') : '';
+        select.value = overlayBasemapChoice(existingDefaults, p.id);
         row.appendChild(span);
         row.appendChild(select);
         container.appendChild(row);
@@ -2163,24 +2162,13 @@ export function settingsModalScript(): string {
     // Reads the selects built above back into a default_enabled_by_basemap object, keeping
     // the overrides of basemaps that had no select (or null if there are no overrides).
     function _readBasemapDefaultsFields(container) {
-      const result = {};
-      let has = false;
-      const selects = container.querySelectorAll('select');
-      const shown = new Set([...selects].map((sel) => sel.dataset.basemapId));
-      for (const [id, on] of Object.entries(container._ftExistingDefaults || {})) {
-        if (!shown.has(id)) { result[id] = on; has = true; }
-      }
-      selects.forEach((sel) => {
-        if (sel.value === 'on') { result[sel.dataset.basemapId] = true; has = true; }
-        else if (sel.value === 'off') { result[sel.dataset.basemapId] = false; has = true; }
-      });
-      return has ? result : null;
+      const choices = {};
+      container.querySelectorAll('select').forEach((sel) => { choices[sel.dataset.basemapId] = sel.value; });
+      return overlayBasemapDefaults(container._ftExistingDefaults, choices);
     }
 
     function _buildOverlayRow(ov) {
-      const overrideCount = ov.default_enabled_by_basemap ? Object.keys(ov.default_enabled_by_basemap).length : 0;
-      const row = _settingsRow(ov.label, (ov.default_enabled ? 'On by default' : 'Off by default') +
-        (overrideCount > 0 ? ' · ' + overrideCount + ' basemap override' + (overrideCount > 1 ? 's' : '') : ''));
+      const row = _settingsRow(ov.label, overlayDetail(ov));
       const admin = _settingsUser?.role === 'admin';
       _settingsFinishRow(row, {
         label: ov.label,
@@ -2221,28 +2209,7 @@ export function settingsModalScript(): string {
       const form = document.createElement('div');
       form.className = 'settings-edit-form';
 
-      const labelInput = document.createElement('input');
-      labelInput.type = 'text';
-      labelInput.value = ov.label;
-      form.appendChild(_lbl('Label', labelInput));
-
-      const urlInput = document.createElement('input');
-      urlInput.type = 'text';
-      urlInput.value = ov.url;
-      form.appendChild(_lbl('Tile URL', urlInput));
-
-      const attrInput = document.createElement('input');
-      attrInput.type = 'text';
-      attrInput.value = ov.attribution || '';
-      form.appendChild(_lbl('Attribution', attrInput));
-
-      const maxZoomInput = document.createElement('input');
-      maxZoomInput.type = 'number';
-      maxZoomInput.min = '1';
-      maxZoomInput.max = '22';
-      maxZoomInput.step = '1';
-      maxZoomInput.value = ov.max_zoom != null ? String(ov.max_zoom) : '';
-      form.appendChild(_lbl('Max native zoom', maxZoomInput));
+      const { labelInput, urlInput, attrInput, maxZoomInput } = _tileLayerInputs(form, tileLayerFields(ov), 'Tile URL');
 
       const defaultLabel = document.createElement('label');
       const defaultInput = document.createElement('input');
@@ -2285,16 +2252,9 @@ export function settingsModalScript(): string {
       });
 
       saveBtn.addEventListener('click', async () => {
-        const label = labelInput.value.trim();
-        const url = urlInput.value.trim();
-        if (!label || !url) return;
-        const body = {
-          label, url,
-          attribution: attrInput.value.trim() || null,
-          max_zoom: maxZoomInput.value.trim() ? parseInt(maxZoomInput.value, 10) : null,
-          default_enabled: defaultInput.checked,
-          default_enabled_by_basemap: _readBasemapDefaultsFields(basemapDefaultsEl),
-        };
+        const body = overlayRequest(_tileLayerFieldsOf({ label: labelInput, url: urlInput, attribution: attrInput, maxZoom: maxZoomInput }),
+          defaultInput.checked, _readBasemapDefaultsFields(basemapDefaultsEl));
+        if (typeof body === 'string') { alert(body); return; }
         try {
           await updateOverlay(ov.id, body);
           Object.assign(ov, body);
@@ -2312,7 +2272,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsDeleteOverlay(ov) {
-      if (!confirm('Delete "' + ov.label + '"? This removes it from every viewer\\'s map.')) return;
+      if (!confirm(tileLayerDeleteQuestion(ov))) return;
       try {
         await deleteOverlay(ov.id);
         overlayList = overlayList.filter(o => o.id !== ov.id);
@@ -2333,20 +2293,10 @@ export function settingsModalScript(): string {
     const _addOverlaySubmit = document.getElementById('settings-add-overlay-submit');
     if (_addOverlaySubmit) {
       _addOverlaySubmit.addEventListener('click', async () => {
-        const label = document.getElementById('settings-add-overlay-label').value.trim();
-        const url = document.getElementById('settings-add-overlay-url').value.trim();
-        const attribution = document.getElementById('settings-add-overlay-attribution').value.trim();
-        const maxZoomRaw = document.getElementById('settings-add-overlay-maxzoom').value.trim();
-        const defaultEnabled = document.getElementById('settings-add-overlay-default').checked;
-        if (!label || !url) return;
-
-        const body = {
-          label, url,
-          attribution: attribution || null,
-          max_zoom: maxZoomRaw ? parseInt(maxZoomRaw, 10) : null,
-          default_enabled: defaultEnabled,
-          default_enabled_by_basemap: _addOverlayBasemapDefaults ? _readBasemapDefaultsFields(_addOverlayBasemapDefaults) : null,
-        };
+        const body = overlayRequest(_tileLayerFieldsOf(_addOverlayInputs()),
+          document.getElementById('settings-add-overlay-default').checked,
+          _addOverlayBasemapDefaults ? _readBasemapDefaultsFields(_addOverlayBasemapDefaults) : null);
+        if (typeof body === 'string') { alert(body); return; }
         try {
           const data = await createOverlay(body);
           overlayList.push({ id: data.id, ...body });
@@ -2365,15 +2315,18 @@ export function settingsModalScript(): string {
         }
       });
     }
+    function _addOverlayInputs() {
+      return {
+        url: document.getElementById('settings-add-overlay-url'),
+        label: document.getElementById('settings-add-overlay-label'),
+        attribution: document.getElementById('settings-add-overlay-attribution'),
+        maxZoom: document.getElementById('settings-add-overlay-maxzoom'),
+      };
+    }
     const _addOverlayLookup = document.getElementById('settings-add-overlay-lookup');
     if (_addOverlayLookup) {
       _addOverlayLookup.addEventListener('click', () => {
-        _ftLookupTileMetadata(_addOverlayLookup, document.getElementById('settings-add-overlay-lookup-status'), {
-          url: document.getElementById('settings-add-overlay-url'),
-          label: document.getElementById('settings-add-overlay-label'),
-          attribution: document.getElementById('settings-add-overlay-attribution'),
-          maxZoom: document.getElementById('settings-add-overlay-maxzoom'),
-        });
+        _ftLookupTileMetadata(_addOverlayLookup, document.getElementById('settings-add-overlay-lookup-status'), _addOverlayInputs());
       });
     }
     const _addOverlayCancel = document.getElementById('settings-add-overlay-cancel');

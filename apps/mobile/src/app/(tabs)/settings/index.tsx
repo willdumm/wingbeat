@@ -104,6 +104,9 @@ export default function SettingsScreen() {
             {active.user.role === 'admin' && (
               <SettingsLink title="Notifications" systemImage="bell" onPress={() => router.push('/settings/notifications')} />
             )}
+            {active.user.role === 'admin' && (
+              <SettingsLink title="Map Content" systemImage="map" onPress={() => router.push('/settings/map-content')} />
+            )}
             {/* A browser already signed in goes straight to the dashboard (/join/<token>); the
                 unused link expires in 15 minutes. */}
             <Button label="Open on the Web" systemImage="safari" modifiers={[disabled(!client)]}

@@ -93,6 +93,9 @@ const EXPORTS = [
   'trackerAssignmentsAdded', 'applyAssignmentOffer', 'trackerDeleteQuestion', 'testFeedRequest', 'testFeedResult', 'testFeedError',
   'gapAlertRequest', 'pushoverTokenRequest', 'webhookTitle', 'webhookDetail', 'webhookCreateRequest', 'webhookToggleRequest', 'webhookDeleteQuestion',
   'setupSteps', 'setupDismissRequest',
+  'basemapKindName', 'basemapUrlLabel', 'basemapRequest', 'basemapMoveRequest', 'tileLayerFields', 'tileLayerDeleteQuestion',
+  'overlayDetail', 'OVERLAY_BASEMAP_CHOICES', 'overlayBasemapChoice', 'overlayBasemapDefaults', 'overlayRequest',
+  'TILE_LOOKUP_NO_URL', 'TILE_LOOKUP_BUSY', 'tileLookupResult', 'tileLookupError',
 ];
 
 /**
