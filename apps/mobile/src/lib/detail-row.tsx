@@ -24,4 +24,6 @@ export function DetailRow({ title, detail, trailing }: { title: string; detail?:
 }
 
 /** A row's trailing tag, in the detail's style. */
-export const RowTag = ({ text }: { text: string }) => <Text modifiers={[FOOTNOTE, SECONDARY]}>{text}</Text>;
+export function RowTag({ text }: { text: string }) {
+  return <Text modifiers={[FOOTNOTE, SECONDARY]}>{text}</Text>;
+}

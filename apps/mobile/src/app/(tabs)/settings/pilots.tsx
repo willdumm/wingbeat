@@ -9,13 +9,14 @@ import { Fragment } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
-import { updatePilot, type Pilot } from '@wingbeat/core/api/pilots';
+import type { Pilot } from '@wingbeat/core/api/pilots';
 import { pilotDetail } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
 import { useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { useDutyTab } from '@/lib/duty-tab';
 import { EmptyState } from '@/lib/empty-state';
+import { usePilotActions } from '@/lib/pilot-actions';
 import { Placeholder } from '@/lib/placeholder';
 import { useBusy } from '@/lib/use-busy';
 import { useNow } from '@/lib/use-now';
@@ -23,9 +24,10 @@ import { useNow } from '@/lib/use-now';
 export default function PilotsScreen() {
   const router = useRouter();
   const { client } = useAccounts();
-  const { bootstrap, reload } = useBootstrap();
+  const { bootstrap } = useBootstrap();
   const { base } = useDutyTab();
   const [busy, run] = useBusy();
+  const { setShown } = usePilotActions(run);
   const now = useNow(60_000);
   if (!bootstrap?.instance || !client) return <Placeholder />;
   const tz = bootstrap.instance.timezone;
@@ -34,14 +36,10 @@ export default function PilotsScreen() {
 
   const openPage = (p: Pilot) => router.push({ pathname: '/settings/pilot', params: { id: String(p.id) } });
   const openDuty = (p: Pilot) => router.navigate({ pathname: base, params: { pilot: String(p.id) } });
-  const setShown = (p: Pilot) => run(p.active ? 'Couldn’t hide the pilot' : 'Couldn’t show the pilot', async () => {
-    await updatePilot(client, p.id, { active: !p.active });
-    await reload();
-  });
 
   const dutyButton = (p: Pilot) => <Button label="Duty Log" systemImage="calendar.badge.clock" onPress={() => openDuty(p)} />;
   const shownButton = (p: Pilot) => (
-    <Button label={p.active ? 'Hide' : 'Show'} systemImage={p.active ? 'eye.slash' : 'eye'} onPress={() => setShown(p)} />
+    <Button label={p.active ? 'Hide' : 'Show'} systemImage={p.active ? 'eye.slash' : 'eye'} onPress={() => setShown(p, !p.active)} />
   );
 
   const row = (p: Pilot) => {

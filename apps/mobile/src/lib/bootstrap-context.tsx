@@ -3,7 +3,7 @@
  * the foreground, and on reload (after a Settings page changes what it lists: the pilots, say),
  * and the version handshake it answers (handshake.ts).
  */
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import { getBootstrap, type BootstrapResponse } from '@wingbeat/core/api/bootstrap';
 import { useAccounts } from './accounts-context';
@@ -14,7 +14,10 @@ interface BootstrapValue {
   bootstrap: BootstrapResponse | null;
   /** null until the server has answered. */
   handshake: Handshake | null;
-  /** Loads it again; a failure keeps the last answer and throws. */
+  /**
+   * Loads it again, after a write that changes what it lists. A failure keeps the last answer
+   * (the write it follows still succeeded) and the next foreground tries again.
+   */
   reload: () => Promise<void>;
 }
 
@@ -33,16 +36,24 @@ export function BootstrapProvider({ children }: { children: ReactNode }) {
     setLoaded(null);
     if (!client) return;
     let current = true;
-    const load = () => getBootstrap(client).then((b) => { if (current) setLoaded({ client, bootstrap: b }); });
-    reloadRef.current = load;
+    // Only the newest load's answer is kept, so a slow foreground load can't overwrite a reload's.
+    let latest = 0;
     // A failed load keeps the last answer; the next foreground tries again.
-    load().catch(() => {});
-    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') load().catch(() => {}); });
+    const load = () => {
+      const seq = ++latest;
+      return getBootstrap(client)
+        .then((b) => { if (current && seq === latest) setLoaded({ client, bootstrap: b }); })
+        .catch(() => {});
+    };
+    reloadRef.current = load;
+    load();
+    const sub = AppState.addEventListener('change', (s) => { if (s === 'active') load(); });
     return () => { current = false; sub.remove(); reloadRef.current = async () => {}; };
   }, [client]);
 
+  const reload = useCallback(() => reloadRef.current(), []);
   return (
-    <BootstrapContext.Provider value={{ bootstrap, handshake: bootstrap && handshake(bootstrap), reload: () => reloadRef.current() }}>
+    <BootstrapContext.Provider value={{ bootstrap, handshake: bootstrap && handshake(bootstrap), reload }}>
       {children}
     </BootstrapContext.Provider>
   );
