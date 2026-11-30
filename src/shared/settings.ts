@@ -3568,19 +3568,24 @@ export function settingsModalScript(): string {
     // The General page: name, timezone and the default map view.
     document.getElementById('settings-tenant-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-tenant-status');
-      const body = {
-        app_name: document.getElementById('settings-tenant-name').value.trim(),
-        timezone: document.getElementById('settings-tenant-timezone').value,
-        map_default_lat: parseFloat(document.getElementById('settings-tenant-lat').value),
-        map_default_lng: parseFloat(document.getElementById('settings-tenant-lng').value),
-        map_default_zoom: parseFloat(document.getElementById('settings-tenant-zoom').value),
-      };
-      if (!body.app_name || !body.timezone) return;
       const showStatus = (text) => _settingsFlashStatus(statusEl, text);
       // Without the timezone as loaded, a save can't tell whether it changes it, so it can't
       // warn about the duty log below: refuse rather than save unwarned.
       if (!_tenantTimezone) {
         showStatus('Couldn\\'t load the current settings. Reload the page and try again.');
+        return;
+      }
+      // Core's checks, the server's (generalSettingsRequest, core settings).
+      const fields = {
+        name: document.getElementById('settings-tenant-name').value,
+        timezone: document.getElementById('settings-tenant-timezone').value,
+        lat: document.getElementById('settings-tenant-lat').value,
+        lng: document.getElementById('settings-tenant-lng').value,
+        zoom: document.getElementById('settings-tenant-zoom').value,
+      };
+      const body = generalSettingsRequest(fields);
+      if (!body) {
+        showStatus(generalSettingsProblem(fields));
         return;
       }
       try {

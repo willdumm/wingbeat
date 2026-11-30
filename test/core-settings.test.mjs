@@ -65,6 +65,32 @@ describe('timezoneChangeWarning', () => {
   });
 });
 
+describe('the General page’s Save', () => {
+  const fields = { name: '  Seahawk Air ', timezone: TZ, lat: '61.2', lng: ' -149.9', zoom: '9' };
+
+  test('the PATCH body: the name trimmed, the coordinates and zoom as numbers', () => {
+    assert.equal(settings.generalSettingsProblem(fields), null);
+    assert.deepEqual(plain(settings.generalSettingsRequest(fields)), {
+      app_name: 'Seahawk Air', timezone: TZ, map_default_lat: 61.2, map_default_lng: -149.9, map_default_zoom: 9,
+    });
+    // The ends of the server's ranges are allowed.
+    assert.ok(settings.generalSettingsRequest({ ...fields, lat: '-90', lng: '180', zoom: '0' }));
+  });
+
+  test('nothing to send, and why: a blank or long name, no timezone, a blank, non-numeric or out-of-range number', () => {
+    const problem = (change) => {
+      assert.equal(settings.generalSettingsRequest({ ...fields, ...change }), null);
+      return settings.generalSettingsProblem({ ...fields, ...change });
+    };
+    assert.equal(problem({ name: '   ' }), 'Enter a name.');
+    assert.equal(problem({ name: 'x'.repeat(61) }), 'The name can be at most 60 characters.');
+    assert.equal(problem({ timezone: '' }), 'Choose a timezone.');
+    assert.equal(problem({ lat: '' }), 'The latitude must be a number from -90 to 90.');
+    assert.equal(problem({ lng: 'west' }), 'The longitude must be a number from -180 to 180.');
+    assert.equal(problem({ zoom: '23' }), 'The zoom must be a number from 0 to 22.');
+  });
+});
+
 describe('the Account page’s devices and email addresses', () => {
   test('a device: its name, or Unnamed device; when it was last seen, in the operator’s timezone', () => {
     assert.equal(settings.deviceLabel({ device_name: 'Sam’s iPhone' }), 'Sam’s iPhone');

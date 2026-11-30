@@ -8,6 +8,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="storage" options={{ title: 'Storage' }} />
       <Stack.Screen name="push" options={{ title: 'Push Notifications' }} />
       <Stack.Screen name="account" options={{ title: 'Account' }} />
+      <Stack.Screen name="general" options={{ title: 'General' }} />
       <Stack.Screen name="aircraft" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="aircraft-info" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="meter-reading" options={{ presentation: 'modal', title: 'Reading' }} />

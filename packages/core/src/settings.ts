@@ -1,7 +1,8 @@
 /**
  * The settings page's logic: the tracker history import's month windows and default start
- * date, in operator days; the warning before a timezone change moves the duty log's records
- * (docs/mobile-app-plan.md, "Times and the operator's timezone"); the Account page's device
+ * date, in operator days; the General page's request body, and the warning before its timezone
+ * change moves the duty log's records (docs/mobile-app-plan.md, "Times and the operator's
+ * timezone"); the Account page's device
  * and email rows and request bodies; the Pilots page's rows and name; and the Aircraft page's
  * rows, its add form and an aircraft's name (its meters are maintenance.ts's); and the Trackers
  * page's rows, its forms' request bodies, what follows an edit, and the history import's run
@@ -11,6 +12,7 @@
 import { dutyDefaultOn, type DefaultDuty } from './duty';
 import { fmtTzDate, fmtTzDateTime, tzAddMonths, tzDateKey, tzShortMonthLabel, unixToTzDateStr } from './time';
 import type { SessionRenameRequest } from './api/me-requests';
+import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from './api/settings-requests';
 import type { EmailAddRequest } from './api/users-requests';
 import type { PilotCreateRequest } from './api/pilots-requests';
 import type { AircraftCreateRequest } from './api/aircraft-requests';
@@ -75,6 +77,64 @@ export function timezoneChangeWarning(from: string, to: string, counts: DutyReco
     'After the change they’re read in ' + to + ': a duty start of 08:00 stays 08:00, now in ' + to +
     ', and flights near midnight can move to a different day, which changes that day’s flight time and rest. ' +
     'Change the timezone to ' + to + ' anyway?';
+}
+
+// ── General: the instance's name, timezone and default map view ──
+
+/** The General page's fields as typed (the coordinates and zoom as their inputs' text). */
+export interface GeneralFields {
+  name: string;
+  timezone: string;
+  lat: string;
+  lng: string;
+  zoom: string;
+}
+
+/** The General page's PATCH /api/settings body (a type, so it's a SettingsRequest too). */
+export type GeneralSettingsRequest = {
+  app_name: string;
+  timezone: string;
+  map_default_lat: number;
+  map_default_lng: number;
+  map_default_zoom: number;
+};
+
+const GENERAL_NUMBERS = [
+  ['lat', 'map_default_lat', 'The latitude'],
+  ['lng', 'map_default_lng', 'The longitude'],
+  ['zoom', 'map_default_zoom', 'The zoom'],
+] as const;
+
+/** A number field's value, or NaN for a blank one (which Number() reads as 0). */
+const fieldNumber = (input: string): number => (input.trim() === '' ? NaN : Number(input));
+
+/**
+ * Why the General page's fields can't be saved, as the server would refuse them (src/index.ts,
+ * validateSetting), or null when they can.
+ */
+export function generalSettingsProblem(f: GeneralFields): string | null {
+  const name = f.name.trim();
+  if (!name) return 'Enter a name.';
+  if (name.length > APP_NAME_MAX_LENGTH) return 'The name can be at most ' + APP_NAME_MAX_LENGTH + ' characters.';
+  if (!f.timezone) return 'Choose a timezone.';
+  for (const [field, key, label] of GENERAL_NUMBERS) {
+    const n = fieldNumber(f[field]);
+    const [min, max] = SETTING_NUMBER_RANGES[key];
+    if (!Number.isFinite(n) || n < min || n > max) return label + ' must be a number from ' + min + ' to ' + max + '.';
+  }
+  return null;
+}
+
+/** The General page's Save body, or null when generalSettingsProblem has a reason not to send it. */
+export function generalSettingsRequest(f: GeneralFields): GeneralSettingsRequest | null {
+  if (generalSettingsProblem(f)) return null;
+  return {
+    app_name: f.name.trim(),
+    timezone: f.timezone,
+    map_default_lat: fieldNumber(f.lat),
+    map_default_lng: fieldNumber(f.lng),
+    map_default_zoom: fieldNumber(f.zoom),
+  };
 }
 
 // ── Account: the user's devices and email addresses ──

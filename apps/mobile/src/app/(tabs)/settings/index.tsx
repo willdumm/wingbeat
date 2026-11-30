@@ -83,6 +83,9 @@ export default function SettingsScreen() {
 
         {signedIn && (
           <Section title={accountTitle(active)} footer={<Text>Shared by everyone here; admins make changes. Its other settings are on the web for now.</Text>}>
+            {active.user.role === 'admin' && (
+              <SettingsLink title="General" systemImage="gearshape" onPress={() => router.push('/settings/general')} />
+            )}
             <SettingsLink title="Aircraft" systemImage="airplane" onPress={() => router.push('/settings/aircraft')} />
             <SettingsLink title="Pilots" systemImage="person.2" onPress={() => router.push('/settings/pilots')} />
             <SettingsLink title="Trackers" systemImage="antenna.radiowaves.left.and.right" onPress={() => router.push('/settings/trackers')} />
