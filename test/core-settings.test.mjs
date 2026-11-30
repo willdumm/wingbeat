@@ -416,6 +416,7 @@ describe('Duty limits', () => {
     assert.equal(duty.dutyDatedWhen(newest, newest[0]), 'From Mar 1, 2026');
     assert.equal(duty.dutyDatedWhen(newest, newest[1]), 'Before Mar 1, 2026');
     assert.equal(duty.dutyDatedWhen([newest[1]], newest[1]), 'Every day');
+    assert.equal(duty.dutyDatedWhen(newest, { ...newest[1] }), 'Before Mar 1, 2026', 'found by its date, not its identity');
   });
 
   test('the form: an entry as it is, a new one from today with today’s method', () => {

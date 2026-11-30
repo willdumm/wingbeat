@@ -12,7 +12,7 @@ import { Button, ContextMenu, Form, Host, Section, SwipeActions, Text } from '@e
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { ApiHttpError } from '@wingbeat/core/api/client';
 import { deleteDutyMethod, getDutyMethods } from '@wingbeat/core/api/duty';
-import { dutyDatedNewestFirst, dutyDatedWhen, type DutyMethodEntry } from '@wingbeat/core/duty';
+import { dutyDatedNewestFirst, dutyDatedWhen, dutyMethodOn, type DutyMethodEntry } from '@wingbeat/core/duty';
 import { DUTY_METHOD_HISTORY_REF } from '@wingbeat/core/edit-history';
 import { DUTY_LIMITS_ABOUT, dutyMethodName, dutyMethodRemoveQuestion } from '@wingbeat/core/settings';
 import { useAccounts } from '@/lib/accounts-context';
@@ -48,7 +48,7 @@ export default function DutyLimitsScreen() {
   if (!bootstrap?.instance || !client) return <Placeholder />;
   if (!admin) return <Placeholder text="Only an admin can change the duty limits." />;
   const openForm = (e: DutyMethodEntry | null) =>
-    router.push({ pathname: '/settings/duty-method', params: e ? { date: e.effective_date } : {} });
+    router.push({ pathname: '/settings/duty-method', params: { base: String(base), ...(e ? { date: e.effective_date } : {}) } });
 
   const remove = (entries: DutyMethodEntry[], e: DutyMethodEntry) => confirmDestructive(run, 'Remove Entry?',
     dutyMethodRemoveQuestion(entries, e), 'Remove', 'Couldn’t remove the entry', async () => {
@@ -85,18 +85,18 @@ export default function DutyLimitsScreen() {
   return (
     <>
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button icon="plus" accessibilityLabel="Change the Method" disabled={!methods.data} onPress={() => openForm(null)} />
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel="Change the Method" disabled={busy || !methods.data} onPress={() => openForm(null)} />
       </Stack.Toolbar>
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <Section title="§135.267 Method"
-            footer={<Text>{DUTY_LIMITS_ABOUT + ' Tap an entry to edit it; touch and hold or swipe to remove one.' + (lastEdit ? '\n\n' + lastEdit : '')}</Text>}>
+            footer={<Text>{DUTY_LIMITS_ABOUT + ' Touch and hold or swipe to remove one.' + (lastEdit ? '\n\n' + lastEdit : '')}</Text>}>
             <LoadedRows loaded={methods} what="the duty method">
               {(d) => {
                 const entries = dutyDatedNewestFirst(d.methods);
                 return entries.length
                   ? entries.map(entryRow(entries))
-                  : <DetailRow title="Every day" detail={dutyMethodName('b') + ', until an entry is added'} />;
+                  : <DetailRow title="Every day" detail={dutyMethodName(dutyMethodOn([], '')) + ', until an entry is added'} />;
               }}
             </LoadedRows>
           </Section>

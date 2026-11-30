@@ -243,7 +243,7 @@ export function dutyDatedNewestFirst<E extends { effective_date: string }>(entri
  * first (dutyDatedNewestFirst).
  */
 export function dutyDatedWhen<E extends { effective_date: string }>(entries: E[], entry: E): string {
-  const i = entries.indexOf(entry);
+  const i = entries.findIndex((e) => e.effective_date === entry.effective_date);
   if (i < entries.length - 1) return 'From ' + tzShortDate(entry.effective_date);
   return i > 0 ? 'Before ' + tzShortDate(entries[i - 1].effective_date) : 'Every day';
 }
