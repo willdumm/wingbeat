@@ -7,13 +7,13 @@
  */
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { DatePicker, Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import { updateAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import {
-  correctionProposal, correctionProposalText, isMeter, METER_NAMES, meterReadingInput, meterReadingRequest, type Meter,
+  correctionProposal, correctionProposalText, isMeter, METER_NAMES, meterHours, meterReadingInput, meterReadingRequest, type Meter,
 } from '@wingbeat/core/maintenance';
 import { tzLocalToEpoch, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
@@ -39,10 +39,9 @@ export default function MeterReadingScreen() {
 }
 
 function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircraft: Aircraft; meter: Meter; tz: string }) {
-  const router = useRouter();
   const { reload } = useBootstrap();
   const flights = useAllFlights();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const field = useNativeState('');
   const [text, setText] = useState('');
   // null: now, as the web's blank "Reading taken at" is (the pickers show the clock meanwhile).
@@ -57,7 +56,7 @@ function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircr
   const send = (reading: number, recordedAt: number, correction?: number) => run('Couldn’t save the reading', async () => {
     await updateAircraft(client, aircraft.tail_number, meterReadingRequest(meter, reading, recordedAt, correction));
     await reload();
-    router.back();
+    close();
   });
 
   const save = () => {
@@ -90,7 +89,7 @@ function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircr
       <Host style={{ flex: 1 }}>
         <Form modifiers={[disabled(busy)]}>
           <Section title="Reading"
-            footer={recorded != null ? <Text>{`The last reading was ${recorded.toFixed(1)} hr.`}</Text> : undefined}>
+            footer={recorded != null ? <Text>{`The last reading was ${meterHours(recorded)}.`}</Text> : undefined}>
             <TextField text={field} placeholder={`${name} reading (e.g. 1234.7)`} onTextChange={setText}
               modifiers={[keyboardType('decimal-pad')]} />
           </Section>

@@ -109,7 +109,7 @@ function TrackerFieldSections({ type, state, editing, children }: {
 
 function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft: Aircraft[]; pilots: Pilot[] }) {
   const router = useRouter();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const { setActive, remove, save } = useTrackerActions(run);
   const state = useTrackerFields(tracker, aircraft, pilots);
   const { fields, draft } = state;
@@ -122,7 +122,7 @@ function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft
     <>
       <Stack.Screen options={{ title: tracker.name }} />
       <Stack.Toolbar placement="right">
-        <Stack.Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => body && save(tracker, body, () => router.back())}>
+        <Stack.Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => body && save(tracker, body, close)}>
           Save
         </Stack.Toolbar.Button>
       </Stack.Toolbar>
@@ -137,7 +137,7 @@ function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft
             <Toggle label="Active" isOn={!!tracker.active} onIsOnChange={(on) => setActive(tracker, on)} />
           </Section>
           <Section footer={<Text>A deleted tracker is hidden; its flights are kept.</Text>}>
-            <Button role="destructive" label="Delete Tracker" onPress={() => remove(tracker, () => router.back())} />
+            <Button role="destructive" label="Delete Tracker" onPress={() => remove(tracker, close)} />
           </Section>
         </Form>
       </Host>
@@ -146,9 +146,8 @@ function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft
 }
 
 function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; aircraft: Aircraft[]; pilots: Pilot[]; tz: string }) {
-  const router = useRouter();
   const { reload } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const state = useTrackerFields(null, aircraft, pilots);
   const [test, setTest] = useState<{ status: string; feed: string } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -160,7 +159,7 @@ function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; a
   const create = () => body && run('Couldn’t add the tracker', async () => {
     await createTracker(client, body);
     await reload();
-    router.back();
+    close();
   });
   // Polling starts right away and stamps positions with the assignment, so ask first, as the web does.
   const add = async () => {

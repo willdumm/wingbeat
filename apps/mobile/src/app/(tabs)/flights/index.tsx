@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { emptyFilterState, isFilterSet, matchesFlight } from '@wingbeat/core/filters';
+import { plural } from '@wingbeat/core/format';
 import { relativeTime } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { useAppliedFilter, useFlightFilter } from '@/lib/flight-filter-context';
@@ -45,7 +46,7 @@ export default function FlightsScreen() {
       ) : (
         <Stack.Toolbar placement="right">
           <Stack.Toolbar.Button icon={alerts?.length ? 'bell.badge' : 'bell'}
-            accessibilityLabel={alerts?.length ? alerts.length + (alerts.length === 1 ? ' alert' : ' alerts') : 'Alerts'}
+            accessibilityLabel={alerts?.length ? plural(alerts.length, 'alert', 'alerts') : 'Alerts'}
             onPress={() => router.push('/flights/alerts')} />
           <FilterToolbarButton filtered={filtered} onPress={() => router.push('/flights/filters')} />
           {/* The web's Edit flights: an admin's bulk edit. */}

@@ -11,6 +11,7 @@ import { Button, Form, Host, HStack, LabeledContent, Section, ShareLink, Text, V
 import { buttonStyle, disabled as disabledIf, font, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import { flightPath } from '@wingbeat/core/flight-link';
 import { matchesFlight } from '@wingbeat/core/filters';
+import { plural } from '@wingbeat/core/format';
 import { activeTrackers, isFlightInProgress, trackerColor, trackerLiveData } from '@wingbeat/core/live';
 import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 import { useAccounts } from './accounts-context';
@@ -195,7 +196,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
     const go = (key: string) => { setPicked(null); onDay?.(key); };
     return {
       title: info!.title,
-      summary: (hidden.length ? day!.flights.length + ' of ' : '') + info!.count + (info!.count === 1 ? ' flight' : ' flights'),
+      summary: (hidden.length ? day!.flights.length + ' of ' : '') + plural(info!.count, 'flight', 'flights'),
       actions: (
         <HStack spacing={8}>
           {iconButton('Older day', 'chevron.left', () => older && go(older), !older)}

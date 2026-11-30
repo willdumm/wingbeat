@@ -38,14 +38,14 @@ export default function GetStartedScreen() {
   const router = useRouter();
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const steps = useSetupSteps(true);
   if (bootstrap && !isAdmin(bootstrap)) return <Placeholder text="Only an admin can set up the instance." />;
   if (!steps || !client) return <Placeholder />;
 
   const hide = () => run('Couldn’t hide the checklist', async () => {
     await patchSettings(client, setupDismissRequest(true));
-    router.back();
+    close();
   });
 
   const stepRow = (step: SetupStep, i: number) => (

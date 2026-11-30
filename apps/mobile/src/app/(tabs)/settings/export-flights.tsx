@@ -7,7 +7,7 @@
  */
 import { useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { DatePicker, Form, Host, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { File, Paths } from 'expo-file-system';
@@ -30,10 +30,9 @@ const FORMATS: { value: Format; label: string; uti: string }[] = [
 ];
 
 export default function ExportFlightsScreen() {
-  const router = useRouter();
   const { bootstrap } = useBootstrap();
   const { store } = useFlights();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const [format, setFormat] = useState<Format>('csv');
   // Operator dates; null for no bound.
   const [from, setFrom] = useState<string | null>(null);
@@ -57,7 +56,7 @@ export default function ExportFlightsScreen() {
       } finally {
         saved.delete();
       }
-      router.back();
+      close();
     });
   };
 

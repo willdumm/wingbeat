@@ -2769,7 +2769,7 @@ export function settingsModalScript(): string {
       document.getElementById('settings-add-tracker-instructions').classList.remove('visible');
 
       const credDiv = document.getElementById('settings-add-tracker-credentials');
-      _addCredState = _buildCredentialFields(credDiv, 'inreach', 'add');
+      _addCredState = _buildCredentialFields(credDiv, NEW_TRACKER_TYPE, 'add');
 
       const assignDiv = document.getElementById('settings-add-tracker-assignments');
       assignDiv.innerHTML = '';

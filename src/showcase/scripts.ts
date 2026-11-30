@@ -214,7 +214,7 @@ function showcaseDriverScript(): string {
     function colorFor(trackerId) { return trackerColorFor(ACTIVE_TRACKERS, trackerId); }
     function tailFor(trackerId) {
       const t = TRACKERS_BY_ID[trackerId];
-      return t ? (t.assigned_aircraft || t.name) : 'Tracker ' + trackerId;
+      return t ? trackerLabel(t) : 'Tracker ' + trackerId;
     }
 
     // ── Demo hosts ────────────────────────────────────────────────────────────
@@ -281,7 +281,7 @@ function showcaseDriverScript(): string {
           const d = LIVE_BY_TRACKER[t.id] ?? null;
           container.appendChild(buildAircraftCard({
             trackerId: t.id,
-            label: t.assigned_aircraft || t.name,
+            label: trackerLabel(t),
             live: d,
             inFlight: isInFlight(d),
             color: colorFor(t.id),

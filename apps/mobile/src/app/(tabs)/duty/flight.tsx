@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { deleteFlightCorrection, saveFlightCorrection, setFlightFlags, updateManualFlight } from '@wingbeat/core/api/corrections';
 import { getNamedPoints } from '@wingbeat/core/api/named-points';
 import {
@@ -40,7 +40,6 @@ const REMOVED_SHOWN = 'the flight list with Show Removed Flights';
  * history, under the remark, shows such a change as soon as the form opens.
  */
 export default function FlightFormScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ pilot?: string; date?: string; id?: string }>();
   const id = intParam(params.id);
   const date = dayParam(params.date);
@@ -56,11 +55,7 @@ export default function FlightFormScreen() {
   const [fill, setFill] = useState(0);
   const [places, setPlaces] = useState<Place[] | null>(null);
   const [placesFailed, setPlacesFailed] = useState(false);
-  const [saving, run] = useBusy();
-  // Once a write has gone through, the form stays disabled while it closes: a second Save
-  // in the dismissal would write again.
-  const [closing, setClosing] = useState(false);
-  const busy = saving || closing;
+  const [busy, run, close] = useBusy();
 
   useEffect(() => {
     if (!client) return;
@@ -85,7 +80,6 @@ export default function FlightFormScreen() {
 
   const editing = id != null;
   const title = <Stack.Screen options={{ title: editing ? 'Edit Flight' : 'Add Flight' }} />;
-  const cancel = <ModalCancel disabled={busy} />;
   const placeholder = (text?: string) => <>{title}<ModalPlaceholder text={text} /></>;
   if (!tab.ready || !client || !store) return placeholder();
   if (!tab.isAdmin) return placeholder(editing ? 'Only an admin can edit flights.' : 'Only an admin can add flights.');
@@ -103,8 +97,7 @@ export default function FlightFormScreen() {
   // can't invite a second save (a duplicate flight); the next refresh catches up.
   const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
     if (!await withConflict(tz, reloadFlight, fn)) return;
-    setClosing(true);
-    router.back();
+    close();
     store.refresh().catch(() => {});
   });
 
@@ -143,7 +136,7 @@ export default function FlightFormScreen() {
   return (
     <>
       {title}
-      {cancel}
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>{busy ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
       </Stack.Toolbar>

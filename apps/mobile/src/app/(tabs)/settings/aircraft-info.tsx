@@ -53,9 +53,8 @@ export default function AircraftInfoScreen() {
 }
 
 function NewAircraftForm({ client }: { client: ApiClient }) {
-  const router = useRouter();
   const { reload } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const tailField = useNativeState('');
   const nameField = useNativeState('');
   const [tail, setTail] = useState('');
@@ -65,7 +64,7 @@ function NewAircraftForm({ client }: { client: ApiClient }) {
   const add = () => body && run('Couldn’t add the aircraft', async () => {
     await createAircraft(client, body);
     await reload();
-    router.back();
+    close();
   });
 
   return (

@@ -41,11 +41,7 @@ export default function DutyDayScreen() {
   const [base, setBase] = useState(0);
   const [fill, setFill] = useState(0);
   const [changed, setChanged] = useState(false);
-  const [saving, run] = useBusy();
-  // Once a write has gone through, the form stays disabled while it closes: a second Save
-  // in the dismissal would write again.
-  const [closing, setClosing] = useState(false);
-  const busy = saving || closing;
+  const [busy, run, close] = useBusy();
 
   const refill = (from: string, through: string | null) => {
     if (!log) return;
@@ -62,14 +58,11 @@ export default function DutyDayScreen() {
   const lastEdit = useLastEdit(tz, form && pilotId != null ? dutyDayHistoryRef(pilotId, form.from) : null, base,
     (h) => alertEditConflict(tz, h, reloadForm));
 
-  // Before any placeholder, so there's always a way out.
-  const cancel = <ModalCancel disabled={busy} />;
-  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
-  if (!tab.ready || !client) return placeholder();
-  if (!tab.isAdmin) return placeholder('Only an admin can edit the duty log.');
-  if (pilotId == null || !date) return placeholder('This link doesn’t name a pilot and a day.');
-  if (!log && failed) return placeholder('Couldn’t load the duty records.');
-  if (!log || !form) return placeholder();
+  if (!tab.ready || !client) return <ModalPlaceholder />;
+  if (!tab.isAdmin) return <ModalPlaceholder text="Only an admin can edit the duty log." />;
+  if (pilotId == null || !date) return <ModalPlaceholder text="This link doesn’t name a pilot and a day." />;
+  if (!log && failed) return <ModalPlaceholder text="Couldn’t load the duty records." />;
+  if (!log || !form) return <ModalPlaceholder />;
 
   const edit = (patch: Partial<DutyDayForm>) => {
     setChanged(true);
@@ -83,8 +76,7 @@ export default function DutyDayScreen() {
   const write = (fn: () => Promise<unknown>, failed: string) => run(failed, async () => {
     if (!await withConflict(tz, reloadForm, fn)) return;
     await reload();
-    setClosing(true);
-    router.back();
+    close();
   });
 
   const save = async () => {
@@ -103,7 +95,7 @@ export default function DutyDayScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel disabled={busy} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>{busy ? 'Saving…' : 'Save'}</Stack.Toolbar.Button>
       </Stack.Toolbar>

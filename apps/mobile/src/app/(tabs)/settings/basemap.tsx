@@ -6,7 +6,7 @@
  * reloads when it's shown.
  */
 import { useState } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Form, Host, Section } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
@@ -25,9 +25,8 @@ export default function BasemapScreen() {
 }
 
 function BasemapForm({ client, editing }: { client: ApiClient; editing: BasemapRow | null }) {
-  const router = useRouter();
   const { reload: reloadBootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const [initial] = useState(() => tileLayerFields(editing ?? undefined));
   const [fields, setFields] = useState(initial);
   const [kind, setKind] = useState<BasemapKind>(editing?.kind ?? 'raster');
@@ -37,7 +36,7 @@ function BasemapForm({ client, editing }: { client: ApiClient; editing: BasemapR
     if (editing) await updateBasemap(client, editing.id, body);
     else await createBasemap(client, body);
     await reloadBootstrap();
-    router.back();
+    close();
   });
 
   return (

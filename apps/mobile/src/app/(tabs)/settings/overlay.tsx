@@ -8,7 +8,7 @@
  * reloads when it's shown.
  */
 import { useState } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Form, Host, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import type { ApiClient } from '@wingbeat/core/api/client';
@@ -31,9 +31,8 @@ export default function OverlayScreen() {
 }
 
 function OverlayForm({ client, editing }: { client: ApiClient; editing: TileOverlay | null }) {
-  const router = useRouter();
   const { reload: reloadBootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const basemaps = useLoaded(getBasemaps);
   const [initial] = useState(() => tileLayerFields(editing ?? undefined));
   const [fields, setFields] = useState(initial);
@@ -47,7 +46,7 @@ function OverlayForm({ client, editing }: { client: ApiClient; editing: TileOver
     if (editing) await updateOverlay(client, editing.id, body);
     else await createOverlay(client, body);
     await reloadBootstrap();
-    router.back();
+    close();
   });
 
   return (

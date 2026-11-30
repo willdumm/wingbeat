@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { DatePicker, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { getDutyMethods, putDutyMethod } from '@wingbeat/core/api/duty';
@@ -28,13 +28,12 @@ import { nowSeconds } from '@/lib/use-now';
 const SAVE_FAILED = 'Couldn’t save the duty method';
 
 export default function DutyMethodScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams();
   const date = dayParam(params.date);
   const listBase = useRef(intParam(params.base));
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const admin = isAdmin(bootstrap);
   const methods = useLoaded(admin ? getDutyMethods : null);
   const [fields, setFields] = useState<DutyMethodFields | null>(null);
@@ -52,17 +51,15 @@ export default function DutyMethodScreen() {
   }, [methods.data, tz]);
   useLastEdit(tz, fields ? DUTY_METHOD_HISTORY_REF : null, base, (h) => alertEditConflict(tz, h, methods.reload));
 
-  const cancel = <ModalCancel disabled={busy} />;
-  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
-  if (!bootstrap?.instance || !client) return placeholder();
-  if (!admin) return placeholder('Only an admin can change the duty limits.');
-  if (methods.failed && !methods.data) return placeholder(`Couldn’t load the duty method: ${methods.failed}`);
-  if (!methods.data || !fields) return placeholder();
-  if (date && !editing) return placeholder('This entry isn’t on the server any more.');
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!admin) return <ModalPlaceholder text="Only an admin can change the duty limits." />;
+  if (methods.failed && !methods.data) return <ModalPlaceholder text={`Couldn’t load the duty method: ${methods.failed}`} />;
+  if (!methods.data || !fields) return <ModalPlaceholder />;
+  if (date && !editing) return <ModalPlaceholder text="This entry isn’t on the server any more." />;
   const entries = methods.data.methods;
 
   const write = (body: ReturnType<typeof dutyMethodRequest> & object) => run(SAVE_FAILED, async () => {
-    if (await withConflict(tz, methods.reload, () => putDutyMethod(client, body))) router.back();
+    if (await withConflict(tz, methods.reload, () => putDutyMethod(client, body))) close();
   });
   const save = async () => {
     const body = dutyMethodRequest(fields, editing, base);
@@ -74,7 +71,7 @@ export default function DutyMethodScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel disabled={busy} />
       <Stack.Screen options={{ title: editing ? 'Edit Entry' : 'Duty Method' }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>Save</Stack.Toolbar.Button>

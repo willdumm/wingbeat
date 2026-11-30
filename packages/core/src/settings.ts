@@ -357,13 +357,13 @@ export function testFeedRequest(f: Pick<TrackerFields, 'sourceUrl' | 'accessCode
   return f.accessCode ? { source_url, credentials: { password: f.accessCode } } : { source_url };
 }
 
+/** A tracker type: its name, how to find its feed URL (steps, then a note), and whether its feed takes an access code. */
+interface TrackerTypeInfo { name: string; urlSteps: readonly string[]; urlNote: string; accessCode: boolean }
+
 /**
  * The tracker types, by `type`: the name shown for it, and how to find its feed URL (steps, then
  * a note). InReach is the only one, so it's what a new tracker is.
  */
-/** A tracker type: its name, how to find its feed URL (steps, then a note), and whether its feed takes an access code. */
-interface TrackerTypeInfo { name: string; urlSteps: readonly string[]; urlNote: string; accessCode: boolean }
-
 export const TRACKER_TYPES = {
   inreach: {
     name: 'InReach',

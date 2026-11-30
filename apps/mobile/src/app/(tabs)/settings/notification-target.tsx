@@ -4,7 +4,7 @@
  * core's webhookCreateRequest, as the web's, and closes; the list reloads when it's shown.
  */
 import { useState } from 'react';
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
 import { disabled, keyboardType, textContentType } from '@expo/ui/swift-ui/modifiers';
 import { createWebhook } from '@wingbeat/core/api/webhooks';
@@ -19,10 +19,9 @@ import { NO_CAPS } from '@/lib/text-fields';
 import { useBusy } from '@/lib/use-busy';
 
 export default function NotificationTargetScreen() {
-  const router = useRouter();
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const [type, setType] = useState<WebhookType>('webhook');
   const [url, setUrl] = useState('');
   const [pushoverUserKey, setPushoverUserKey] = useState('');
@@ -38,7 +37,7 @@ export default function NotificationTargetScreen() {
   const body = webhookCreateRequest({ type, url, pushoverUserKey, label, events });
   const add = () => body && run('Couldn’t add the target', async () => {
     await createWebhook(client, body);
-    router.back();
+    close();
   });
   const toggleEvent = (e: WebhookEvent) => setEvents((on) => (on.includes(e) ? on.filter((x) => x !== e) : [...on, e]));
 

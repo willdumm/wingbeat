@@ -1,15 +1,14 @@
 import { useState } from 'react';
-import { Alert } from 'react-native';
 import { Stack, useRouter } from 'expo-router';
 import { Form, Host, Section } from '@expo/ui/swift-ui';
 import { setFlightAssignment } from '@wingbeat/core/api/corrections';
 import { useAccounts } from '@/lib/accounts-context';
-import { errorText } from '@/lib/api';
 import { ChoicePicker } from '@/lib/choice-list';
 import { useFlights } from '@/lib/flights-context';
 import { assignmentChoices, assignmentRequest } from '@/lib/flights';
 import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
 import { useIntParam } from '@/lib/route-params';
+import { useBusy } from '@/lib/use-busy';
 import { useFlightsTab } from '@/lib/use-flights-tab';
 
 /**
@@ -26,7 +25,7 @@ export default function AssignScreen() {
   const flight = tab.ready && id != null ? tab.findFlight(id) : null;
   const [tail, setTail] = useState<string | null | undefined>(undefined);
   const [pilot, setPilot] = useState<number | null | undefined>(undefined);
-  const [saving, setSaving] = useState(false);
+  const [saving, run, close] = useBusy();
 
   if (!tab.ready || !client || !store) return <ModalPlaceholder />;
   if (!tab.isAdmin) return <ModalPlaceholder text="Only an admin can edit assignments." />;
@@ -36,18 +35,11 @@ export default function AssignScreen() {
   const pilotId = pilot === undefined ? flight.pilot_id ?? null : pilot;
   const body = assignmentRequest(flight, aircraftTail, pilotId);
 
-  const save = async () => {
-    if (!body) { router.back(); return; }
-    setSaving(true);
-    try {
-      await setFlightAssignment(client, body);
-      await store.refresh().catch(() => {});
-      router.back();
-    } catch (err) {
-      setSaving(false);
-      Alert.alert('Couldn’t save the assignment', errorText(err));
-    }
-  };
+  const save = () => (body ? run('Couldn’t save the assignment', async () => {
+    await setFlightAssignment(client, body);
+    await store.refresh().catch(() => {});
+    close();
+  }) : router.back());
 
   return (
     <>

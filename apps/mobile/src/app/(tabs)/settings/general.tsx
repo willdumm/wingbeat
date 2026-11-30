@@ -51,7 +51,7 @@ function NumberField({ label, initial, onChange }: { label: string; initial: str
 function GeneralForm({ client, instance }: { client: ApiClient; instance: InstanceSettings }) {
   const router = useRouter();
   const { reload } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const nameField = useNativeState(instance.app_name);
   const [initial] = useState<GeneralFields>(() => ({
     name: instance.app_name,
@@ -80,7 +80,7 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
   const commit = async (b: GeneralSettingsRequest) => {
     await patchSettings(client, b);
     await reload();
-    router.back();
+    close();
   };
   // The duty log's dates and times are stored in the operator's timezone, so a new one re-reads
   // them: ask first when there are any, as the web does.

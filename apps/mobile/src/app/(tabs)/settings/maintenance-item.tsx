@@ -6,7 +6,7 @@
  * Core's maintenanceItemFields/Problem/Item/Request decide what's saved, as on the web.
  */
 import { useState } from 'react';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { DatePicker, Form, Host, Section, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
 import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
 import type { Aircraft } from '@wingbeat/core/api/aircraft';
@@ -45,8 +45,7 @@ type Typed = Pick<MaintenanceItemFields, 'interval' | 'last_done'>;
 const kindOf = (type: MaintenanceItem['schedule_type']): Kind => (isMeterItem(type) ? 'meter' : 'calendar');
 
 function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: MaintenanceItem; tz: string }) {
-  const router = useRouter();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const { update } = useAircraftActions(run);
   const [initial] = useState(() => maintenanceItemFields(tz, item));
   // The interval and last done as typed for each kind, so switching the kind while adding
@@ -83,7 +82,7 @@ function ItemForm({ aircraft, item, tz }: { aircraft: Aircraft; item?: Maintenan
 
   const submit = () => !problem && run(item ? 'Couldn’t save the maintenance item' : 'Couldn’t add the maintenance item', async () => {
     await update(aircraft, maintenanceItemRequest(aircraft.maintenance_schedule, maintenanceItem(tz, fields, item ?? { id })));
-    router.back();
+    close();
   });
 
   const lastDay = typed.calendar.last_done;

@@ -14,7 +14,7 @@
  */
 import { useEffect, useState } from 'react';
 import { Alert } from 'react-native';
-import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
+import { Stack, useLocalSearchParams } from 'expo-router';
 import { Button, DatePicker, Form, Host, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { deleteDefaultDuty, putDefaultDuty } from '@wingbeat/core/api/duty';
@@ -38,14 +38,13 @@ import { useFlightsTab } from '@/lib/use-flights-tab';
 import { nowSeconds } from '@/lib/use-now';
 
 export default function DefaultDutyScreen() {
-  const router = useRouter();
   const params = useLocalSearchParams<{ pilot: string }>();
   const pilotId = intParam(params.pilot);
   const { client } = useAccounts();
   const { reload: reloadBootstrap } = useBootstrap();
   const tab = useFlightsTab();
   const { log, failed, reload } = useDutyLog(pilotId);
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const [editing, setEditing] = useState<DefaultDuty | null>(null);
   const [fields, setFields] = useState<DefaultDutyFields | null>(null);
   // The log's history id the form was filled as of, and whether the user changed it since.
@@ -69,14 +68,11 @@ export default function DefaultDutyScreen() {
   const lastEdit = useLastEdit(tz, fields && pilotId != null ? defaultDutyHistoryRef(pilotId) : null, base,
     (h) => alertEditConflict(tz, h, reloadForm));
 
-  // Before any placeholder, so there's always a way out.
-  const cancel = <ModalCancel disabled={busy} />;
-  const placeholder = (text?: string) => <ModalPlaceholder text={text} />;
-  if (!tab.ready || !client) return placeholder();
-  if (!tab.isAdmin) return placeholder('Only an admin can change a pilot’s default duty.');
-  if (pilotId == null) return placeholder('This link doesn’t name a pilot.');
-  if (!log && failed) return placeholder('Couldn’t load the duty records.');
-  if (!log || !fields) return placeholder();
+  if (!tab.ready || !client) return <ModalPlaceholder />;
+  if (!tab.isAdmin) return <ModalPlaceholder text="Only an admin can change a pilot’s default duty." />;
+  if (pilotId == null) return <ModalPlaceholder text="This link doesn’t name a pilot." />;
+  if (!log && failed) return <ModalPlaceholder text="Couldn’t load the duty records." />;
+  if (!log || !fields) return <ModalPlaceholder />;
   const entries = dutyDatedNewestFirst(log.default_duties);
 
   const edit = (patch: Partial<DefaultDutyFields>) => {
@@ -95,7 +91,7 @@ export default function DefaultDutyScreen() {
     setChanged(false);
     const [refetched] = await Promise.all([reload(), reloadBootstrap()]);
     if (!refetched) Alert.alert('Saved', 'Couldn’t load the duty records again. Pull down on the duty log to refresh it.');
-    if (!stay || !refetched) router.back();
+    if (!stay || !refetched) close();
   };
 
   const remove = (e: DefaultDuty) => confirmDestructive(run, 'Remove Entry?', defaultDutyRemoveQuestion(entries, e), 'Remove',
@@ -119,7 +115,7 @@ export default function DefaultDutyScreen() {
 
   return (
     <>
-      {cancel}
+      <ModalCancel disabled={busy} />
       <Stack.Screen options={{ title: editing ? 'Edit Entry' : 'Default Duty' }} />
       <Stack.Toolbar placement="right">
         <Stack.Toolbar.Button variant="done" disabled={busy} onPress={save}>Save</Stack.Toolbar.Button>

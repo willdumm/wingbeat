@@ -5,7 +5,7 @@
  * Remove User. It loads the users itself (the pilot choices need the others'), and reloads
  * them after each change; the Users page reloads when it's shown again.
  */
-import { Stack, useRouter } from 'expo-router';
+import { Stack } from 'expo-router';
 import { Button, Form, Host, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { addUserEmail, getUsers, removeUserEmail, updateUser } from '@wingbeat/core/api/users';
@@ -22,10 +22,9 @@ import { useLoaded } from '@/lib/use-loaded';
 
 export default function UserScreen() {
   const id = useIntParam('id');
-  const router = useRouter();
   const { client } = useAccounts();
   const { bootstrap, reload } = useBootstrap();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const admin = isAdmin(bootstrap);
   const users = useLoaded(admin ? getUsers : null);
 
@@ -44,7 +43,7 @@ export default function UserScreen() {
     await users.reload();
     if (user.id === bootstrap.me.id) await reload();
   });
-  const remove = () => removeUser(run, client, user, () => router.back());
+  const remove = () => removeUser(run, client, user, close);
 
   return (
     <>

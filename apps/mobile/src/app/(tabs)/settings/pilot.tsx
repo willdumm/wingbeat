@@ -38,7 +38,7 @@ function PilotForm({ client, pilot }: { client: ApiClient; pilot: Pilot | null }
   const router = useRouter();
   const { reload } = useBootstrap();
   const { base } = useDutyTab();
-  const [busy, run] = useBusy();
+  const [busy, run, close] = useBusy();
   const { setShown } = usePilotActions(run);
   const field = useNativeState(pilot?.name ?? '');
   const [name, setName] = useState(pilot?.name ?? '');
@@ -48,7 +48,7 @@ function PilotForm({ client, pilot }: { client: ApiClient; pilot: Pilot | null }
     if (pilot) await updatePilot(client, pilot.id, body);
     else await createPilot(client, body);
     await reload();
-    router.back();
+    close();
   });
 
   return (
