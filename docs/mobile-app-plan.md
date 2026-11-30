@@ -2748,9 +2748,10 @@ phases 8–10 as needed):**
     the UI is written twice. The times, labels, Part 91, removal, a manual flight, from/to
     dates and "Map all" landed during phase 5 (see the parity table). The order for the rest
     (accepted 2026-11-29; all of it on one branch, `app-parity`):
-    1. **Flight edit conflicts:** the 409 flow (the edit sends `base_history_id`; a 409 opens
-       an `Alert` with Reload only, as the web has no "save anyway": decided 2026-11-29). Then restoring removed flights, which needs the
-       app to list them (the web's Show removed).
+    1. **Flight edit conflicts** (done 2026-11-29): the 409 flow (the edit sends
+       `base_history_id`; a 409, or a newer change when the form opens, opens an `Alert`
+       with Reload only, as the web has no "save anyway": decided 2026-11-29). Then
+       restoring removed flights (Show Removed Flights in the Flights filter).
     2. **The settings layout** (below): every section in the web's order, unbuilt pages
        hidden, and push notifications moved under This device.
     3. **Account** (Devices: rename and sign out; emails; delete), then **Aircraft**,

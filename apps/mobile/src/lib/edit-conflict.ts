@@ -12,12 +12,18 @@ import { getEditHistory } from '@wingbeat/core/api/edit-history';
 import { editConflictText, lastEditText, type HistoryRef } from '@wingbeat/core/edit-history';
 import { useAccounts } from './accounts-context';
 
+// Whether the Alert is up, so a save's 409 doesn't stack a second one on the form's.
+let alertShown = false;
+
 /** Offers to reload a form whose record changed since it was filled (conflict: the newer change). */
 export function alertEditConflict(tz: string, conflict: Pick<EditConflict, 'at' | 'user_name'>, reload: () => void): void {
+  if (alertShown) return;
+  alertShown = true;
+  const done = () => { alertShown = false; };
   Alert.alert('Changed Since Loaded', editConflictText(tz, conflict) + ' Reload it to see the change; your edits here are discarded.', [
-    { text: 'Cancel', style: 'cancel' },
-    { text: 'Reload', onPress: reload },
-  ]);
+    { text: 'Cancel', style: 'cancel', onPress: done },
+    { text: 'Reload', onPress: () => { done(); reload(); } },
+  ], { onDismiss: done });
 }
 
 /**
@@ -31,8 +37,9 @@ export function useLastEdit(tz: string, ref: HistoryRef | null, base: number, on
   const newer = useRef(onNewer);
   newer.current = onNewer;
   const key = ref && ref.entities.join(',') + ':' + ref.key;
+  // Another record's line goes at once; the same record's stays until the refetch replaces it.
+  useEffect(() => setText(''), [key]);
   useEffect(() => {
-    setText('');
     if (!client || !ref) return;
     let live = true;
     getEditHistory(client, ref.entities, ref.key, 2).then(({ history: [h, prev] }) => {
@@ -41,6 +48,6 @@ export function useLastEdit(tz: string, ref: HistoryRef | null, base: number, on
       if (h.id > base) newer.current(h);
     }, () => {});
     return () => { live = false; };
-  }, [client, key, base]);
+  }, [client, key, base, tz]);
   return text;
 }

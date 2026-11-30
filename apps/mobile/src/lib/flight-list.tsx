@@ -3,8 +3,7 @@
  * count and, when a flight has a track, "Map all" (the day's flights on a map), newest first,
  * and each flight's time and duration, route, assignment and remarks.
  * A corrected time or label has the web's †; a manual flight its "Manual" chip, a removed one
- * its "Removed" chip. Pull to
- * refresh; with no flights, the empty state fills the screen.
+ * its "Removed" chip. Pull to refresh; with no flights, the empty state fills the screen.
  */
 import { useState, type ReactElement } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
@@ -12,12 +11,18 @@ import type { FlightDay, FlightRow } from './flights';
 import { SFIcon } from './map-tools';
 import { px, useTokens } from './theme';
 
-/** A row's small label, in the accent's colors or the danger's (the web's flight chips). */
-function Chip({ label, danger = false }: { label: string; danger?: boolean }) {
+const CHIP_TONES = {
+  accent: { color: 'accent-text', backgroundColor: 'accent-surface' },
+  danger: { color: 'danger-fg', backgroundColor: 'danger-surface' },
+} as const;
+
+/** A row's small label (the web's flight chips). */
+function Chip({ label, tone }: { label: string; tone: keyof typeof CHIP_TONES }) {
   const t = useTokens();
+  const c = CHIP_TONES[tone];
   return (
     <Text style={{
-      fontSize: 11, fontWeight: '700', color: t[danger ? 'danger-fg' : 'accent-text'], backgroundColor: t[danger ? 'danger-surface' : 'accent-surface'],
+      fontSize: 11, fontWeight: '700', color: t[c.color], backgroundColor: t[c.backgroundColor],
       paddingHorizontal: 6, paddingVertical: 1, borderRadius: px(t['radius-pill']), overflow: 'hidden',
     }}>{label}</Text>
   );
@@ -43,8 +48,8 @@ export function FlightRowView({ row, onPress }: { row: FlightRow; onPress: () =>
       {(row.route || row.manual || row.removed) && (
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
           {!!row.route && <Text style={{ fontSize: 15, color: t['text-secondary'] }}>{row.route}{row.routeEdited ? ' †' : ''}</Text>}
-          {row.manual && <Chip label="Manual" />}
-          {row.removed && <Chip label="Removed" danger />}
+          {row.manual && <Chip label="Manual" tone="accent" />}
+          {row.removed && <Chip label="Removed" tone="danger" />}
         </View>
       )}
       {!!row.assignment && <Text style={dim}>{row.assignment}</Text>}
