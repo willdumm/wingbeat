@@ -21,6 +21,6 @@ export const SETTING_NUMBER_RANGES: Record<string, [number, number]> = {
   map_default_lat: [-90, 90],
   map_default_lng: [-180, 180],
   map_default_zoom: [0, 22],
-  gap_alert_minutes: [0, 1_000_000],
-  gap_alert_stop_minutes: [0, 1_000_000],
+  gap_alert_minutes: [1, 1_000_000],
+  gap_alert_stop_minutes: [1, 1_000_000],
 };

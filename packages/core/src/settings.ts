@@ -603,10 +603,11 @@ export type GapAlertRequest = { gap_alert_minutes: number; gap_alert_stop_minute
  * isn't sent, which leaves the server's default (it's unset until first saved).
  */
 export function gapAlertRequest(f: GapAlertFields): GapAlertRequest | string {
+  // Digits only: "1,000" or "5.5" isn't read as some other number of minutes.
   const minutes = (input: string, key: 'gap_alert_minutes' | 'gap_alert_stop_minutes', label: string): number | string => {
-    const n = fieldNumber(input);
+    const n = /^\d+$/.test(input.trim()) ? Number(input) : NaN;
     const [min, max] = SETTING_NUMBER_RANGES[key];
-    return Number.isInteger(n) && n >= min && n <= max
+    return n >= min && n <= max
       ? n
       : label + ' must be a whole number of minutes from ' + min + ' to ' + max.toLocaleString('en-US') + '.';
   };

@@ -447,9 +447,9 @@ describe('Notifications', () => {
   test('the signal-gap body: whole minutes in the server’s range, a blank stop time not sent', () => {
     assert.deepEqual(plain(settings.gapAlertRequest({ after: ' 5 ', stopAfter: '90' })), { gap_alert_minutes: 5, gap_alert_stop_minutes: 90 });
     assert.deepEqual(plain(settings.gapAlertRequest({ after: '5', stopAfter: ' ' })), { gap_alert_minutes: 5 });
-    assert.equal(settings.gapAlertRequest({ after: '', stopAfter: '90' }), 'The alert time must be a whole number of minutes from 0 to 1,000,000.');
-    assert.equal(settings.gapAlertRequest({ after: '5,5', stopAfter: '' }), 'The alert time must be a whole number of minutes from 0 to 1,000,000.');
-    assert.equal(settings.gapAlertRequest({ after: '5', stopAfter: '-1' }), 'The stop time must be a whole number of minutes from 0 to 1,000,000.');
+    const afterProblem = 'The alert time must be a whole number of minutes from 1 to 1,000,000.';
+    for (const after of ['', '0', '5,5', '5.5', '1,000']) assert.equal(settings.gapAlertRequest({ after, stopAfter: '90' }), afterProblem, after);
+    assert.equal(settings.gapAlertRequest({ after: '5', stopAfter: '-1' }), 'The stop time must be a whole number of minutes from 1 to 1,000,000.');
     assert.deepEqual(plain(settings.pushoverTokenRequest(' abc ')), { pushover_api_token: 'abc' });
   });
 

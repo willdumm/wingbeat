@@ -133,10 +133,15 @@ function SettingsSections({ client, saved, reload, busy, run }: {
   const [savedToken, setSavedToken] = useState(initial.token);
 
   const gapBody = gapAlertRequest(gap);
-  const gapChanged = gap.after.trim() !== savedGap.after.trim() || gap.stopAfter.trim() !== savedGap.stopAfter.trim();
+  // A blank stop time isn't sent (gapAlertRequest), so it keeps the saved one.
+  const keptStop = gap.stopAfter.trim() || savedGap.stopAfter.trim();
+  const gapChanged = gap.after.trim() !== savedGap.after.trim() || keptStop !== savedGap.stopAfter.trim();
   const saveGap = () => typeof gapBody !== 'string' && run('Couldn’t save the alert times', async () => {
     await patchSettings(client, gapBody);
-    setSavedGap(gap);
+    const now = { after: gap.after.trim(), stopAfter: keptStop };
+    setSavedGap(now);
+    setGap(now);
+    stopField.set(keptStop);
     await reload();
   });
   const tokenBody = pushoverTokenRequest(token);

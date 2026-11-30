@@ -36,6 +36,7 @@ export default function NotificationTargetScreen() {
   // Every event, as the web's form starts.
   const [events, setEvents] = useState<WebhookEvent[]>(() => WEBHOOK_EVENT_CHOICES.map((c) => c.value));
   if (!bootstrap?.instance || !client) return <Placeholder />;
+  if (bootstrap.me.role !== 'admin') return <Placeholder text="Only an admin can add a notification target." />;
 
   const body = webhookCreateRequest({ type, url, pushoverUserKey, label, events });
   const add = () => body && run('Couldn’t add the target', async () => {
