@@ -1,5 +1,5 @@
 /**
- * Settings → Notifications' form: the alerts feed, then takeoff, landing and signal gap for
+ * Settings → Push Notifications' form: the alerts feed, then takeoff, landing and signal gap for
  * every tracker, which of them this phone gets as Time Sensitive, and the events per tracker,
  * as SwiftUI `Toggle` rows. A tracker's row is on, and fixed, while its event is on for every
  * tracker (docs/mobile-app-plan.md, "Subscriptions and devices").

@@ -26,7 +26,7 @@ interface FlightsValue {
   generation: number;
   /** Refreshes now (pull to refresh), restarting the schedule; resolves when it's done. */
   refresh: () => Promise<void>;
-  /** Drops the cached copy and downloads it all again (Settings' "Clear Flight Cache", as the web's). */
+  /** Drops the cached copy and downloads it all again (Settings → Storage's "Clear Flight Cache", as the web's). */
   clearCache: () => Promise<void>;
 }
 

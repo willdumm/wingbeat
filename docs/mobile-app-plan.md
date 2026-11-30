@@ -1060,7 +1060,7 @@ access token. Without it, anyone holding a device's push token can send to it.
   default). JavaScript only, so it shipped with build 7's fingerprint.
 - **iOS Time Sensitive** interruption level (entitlement, build 6), so they get through Focus
   modes. Which tracker events (takeoff, landing, gap) are Time Sensitive is the phone's
-  choice, in Settings → Notifications ("Time Sensitive"), gap alone by default (decided
+  choice, in Settings → Push Notifications ("Time Sensitive"), gap alone by default (decided
   2026-11-15). The sender sets the level, so the Worker has to know: the app keeps the choice
   locally and sends it as `time_sensitive` with each account's push registration
   (`POST /api/me/push-devices`, stored on `push_devices`, migration 0007; left out, the
@@ -1669,11 +1669,11 @@ The app uses the web's sync protocol unchanged, through `@wingbeat/core/flight-s
 ### Screens (v1)
 
 Pilots and dispatchers/owners are both first-class. Everyone gets the same tabs, except that
-the Duty tab shows by default only to an admin or a user linked to a pilot. Settings → Show
-Duty in Tab Bar changes that per account (`duty-tab` in `prefs.ts`, `duty-tab.ts`), and
-Settings → Duty Log opens the same log in Settings' stack (`settings/duty/`), since a hidden
-tab can't be navigated to. Which tab opens first, and what Live emphasizes, depends on the
-user. A user linked to a pilot (`users.pilot_id`, Decision 5) opens on **Duty log** with their
+the Duty tab shows by default only to an admin or a user linked to a pilot. Settings →
+Appearance → Show Duty changes that per account (`duty-tab` in `prefs.ts`, `duty-tab.ts`), and
+while the tab is hidden, Settings → Duty Log (under Your Account) opens the same log in
+Settings' stack (`settings/duty/`), since a hidden tab can't be navigated to. Which tab opens
+first, and what Live emphasizes, depends on the user. A user linked to a pilot (`users.pilot_id`, Decision 5) opens on **Duty log** with their
 own month and "my flights" first, unless they've hidden the Duty tab. Everyone else opens on
 **Live**.
 
@@ -2501,7 +2501,7 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| Month view, totals and limits | Done (the Duty tab, or Settings → Duty Log: the pilot from the header's menu, else the user's own `users.pilot_id`) | dense RN rows like the flight list (days newest first as sticky headings, a flight opens its map), a bar per limit, Upcoming in the current month | the same RN views | `duty` (`computeDutyData`), app `duty.ts` |
+| Month view, totals and limits | Done (the Duty tab, or Settings → Duty Log while the tab is hidden: the pilot from the header's menu, else the user's own `users.pilot_id`) | dense RN rows like the flight list (days newest first as sticky headings, a flight opens its map), a bar per limit, Upcoming in the current month | the same RN views | `duty` (`computeDutyData`), app `duty.ts` |
 | Plan or edit a day (duty or rest, start and end, through, note, use the default) | Done (admins: a day's heading, an Upcoming row or the header's +; `duty/day.tsx`, fields in `duty-day-form.tsx`; a 409 offers Reload) | a `Form` with a segmented `Picker`, `DatePicker`s (`hourAndMinute`), `Toggle`s for Through and Duty Times (on: the default's times) | `SingleChoiceSegmentedButtonRow`, the Material time picker, `Switch` | `duty`, the duty request schemas |
 | Default duty, duty methods history | Phase 11 | `Form` | `ListItem`s | `duty` |
 | PDF export | Done (the header's Export PDF menu: the web's presets, and Custom… for any From and To months, `duty/export.tsx`; a hidden WebView compiles it, see "Decided 2026-11-13") | `ShareLink` (share sheet) for the file | `Share.share` | the Typst template |
@@ -2534,14 +2534,15 @@ page the app hasn't built is hidden)
 | Accounts: switch, add, sign out | Done | a `Form`; a context menu instead of touch-and-hold | `ListItem`s, a long-press `DropdownMenu` | `api/me` |
 | *This Device* | | | | |
 | Appearance: theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
+| Appearance: Show Duty (in the tab bar, per account on this phone) | Done (was "Show Duty in Tab Bar" in the account's section; under Appearance since step 2, as a setting kept on the phone) | `Toggle` | `Switch` `ListItem` | `duty-tab.ts` |
 | Appearance: map colors (per basemap) | Phase 11 | `Form`, `ColorPicker` | `ListItem`s | `basemaps` |
-| Storage: clear the flight cache | Done ("Clear Flight Cache" in the active account's section, with a confirmation, then a full download; moves to Storage in step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
-| Push Notifications (this device's subscriptions) | Done (Settings → Notifications: per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; renamed and moved under This Device in step 2) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
+| Storage: clear the flight cache | Done ("Clear Flight Cache", with a confirmation, then a full download; on the Storage page since step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
+| Push Notifications (this device's subscriptions) | Done (per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; was Settings → Notifications, renamed and moved under This Device in step 2, route `settings/push`) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
 | *Your Account* | | | | |
 | Account → Devices (rename, sign out) | Phase 11, step 3 | a `List` with `SwipeActions` and a context menu; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
 | Account → Email addresses | Phase 11, step 3 | `Form` | same | `api/me` |
-| Account → Delete account | Done (in the active account's section; moves to Account in step 3) | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
-| Duty log | Done (Settings → Duty Log, for when the Duty tab is hidden); its place is decided in step 2 | a row pushing the Duty tab's screens | same | — |
+| Account → Sign out, Delete account | Done (on the Account page since step 2, with the web's wording of what stays; Sign Out is also the Accounts list's context menu) | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
+| Duty log | Done (Settings → Duty Log under Your Account, shown only while the Duty tab is hidden: the tab is its home otherwise) | a row pushing the Duty tab's screens | same | — |
 | *The instance (under its name)* | | | | |
 | Get Started\* (setup checklist; shown until it has nothing left) | Phase 11, step 4 | a `List` with checkmarks | same | — |
 | General\* (name, timezone with its warning, default map view) | Phase 11, step 4 | `Form`, `Picker`; the map view from a map | `ListItem`s, `ExposedDropdownMenuBox` | `settings` |
@@ -2784,12 +2785,15 @@ phases 8–10 as needed):**
       Notifications". The web's admin Notifications page (webhooks) stays under the instance.
     - The web's ⋯ row menus become a context menu on touch-and-hold, plus swipe actions.
       Tapping a row opens its edit page.
-    - The duty log is a tab already. Its Settings row (for when the tab is hidden) and the
-      "Show Duty in Tab Bar" toggle are decided while building step 2.
+    - The duty log is a tab already. Decided in step 2: its Settings row is under Your Account
+      and shows only while the tab is hidden, and the toggle is Appearance → Show Duty, since
+      it's kept on the phone (per account) like the theme.
     - Map content builds regions last; named points, overlays and basemaps come first.
     - Export Flights hands the file to the share sheet.
     - A page the app hasn't built yet is hidden, not a link to the web: each phone that opens
-      the web adds a browser session to Devices.
+      the web adds a browser session to Devices. Decided in step 2: the instance's section
+      keeps one "Open on the Web" row (a device link) until its pages are built, since an
+      admin otherwise can't reach them from the phone. It goes when step 5 is done.
     The inventory, with each feature's native element on iOS and Android, is "Feature parity
     with the web" (taken 2026-11-13, its Settings rows rewritten for this layout 2026-11-29).
     Anything new on the web after that is planned with its app version.
