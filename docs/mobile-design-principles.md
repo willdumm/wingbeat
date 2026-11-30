@@ -169,7 +169,10 @@ hand-built lists, the RN header buttons, the missing pull to refresh and the RN 
 were fixed on 2026-11-13 (`choice-list.tsx` is now `ChoicePicker` and `ToggleSection` in a
 `Form`; `Stack.Toolbar`; `FlightList`'s `onRefresh`; `EmptyState`).
 
-- **Screens importing SwiftUI directly** (the `Form`s of Settings, the filter, the
-  assignment edit and Add Account, and the pairing screen's progress view): move each behind
-  a shared component with an `.android.tsx` twin when Android starts. (As of 2026-11-16; the
-  Day menu, the flight form and the Layers menu are already in shared components.)
+- **Screens importing SwiftUI directly** (the `Form`s of Settings, every Settings page
+  included, with their `Section`s, fields, buttons and `ContextMenu`s; the duty forms; the
+  filter, the assignment edit and Add Account; the map editors' sheets; and the pairing
+  screen's progress view): move each behind a shared component with an `.android.tsx` twin
+  when Android starts. (As of 2026-11-30; the Day menu, the flight form, the Layers menu, the
+  Settings rows (`DetailRow`, `SettingsLink`, `MenuRow`) and `ChoicePicker` are already in
+  shared components.)
