@@ -1,7 +1,8 @@
 /**
- * An aircraft's changes, as Settings → Aircraft's rows, an aircraft's page and its meter
- * reading form make them (the web's aircraft info panel: the PUT with only the fields that
- * change). The app's aircraft are bootstrap's, so it's reloaded after each.
+ * An aircraft's changes, as Settings → Aircraft's rows, an aircraft's page, its meter
+ * reading form and its maintenance item form make them (the web's aircraft info panel: the
+ * PUT with only the fields that change). The app's aircraft are bootstrap's, so it's
+ * reloaded after each.
  */
 import { updateAircraft, type Aircraft, type AircraftUpdateRequest } from '@wingbeat/core/api/aircraft';
 import type { Meter } from '@wingbeat/core/maintenance';
@@ -15,13 +16,15 @@ export function useAircraftActions(run: RunAction) {
   const { client } = useAccounts();
   const { reload } = useBootstrap();
 
-  const save = (aircraft: Aircraft, failure: string, body: AircraftUpdateRequest) => run(failure, async () => {
+  /** The change itself, for an action that's already under `run` (confirmDestructive's). */
+  const send = async (aircraft: Aircraft, body: AircraftUpdateRequest) => {
     if (!client) return;
     await updateAircraft(client, aircraft.tail_number, body);
     await reload();
-  });
+  };
+  const save = (aircraft: Aircraft, failure: string, body: AircraftUpdateRequest) => run(failure, () => send(aircraft, body));
   const setShown = (aircraft: Aircraft, shown: boolean) =>
     save(aircraft, shown ? 'Couldn’t show the aircraft' : 'Couldn’t hide the aircraft', { active: shown });
 
-  return { save, setShown };
+  return { send, save, setShown };
 }

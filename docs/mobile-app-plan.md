@@ -2511,9 +2511,9 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| Items and their due status, by hours or months | Phase 11 | a `List` with a status chip (the meanings of the web's `status.ts`), a `Gauge` for hours left | `ListItem`, `LinearProgressIndicator` | `maintenance` |
-| Meter readings (hobbs, tach) | Phase 11 | a `Form`: decimal `TextField`, `DatePicker` | `TextField`, the date picker | `maintenance` (`estimatedMeter`) |
-| Add, edit and delete an item | Phase 11 | a `Form` in a sheet; `SwipeActions` to delete | a long-press menu | `maintenance` |
+| Items and their due status, by hours or months | Done (the aircraft page's Maintenance Schedule section: a status dot in the web's colours, the badge and the due label; no `Gauge` yet) | a `List` with a status chip (the meanings of the web's `status.ts`), a `Gauge` for hours left | `ListItem`, `LinearProgressIndicator` | `maintenance` |
+| Meter readings (hobbs, tach) | Done (`settings/meter-reading.tsx`) | a `Form`: decimal `TextField`, `DatePicker` | `TextField`, the date picker | `maintenance` (`estimatedMeter`) |
+| Add, edit and delete an item | Done (admins: a tap opens `settings/maintenance-item.tsx`, a modal; touch and hold or swipe to delete; Add Maintenance Item at the section's end) | a `Form` in a sheet; `SwipeActions` to delete | a long-press menu | `maintenance` |
 
 **Analytics** (phase 11)
 

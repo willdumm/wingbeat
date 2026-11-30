@@ -13,6 +13,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="aircraft" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="aircraft-info" options={{ title: 'Aircraft' }} />
       <Stack.Screen name="meter-reading" options={{ presentation: 'modal', title: 'Reading' }} />
+      <Stack.Screen name="maintenance-item" options={{ presentation: 'modal', title: 'Maintenance Item' }} />
       <Stack.Screen name="pilots" options={{ title: 'Pilots' }} />
       <Stack.Screen name="pilot" options={{ title: 'Pilot' }} />
       <Stack.Screen name="trackers" options={{ title: 'Trackers' }} />
