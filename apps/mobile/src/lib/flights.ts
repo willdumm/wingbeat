@@ -19,7 +19,7 @@ import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbe
 import type { FilterState } from '@wingbeat/core/filters';
 import { isDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
 import { aircraftLabel } from '@wingbeat/core/format';
-import { fmtTzTime, tzAddDays, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
+import { fmtTzTime, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */
 export type Flight = EffectiveFlight & {
@@ -56,7 +56,10 @@ export interface FlightDay {
   dayKey: string;
   /** "Mon, Oct 3, 2026" */
   title: string;
-  data: FlightRow[];
+  /** The day's flights, newest first. */
+  flights: Flight[];
+  /** Their rows, built when first asked for: only an open day's are (see flightDays). */
+  rows: () => FlightRow[];
   /** A flight has a track, so the day has a map ("Map all"). */
   mappable: boolean;
 }
@@ -65,13 +68,14 @@ export interface FlightDay {
 export interface FlightSection extends FlightDay {
   open: boolean;
   count: number;
+  data: FlightRow[];
 }
 
 /** days as the list shows them, which are open from core's flight-list (filtered: every day). */
 export function flightSections(days: FlightDay[], openDays: OpenDays, filtered: boolean): FlightSection[] {
   return days.map((d) => {
     const open = isDayOpen(openDays, d.dayKey, filtered);
-    return { ...d, open, count: d.data.length, data: open ? d.data : [] };
+    return { ...d, open, count: d.flights.length, data: open ? d.rows() : [] };
   });
 }
 
@@ -116,18 +120,56 @@ export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
   };
 }
 
-/** flights (sorted by start time, as getAll() returns them) as operator days, newest first. */
+/**
+ * flights (sorted by start time, as getAll() returns them) as operator days, newest first.
+ * It runs over every cached flight on the Flights tab's first render, and an Intl call is slow
+ * on Hermes (formatting each flight's day and time took seconds with a few thousand), so each
+ * day's bounds are worked out once (operatorDay), a flight inside them joins it without formatting, and a
+ * day's rows wait until it's open (most days are closed).
+ */
 export function flightDays(tz: string, flights: Flight[], roster: Roster): FlightDay[] {
   const days: FlightDay[] = [];
+  let day: FlightDay | null = null;
+  // The current day's first second, and its newest flight's start: a flight between them is
+  // on it (a later one would mean flights weren't sorted, so its day is looked up).
+  let dayStart = Infinity;
+  let dayTop = -Infinity;
   for (let i = flights.length - 1; i >= 0; i--) {
     const f = flights[i];
-    const dayKey = unixToTzDateStr(tz, f.start_time);
-    let day = days.at(-1);
-    if (day?.dayKey !== dayKey) days.push(day = { dayKey, title: tzLongDateLabel(dayKey), data: [], mappable: false });
-    day.data.push(flightRow(tz, f, roster));
+    if (!day || f.start_time < dayStart || f.start_time > dayTop) {
+      let dayKey;
+      ({ dayKey, start: dayStart } = operatorDay(tz, f.start_time));
+      dayTop = f.start_time;
+      if (day?.dayKey !== dayKey) days.push(day = newDay(tz, roster, dayKey));
+    }
+    day.flights.push(f);
     if (f.points?.length) day.mappable = true;
   }
   return days;
+}
+
+/**
+ * The operator day of an instant and its first second, in two Intl calls: the instant's
+ * offset gives its local midnight, which is the day's start when the offset there is the
+ * same (no DST change between). On a change day, core's tzDayStartUnix works it out.
+ */
+function operatorDay(tz: string, unix: number): { dayKey: string; start: number } {
+  const offset = tzOffsetAt(tz, unix);
+  const local = unix + offset;
+  const dayKey = new Date(local * 1000).toISOString().slice(0, 10);
+  const midnight = unix - (((local % 86400) + 86400) % 86400);
+  if (tzOffsetAt(tz, midnight) === offset) return { dayKey, start: midnight };
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return { dayKey, start: tzDayStartUnix(tz, y, m, d) };
+}
+
+function newDay(tz: string, roster: Roster, dayKey: string): FlightDay {
+  let rows: FlightRow[] | null = null;
+  const day: FlightDay = {
+    dayKey, title: tzLongDateLabel(dayKey), flights: [], mappable: false,
+    rows: () => (rows ??= day.flights.map((f) => flightRow(tz, f, roster))),
+  };
+  return day;
 }
 
 // ── The filter ──

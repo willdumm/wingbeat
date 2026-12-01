@@ -49,9 +49,26 @@ test('days are operator days, newest first', () => {
   // A day with a tracked flight can be mapped.
   flights[1].points = [{ t: JUL1_0800, lat: 57, lon: -152, v: 0, e: 0, c: 0 }];
   const days = flightDays(TZ, flights, roster);
-  expect(days.map((d) => [d.dayKey, d.title, d.data.map((r) => r.id), d.mappable])).toEqual([
+  expect(days.map((d) => [d.dayKey, d.title, d.rows().map((r) => r.id), d.mappable])).toEqual([
     ['2026-07-02', 'Thu, Jul 2, 2026', [3], false],
     ['2026-07-01', 'Wed, Jul 1, 2026', [2, 1], true],
+  ]);
+});
+
+test('days split at the operator midnight, on a DST change too, and unsorted flights still land on their day', () => {
+  // Anchorage springs forward at 02:00 on 2026-03-08: midnight is 09:00 UTC that day.
+  const MAR8 = Date.UTC(2026, 2, 8, 9) / 1000;
+  const at = (id: number, start_time: number) => flight({ id, start_time });
+  const keys = (fs: Flight[]) => flightDays(TZ, fs, roster).map((d) => [d.dayKey, d.flights.map((f) => f.id)]);
+  expect(keys([at(1, MAR8 - 1), at(2, MAR8), at(3, MAR8 + 3 * 3600), at(4, MAR8 + 86400 - 3600 - 1), at(5, MAR8 + 86400 - 3600)])).toEqual([
+    ['2026-03-09', [5]],
+    ['2026-03-08', [4, 3, 2]],
+    ['2026-03-07', [1]],
+  ]);
+  expect(keys([at(1, MAR8 + 3600), at(2, MAR8 - 3600), at(3, MAR8 + 7200)])).toEqual([
+    ['2026-03-08', [3]],
+    ['2026-03-07', [2]],
+    ['2026-03-08', [1]],
   ]);
 });
 
