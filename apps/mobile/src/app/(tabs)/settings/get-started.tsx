@@ -6,7 +6,7 @@
  * General page's Show Setup Checklist brings it back.
  */
 import { useRouter, type Href } from 'expo-router';
-import { Button, Form, Host, HStack, Image, Section, Text } from '@expo/ui/swift-ui';
+import { Button, Form, Host, HStack, Section, Text } from '@expo/ui/swift-ui';
 import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { patchSettings } from '@wingbeat/core/api/settings';
 import { SETUP_GUIDE_ABOUT, setupDismissRequest, type SetupStep, type SetupStepState } from '@wingbeat/core/settings/get-started';
@@ -14,7 +14,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { Placeholder } from '@/lib/placeholder';
-import { useTokens } from '@/lib/theme';
+import { DisclosureChevron } from '@/lib/settings-link';
 import { useBusy } from '@/lib/use-busy';
 import { useSetupSteps } from '@/lib/use-setup-steps';
 
@@ -34,7 +34,6 @@ function stepRoute(step: SetupStep): Href {
 }
 
 export default function GetStartedScreen() {
-  const t = useTokens();
   const router = useRouter();
   const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
@@ -54,7 +53,7 @@ export default function GetStartedScreen() {
         trailing={(
           <HStack spacing={8}>
             <RowTag text={STATE_TAGS[step.state]} />
-            <Image systemName="chevron.right" size={13} color={t['text-faint']} />
+            <DisclosureChevron />
           </HStack>
         )} />
     </Button>

@@ -15,6 +15,7 @@ import { emailAddRequest, pendingEmailDetail } from '@wingbeat/core/settings/acc
 import { DetailRow } from './detail-row';
 import { LoadedRows } from './loaded-rows';
 import { DeleteItem, MenuRow } from './menu-row';
+import { BODY } from './text-styles';
 import { useTokens } from './theme';
 import { confirmDestructive, type RunAction } from './use-busy';
 import type { Loaded } from './use-loaded';
@@ -72,7 +73,7 @@ export function EmailSection({ tz, loaded, what, ops, run, busy }: {
           {d.emails.map(emailRow)}
           {d.pending_emails.map((p) => (
             <DetailRow key={p.email} title={p.email} detail={pendingEmailDetail(tz, p)}
-              trailing={<Image systemName="envelope.badge" color={t['text-faint']} />} />
+              trailing={<Image systemName="envelope.badge" modifiers={[BODY]} color={t['text-faint']} />} />
           ))}
         </>
       )}</LoadedRows>

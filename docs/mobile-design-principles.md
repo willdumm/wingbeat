@@ -161,6 +161,13 @@ Things that cost a device run each to learn:
 - Glass button styles need iOS 26.
 - A SwiftUI `Picker` in `navigationLink` style needs a SwiftUI navigation stack; the app's
   stacks are React Navigation's, so long lists use the `menu` style.
+- `@expo/ui`'s `Image` draws a symbol at a fixed 24 pt when given no `size` or `font`
+  modifier, which is too big beside a list row's 17 pt text ("the settings page doesn't look
+  very native because all the icons are too big", the user, 2026-11-30). In a row, give a
+  symbol to `Label`'s `systemImage` (the list sizes it and the button's tint colors it), or a
+  `font` with a `textStyle` (`BODY` in `text-styles.ts`). A row that opens a page ends in
+  `DisclosureChevron` (`settings-link.tsx`), which `NavigationLink` would draw if we could use
+  one.
 
 ## 7. Known debt (things that break these rules today)
 
