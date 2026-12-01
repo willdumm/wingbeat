@@ -352,6 +352,34 @@ export function dashboardStyles(): string {
 
     .flight-meta span { display: flex; align-items: center; gap: 0.25rem; }
 
+    /* A month over its days (core's flight-list): the newest open, older ones closed. */
+    .flight-month-heading {
+      padding: 0.65rem 0.75rem 0.65rem 0.65rem;
+      font-size: 0.95rem;
+      font-weight: 700;
+      color: var(--text-primary);
+      border-bottom: 1px solid var(--border-subtle);
+      background: var(--surface-1);
+      display: flex;
+      align-items: center;
+      gap: 0.4rem;
+      cursor: pointer;
+      user-select: none;
+      transition: background var(--duration-fast);
+    }
+
+    .flight-month-heading:hover { background: var(--surface-hover); }
+
+    .month-label { flex: 1; }
+
+    .month-summary {
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--text-muted);
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+    }
+
     .flight-day-heading {
       padding: 0.55rem 0.75rem 0.55rem 0.65rem;
       font-size: 0.85rem;

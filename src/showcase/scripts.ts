@@ -394,32 +394,20 @@ function showcaseDriverScript(): string {
         endMarkers = placeEndMarkers(map, dayEndInfos);
       });
 
-      // The last two weeks, grouped by day; the two most recent days start expanded.
+      // The last two weeks, grouped by month and day; the newest month starts open.
       const list = root.getElementById('flight-list');
       const recent = ALL_FLIGHTS.filter(f => f.start_time >= localMidnight(13));
-      const groups = groupFlightsByDay(recent);
-      groups.forEach((group, gi) => {
-        const chrono = [...group.flights].reverse();
-        let expanded = gi < 2;
-        const { heading, chevron } = buildFlightDayHeading(group, {
-          expanded,
-          onMapAll: () => { showDay(chrono); sidebar.classList.remove('open'); },
-        });
-        const body = document.createElement('div');
-        body.className = 'day-flights-body';
-        if (!expanded) body.style.display = 'none';
-        for (const f of group.flights) {
+      let openState = NOTHING_OPEN;
+      appendFlightMonths(list, recent, {
+        filtered: false,
+        getOpen: () => openState,
+        setOpen: (state) => { openState = state; },
+        buildItem: (f) => {
           const el = buildFlightItem(f, { active: false, hasAircraft: true, hasPilots: true });
           el.addEventListener('click', () => { showFlight(f, el); sidebar.classList.remove('open'); });
-          body.appendChild(el);
-        }
-        heading.addEventListener('click', () => {
-          expanded = !expanded;
-          body.style.display = expanded ? '' : 'none';
-          chevron.setAttribute('data-open', expanded ? 'true' : 'false');
-        });
-        list.appendChild(heading);
-        list.appendChild(body);
+          return el;
+        },
+        onMapAll: (group, chrono) => { showDay(chrono); sidebar.classList.remove('open'); },
       });
 
       // Open on every in-progress flight, like the dashboard's default view.

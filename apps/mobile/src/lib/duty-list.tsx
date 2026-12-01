@@ -6,7 +6,7 @@
  * whose flight is gone and warnings (the web's red rows). For an admin, a day's heading or an
  * Upcoming row opens the day form (onDay), and Change or Set by the default duty's line under
  * the month opens the default duty form. Pull to refresh. Like the flight
- * list, dense custom rows in React Native (docs/mobile-design-principles.md, 1).
+ * list, custom rows in React Native (docs/mobile-design-principles.md, 1).
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';

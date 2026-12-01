@@ -1,7 +1,7 @@
-import { NO_OPEN_DAYS, withDayOpen } from '@wingbeat/core/flight-list';
+import { NOTHING_OPEN, withDayOpen, withMonthsShown } from '@wingbeat/core/flight-list';
 import type { FlightCorrection, FlightEdit } from '@wingbeat/core/flight-edits';
 import {
-  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightRow, flightSections, flightTrack,
+  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightMonths, flightRow, flightSections, flightTrack,
   customDateRange, presetDateRange, toggled, type Flight,
 } from '@/lib/flights';
 
@@ -21,7 +21,7 @@ const edit = (over: Partial<FlightEdit>): FlightEdit => ({
 
 test('a row: zoned time, duration, route, assignment and remarks, as the dashboard shows them', () => {
   expect(flightRow(TZ, flight({}), roster)).toEqual({
-    id: 1, time: '08:00 AKDT', timesEdited: false, duration: '(1.2 hr)', route: 'Kodiak → Larsen Bay',
+    id: 1, time: '08:00 AKDT', timesEdited: false, duration: '1.2 hr', route: 'Kodiak → Larsen Bay',
     routeEdited: false, manual: false, removed: false, assignment: 'N123AB · Jane Pilot', remarks: [],
   });
   const corrected = flight({
@@ -72,12 +72,19 @@ test('days split at the operator midnight, on a DST change too, and unsorted fli
   ]);
 });
 
-test('sections: a closed day has no rows but keeps its count; filtered, every day is open', () => {
-  const days = flightDays(TZ, [flight({ id: 2, start_time: JUL1_0800 + 86400 }), flight({ id: 1 })], roster);
-  const openDays = withDayOpen(NO_OPEN_DAYS, days[0].dayKey, true);
-  const sections = flightSections(days, openDays, false);
-  expect(sections.map((s) => [s.open, s.count, s.data.length])).toEqual([[true, 1, 1], [false, 1, 0]]);
-  expect(flightSections(days, openDays, true).map((s) => s.data.length)).toEqual([1, 1]);
+test('sections: months with their days and the open days’ flights; a closed month has none; filtered, everything is open', () => {
+  const DAY = 86400;
+  const at = (id: number, start_time: number) => flight({ id, start_time, end_time: start_time + 4320 });
+  const fs = [at(1, JUL1_0800 - DAY), at(2, JUL1_0800), at(3, JUL1_0800 + DAY)];
+  const months = flightMonths(flightDays(TZ, fs, roster));
+  expect(months.map((m) => [m.monthKey, m.title, m.summary, m.days.length])).toEqual([
+    ['2026-07', 'July 2026', '2 flights · 2.4 hr', 2],
+    ['2026-06', 'June 2026', '1 flight · 1.2 hr', 1],
+  ]);
+  const state = withDayOpen(withMonthsShown(NOTHING_OPEN, months.map((m) => m.monthKey)), '2026-07-01', false);
+  const shape = (filtered: boolean) => flightSections(months, state, filtered).map((s) => [s.open, s.data.map((i) => i.key)]);
+  expect(shape(false)).toEqual([[true, ['day:2026-07-02', '3', 'day:2026-07-01']], [false, []]]);
+  expect(shape(true)).toEqual([[true, ['day:2026-07-02', '3', 'day:2026-07-01', '2']], [true, ['day:2026-06-30', '1']]]);
 });
 
 test('date presets count back from the operator day, today included', () => {

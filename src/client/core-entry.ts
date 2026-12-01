@@ -172,10 +172,16 @@ Object.assign(globalThis, {
   flightMatchesFilters: (flight: Parameters<typeof filters.matchesFlight>[1], state: FilterState) =>
     filters.matchesFlight(tz(), flight, state),
   isFilterSet: filters.isFilterSet,
-  // ── flight-list: which days the flight list shows open ──
-  NO_OPEN_DAYS: flightList.NO_OPEN_DAYS,
-  withDaysShown: flightList.withDaysShown,
+  // ── flight-list: the flight list's months and which months and days it shows open ──
+  NOTHING_OPEN: flightList.NOTHING_OPEN,
+  monthKeyOf: flightList.monthKeyOf,
+  monthTitle: flightList.monthTitle,
+  monthSummary: flightList.monthSummary,
+  withMonthsShown: flightList.withMonthsShown,
+  withMonthOpen: flightList.withMonthOpen,
   withDayOpen: flightList.withDayOpen,
+  withDayShown: flightList.withDayShown,
+  isMonthOpen: flightList.isMonthOpen,
   isDayOpen: flightList.isDayOpen,
   // ── live: the status cards' and Live view's rules (the threshold is the server's) ──
   trackerLiveData: live.trackerLiveData,

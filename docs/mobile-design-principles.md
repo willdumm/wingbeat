@@ -19,8 +19,20 @@ with the date and, where the user made it, their words.
   The flight detail's sheet covers the tab bar, because sheets do ("it would be fine if it
   covered the tab bar"), and a hand-built RN bottom panel was rejected for the native sheet.
 - React Native views are for what has no system equivalent: the map, its markers and some
-  floating chrome over it (the day banner), and dense custom rows (the flight list, see 4).
-  The status card was RN and looked hand-built; it's SwiftUI now (see 5).
+  floating chrome over it (the day banner), and long lists of custom rows (the flight list,
+  the duty log). The status card was RN and looked hand-built; it's SwiftUI now (see 5).
+- A long list in RN still looks like the platform's list (2026-12-01): "I also want a list
+  that looks more native", "Right now all the content is squeezed to the left half of the
+  screen" (the user). The flight list is drawn as a plain iOS `List`: full-width rows on the
+  list's surface, hairline separators inset to the content, the leading edge for what's read
+  first (the time), the trailing edge for a value (the duration), sticky month headings over
+  plain day headings, and text sizes from the system's (17 pt body, 15 pt secondary). It stays
+  RN rather than a SwiftUI `List` because a history is thousands of rows that `SectionList`
+  mounts a screenful at a time, while `@expo/ui` mounts every child it's given.
+- No SwiftUI `Host` per row or heading in a long list: each is a hosting controller, and a
+  list's worth of them (an `SFIcon` in every day heading) froze the Flights tab for seconds on
+  its first visit. Draw a list's chevrons and check marks with `react-native-svg`. Android: the
+  same RN list, which is how a Compose `LazyColumn` of `ListItem`s looks.
 - Before writing a control, check `@expo/ui` for it in the installed version
   (`apps/mobile/node_modules/@expo/ui/build/{universal,swift-ui,jetpack-compose}/`) and the
   docs (docs.expo.dev, SDK 58), not memory: it grows every SDK.

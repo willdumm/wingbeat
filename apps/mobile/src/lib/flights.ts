@@ -17,7 +17,7 @@ import {
 } from '@wingbeat/core/flight-edits';
 import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import type { FilterState } from '@wingbeat/core/filters';
-import { isDayOpen, type OpenDays } from '@wingbeat/core/flight-list';
+import { isDayOpen, isMonthOpen, monthKeyOf, monthSummary, monthTitle, type ListOpenState } from '@wingbeat/core/flight-list';
 import { aircraftLabel } from '@wingbeat/core/format';
 import { fmtTzTime, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
 
@@ -39,7 +39,7 @@ export interface FlightRow {
   time: string;
   /** The departure or arrival was corrected (the web's †). */
   timesEdited: boolean;
-  /** "(1.2 hr)"; null while the flight is in progress. */
+  /** "1.2 hr"; null while the flight is in progress. */
   duration: string | null;
   /** "Kodiak → Larsen Bay"; null when the flight has neither label and isn't manual. */
   route: string | null;
@@ -64,18 +64,53 @@ export interface FlightDay {
   mappable: boolean;
 }
 
-/** A day as the list shows it: closed, it has no rows, and count keeps its flight count for the heading. */
-export interface FlightSection extends FlightDay {
-  open: boolean;
-  count: number;
-  data: FlightRow[];
+/** A month of days, newest first, for its heading: "November 2026" and "42 flights · 63.4 hr". */
+export interface FlightMonth {
+  monthKey: string;
+  title: string;
+  summary: string;
+  days: FlightDay[];
 }
 
-/** days as the list shows them, which are open from core's flight-list (filtered: every day). */
-export function flightSections(days: FlightDay[], openDays: OpenDays, filtered: boolean): FlightSection[] {
-  return days.map((d) => {
-    const open = isDayOpen(openDays, d.dayKey, filtered);
-    return { ...d, open, count: d.flights.length, data: open ? d.rows() : [] };
+/** days (newest first) grouped by month, as core's flight-list names and sums them. */
+export function flightMonths(days: FlightDay[]): FlightMonth[] {
+  const months: FlightMonth[] = [];
+  for (const day of days) {
+    const monthKey = monthKeyOf(day.dayKey);
+    const month = months[months.length - 1];
+    if (month?.monthKey === monthKey) month.days.push(day);
+    else months.push({ monthKey, title: monthTitle(monthKey), summary: '', days: [day] });
+  }
+  for (const m of months) m.summary = monthSummary(m.days.flatMap((d) => d.flights));
+  return months;
+}
+
+/** One entry under a month's heading: a day's heading, or one of its flights (last: the day's last). */
+export type FlightListItem =
+  | { kind: 'day'; key: string; day: FlightDay; open: boolean }
+  | { kind: 'flight'; key: string; row: FlightRow; last: boolean };
+
+/** A month as the list shows it: closed, it has no entries; open, its days, and the open days' flights. */
+export interface FlightSection extends FlightMonth {
+  open: boolean;
+  data: FlightListItem[];
+}
+
+/** months as the list shows them, which are open from core's flight-list (filtered: everything). */
+export function flightSections(months: FlightMonth[], state: ListOpenState, filtered: boolean): FlightSection[] {
+  return months.map((m) => {
+    const open = isMonthOpen(state, m.monthKey, filtered);
+    const data: FlightListItem[] = [];
+    if (open) {
+      for (const day of m.days) {
+        const dayOpen = isDayOpen(state, day.dayKey, filtered);
+        data.push({ kind: 'day', key: 'day:' + day.dayKey, day, open: dayOpen });
+        if (!dayOpen) continue;
+        const rows = day.rows();
+        rows.forEach((row, i) => data.push({ kind: 'flight', key: String(row.id), row, last: i === rows.length - 1 }));
+      }
+    }
+    return { ...m, open, data };
   });
 }
 
@@ -110,7 +145,7 @@ export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
     id: f.id,
     time: fmtTzTime(tz, f.start_time),
     timesEdited: flightFieldEdited(f, 'start_time') || flightFieldEdited(f, 'end_time'),
-    duration: f.end_time ? '(' + flightHours(f) + ')' : null,
+    duration: flightHours(f),
     route: route(f),
     routeEdited: flightFieldEdited(f, 'origin_label') || flightFieldEdited(f, 'destination_label'),
     manual: !!f.edit?.manual,
