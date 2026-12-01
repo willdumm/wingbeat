@@ -5,7 +5,7 @@
  * across the full width, as a plain iOS list draws one: the time and zone at the leading edge,
  * the route with the assignment and remarks under it, the duration at the trailing edge. A tap
  * on a month's or a day's heading opens or closes it; which are open is core's flight-list (the
- * newest month at first, an open month's days unless closed, everything while filtered).
+ * newest three days and their months at first, everything while filtered).
  * A corrected time or label has the web's †; a manual flight its "Manual" chip, a removed one
  * its "Removed" chip. Pull to refresh; with no flights, the empty state fills the screen.
  *
@@ -17,7 +17,7 @@ import { useMemo, useState, type ReactElement } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle, Path } from 'react-native-svg';
 import { plural } from '@wingbeat/core/format';
-import { NOTHING_OPEN, isDayOpen, isMonthOpen, withDayOpen, withMonthOpen, withMonthsShown, type ListOpenState } from '@wingbeat/core/flight-list';
+import { NOTHING_OPEN, isDayOpen, isMonthOpen, withDayOpen, withDaysShown, withMonthOpen, type ListOpenState } from '@wingbeat/core/flight-list';
 import { flightMonths, flightSections, type FlightDay, type FlightRow } from './flights';
 import { px, useTokens } from './theme';
 
@@ -127,12 +127,12 @@ export function FlightRowView({ row, select, last, onPress }: { row: FlightRow; 
   );
 }
 
-/** What the list shows open (core's flight-list), as of months (newest first), and its changes. */
-function useOpenState(monthKeys: string[]): [ListOpenState, (change: (s: ListOpenState) => ListOpenState) => void] {
+/** What the list shows open (core's flight-list), as of days (newest first), and its changes. */
+function useOpenState(dayKeys: string[]): [ListOpenState, (change: (s: ListOpenState) => ListOpenState) => void] {
   const [state, setState] = useState(NOTHING_OPEN);
-  const shown = withMonthsShown(state, monthKeys);
+  const shown = withDaysShown(state, dayKeys);
   // Updated while rendering (React's "storing information from previous renders"): an
-  // effect would draw a new month closed for a frame first. shown is state itself once
+  // effect would draw a new day closed for a frame first. shown is state itself once
   // nothing is new, so this settles.
   if (shown !== state) setState(shown);
   return [shown, setState];
@@ -172,36 +172,40 @@ function MonthHeading({ title, summary, open, filtered, onToggle }: { title: str
       accessibilityRole="button" accessibilityLabel={title + ', ' + summary} accessibilityState={{ expanded: open, disabled: filtered }}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']),
-        paddingTop: px(t['space-4']), paddingBottom: px(t['space-2']), paddingHorizontal: px(t['space-4']),
-        backgroundColor: pressed ? t['surface-2'] : t['bg-base'],
+        paddingTop: px(t['space-5']), paddingBottom: px(t['space-3']), paddingHorizontal: px(t['space-4']),
+        backgroundColor: pressed ? t['surface-hover'] : t['surface-1'],
         borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t['border'],
       })}>
       {!filtered && <Chevron open={open} size={14} color={t['accent']} />}
-      <Text style={{ flex: 1, fontSize: 20, fontWeight: '700', color: t['text-primary'] }}>{title}</Text>
+      <Text style={{ flex: 1, fontSize: 22, fontWeight: '700', color: t['text-primary'] }}>{title}</Text>
       <Text style={{ fontSize: 15, color: t['text-muted'], fontVariant: ['tabular-nums'] }}>{summary}</Text>
     </Pressable>
   );
 }
 
-function DayHeading({ day, open, filtered, onToggle, onMap }: { day: FlightDay; open: boolean; filtered: boolean; onToggle: () => void; onMap: (() => void) | null }) {
+/** first: the month's first day, under the month heading's hairline, so it draws none above. */
+function DayHeading({ day, open, first, filtered, onToggle, onMap }: { day: FlightDay; open: boolean; first: boolean; filtered: boolean; onToggle: () => void; onMap: (() => void) | null }) {
   const t = useTokens();
   const count = plural(day.flights.length, 'flight', 'flights');
   return (
+    // A band of the list's background between hairlines, as a plain iOS list's section header,
+    // so each day stands apart from the rows around it.
     <View style={{
-      flexDirection: 'row', alignItems: 'center', gap: px(t['space-3']), backgroundColor: t['surface-1'],
-      paddingTop: px(t['space-4']), paddingBottom: px(t['space-1']), paddingHorizontal: px(t['space-4']),
+      flexDirection: 'row', alignItems: 'center', gap: px(t['space-3']), backgroundColor: t['surface-2'],
+      paddingVertical: px(t['space-2']), paddingHorizontal: px(t['space-4']),
+      borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t['border'],
     }}>
       <Pressable onPress={onToggle} disabled={filtered} hitSlop={8}
         accessibilityRole="button" accessibilityLabel={day.title + ', ' + count} accessibilityState={{ expanded: open, disabled: filtered }}
         style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']), opacity: pressed ? 0.5 : 1 })}>
-        {!filtered && <Chevron open={open} size={11} color={t['text-muted']} />}
-        <Text style={{ fontSize: 15, fontWeight: '600', color: t['text-secondary'] }}>{day.title}</Text>
+        {!filtered && <Chevron open={open} size={11} color={t['text-secondary']} />}
+        <Text style={{ fontSize: 15, fontWeight: '600', color: t['text-primary'] }}>{day.title}</Text>
         <Text style={{ fontSize: 15, color: t['text-muted'] }}>{count}</Text>
       </Pressable>
       {onMap && (
         <Pressable onPress={onMap} accessibilityRole="button" accessibilityLabel={'Map all of ' + day.title} hitSlop={8}
           style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
-          <Text style={{ fontSize: 15, color: t['accent'] }}>Map all</Text>
+          <Text style={{ fontSize: 15, fontWeight: '600', color: t['accent'] }}>Map all</Text>
         </Pressable>
       )}
     </View>
@@ -228,7 +232,7 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
   const t = useTokens();
   const [refreshing, setRefreshing] = useState(false);
   const months = useMemo(() => flightMonths(days), [days]);
-  const [open, change] = useOpenState(useMemo(() => months.map((m) => m.monthKey), [months]));
+  const [open, change] = useOpenState(useMemo(() => days.map((d) => d.dayKey), [days]));
   const sections = useMemo(() => flightSections(months, open, filtered), [months, open, filtered]);
   const refresh = () => {
     setRefreshing(true);
@@ -257,8 +261,8 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
       )}
       // The rows read selection, which the sections don't change with.
       extraData={selection}
-      renderItem={({ item }) => item.kind === 'day' ? (
-        <DayHeading day={item.day} open={item.open} filtered={filtered}
+      renderItem={({ item, index }) => item.kind === 'day' ? (
+        <DayHeading day={item.day} open={item.open} first={index === 0} filtered={filtered}
           onToggle={() => change((s) => withDayOpen(s, item.day.dayKey, !isDayOpen(s, item.day.dayKey, false)))}
           onMap={item.day.mappable && !selection ? () => onMapDay(item.day.dayKey) : null} />
       ) : selection

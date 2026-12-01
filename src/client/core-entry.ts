@@ -177,7 +177,7 @@ Object.assign(globalThis, {
   monthKeyOf: flightList.monthKeyOf,
   monthTitle: flightList.monthTitle,
   monthSummary: flightList.monthSummary,
-  withMonthsShown: flightList.withMonthsShown,
+  withDaysShown: flightList.withDaysShown,
   withMonthOpen: flightList.withMonthOpen,
   withDayOpen: flightList.withDayOpen,
   withDayShown: flightList.withDayShown,

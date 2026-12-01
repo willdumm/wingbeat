@@ -26,7 +26,8 @@ with the date and, where the user made it, their words.
   screen" (the user). The flight list is drawn as a plain iOS `List`: full-width rows on the
   list's surface, hairline separators inset to the content, the leading edge for what's read
   first (the time), the trailing edge for a value (the duration), sticky month headings over
-  plain day headings, and text sizes from the system's (17 pt body, 15 pt secondary). It stays
+  day headings in a gray band between hairlines (a plain list's section headers; "better
+  visual separation of the day headers", the user), and text sizes from the system's (17 pt body, 15 pt secondary). It stays
   RN rather than a SwiftUI `List` because a history is thousands of rows that `SectionList`
   mounts a screenful at a time, while `@expo/ui` mounts every child it's given.
 - No SwiftUI `Host` per row or heading in a long list (see "Icons in long lists", 6).

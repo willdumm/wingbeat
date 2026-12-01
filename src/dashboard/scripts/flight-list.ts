@@ -170,8 +170,9 @@ export function dashboardScriptsFlightListRender(): string {
     // every month and day is open and the headings don't toggle. A closed month's days are
     // built when it's first opened. onMapAll(group, chronoFlights) maps a day's flights.
     function appendFlightMonths(list, flights, { filtered, getOpen, setOpen, buildItem, onMapAll }) {
-      const months = groupDaysByMonth(groupFlightsByDay(flights));
-      setOpen(withMonthsShown(getOpen(), months.map(m => m.monthKey)));
+      const dayGroups = groupFlightsByDay(flights);
+      const months = groupDaysByMonth(dayGroups);
+      setOpen(withDaysShown(getOpen(), dayGroups.map(g => g.dayKey)));
 
       const buildDay = (group, into) => {
         const expanded = isDayOpen(getOpen(), group.dayKey, filtered);

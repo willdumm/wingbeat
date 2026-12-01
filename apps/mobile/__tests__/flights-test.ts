@@ -1,4 +1,4 @@
-import { NOTHING_OPEN, withDayOpen, withMonthsShown } from '@wingbeat/core/flight-list';
+import { NOTHING_OPEN, withDayOpen, withDaysShown } from '@wingbeat/core/flight-list';
 import type { FlightCorrection, FlightEdit } from '@wingbeat/core/flight-edits';
 import {
   assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightMonths, flightRow, flightSections, flightTrack,
@@ -81,9 +81,10 @@ test('sections: months with their days and the open days’ flights; a closed mo
     ['2026-07', 'July 2026', '2 flights · 2.4 hr', 2],
     ['2026-06', 'June 2026', '1 flight · 1.2 hr', 1],
   ]);
-  const state = withDayOpen(withMonthsShown(NOTHING_OPEN, months.map((m) => m.monthKey)), '2026-07-01', false);
+  const state = withDayOpen(withDaysShown(NOTHING_OPEN, ['2026-07-02', '2026-07-01', '2026-06-30']), '2026-07-01', false);
   const shape = (filtered: boolean) => flightSections(months, state, filtered).map((s) => [s.open, s.data.map((i) => i.key)]);
-  expect(shape(false)).toEqual([[true, ['day:2026-07-02', '3', 'day:2026-07-01']], [false, []]]);
+  expect(shape(false)).toEqual([[true, ['day:2026-07-02', '3', 'day:2026-07-01']], [true, ['day:2026-06-30', '1']]]);
+  expect(flightSections(months, withDaysShown(NOTHING_OPEN, ['2026-07-02']), false).map((s) => s.open)).toEqual([true, false]);
   expect(shape(true)).toEqual([[true, ['day:2026-07-02', '3', 'day:2026-07-01', '2']], [true, ['day:2026-06-30', '1']]]);
 });
 

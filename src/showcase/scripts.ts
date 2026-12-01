@@ -394,7 +394,7 @@ function showcaseDriverScript(): string {
         endMarkers = placeEndMarkers(map, dayEndInfos);
       });
 
-      // The last two weeks, grouped by month and day; the newest month starts open.
+      // The last two weeks, grouped by month and day; the newest three days start open.
       const list = root.getElementById('flight-list');
       const recent = ALL_FLIGHTS.filter(f => f.start_time >= localMidnight(13));
       let openState = NOTHING_OPEN;
