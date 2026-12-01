@@ -29,10 +29,8 @@ with the date and, where the user made it, their words.
   plain day headings, and text sizes from the system's (17 pt body, 15 pt secondary). It stays
   RN rather than a SwiftUI `List` because a history is thousands of rows that `SectionList`
   mounts a screenful at a time, while `@expo/ui` mounts every child it's given.
-- No SwiftUI `Host` per row or heading in a long list: each is a hosting controller, and a
-  list's worth of them (an `SFIcon` in every day heading) froze the Flights tab for seconds on
-  its first visit. Draw a list's chevrons and check marks with `react-native-svg`. Android: the
-  same RN list, which is how a Compose `LazyColumn` of `ListItem`s looks.
+- No SwiftUI `Host` per row or heading in a long list (see "Icons in long lists", 6).
+  Android: the same RN list, which is how a Compose `LazyColumn` of `ListItem`s looks.
 - Before writing a control, check `@expo/ui` for it in the installed version
   (`apps/mobile/node_modules/@expo/ui/build/{universal,swift-ui,jetpack-compose}/`) and the
   docs (docs.expo.dev, SDK 58), not memory: it grows every SDK.
@@ -180,6 +178,39 @@ Things that cost a device run each to learn:
   `font` with a `textStyle` (`BODY` in `text-styles.ts`). A row that opens a page ends in
   `DisclosureChevron` (`settings-link.tsx`), which `NavigationLink` would draw if we could use
   one.
+
+### Icons in long lists (2026-12-01)
+
+The Flights tab froze for seconds on its first visit after each launch. The cause: every
+flight-list day heading had up to two `SFIcon`s (a chevron and "Map all"'s map), and each
+`SFIcon` is a SwiftUI `Host`, that is a UIKit hosting controller with its own SwiftUI view
+tree. A long history is hundreds of days, and `SectionList`'s default window (21 screens)
+mounted hundreds of headings, so hundreds of hosting controllers, in one go. An update with
+the icons removed fixed it on the device ("that did fix the problem!", the user). The icons
+also never showed in the list (the user), likely because a `matchContents` host sizes itself
+in a second layout pass (`SFIcon` now has a fixed square host).
+
+When a list (or anything repeated many times: rows, headings, cells, markers) needs an icon:
+
+- **Draw it with `react-native-svg`** (an `Svg` with a `Path` or `Circle`), as the flight
+  list's `Chevron` and `CheckCircle` do (`flight-list.tsx`). Those are plain native views,
+  cheap to mount, recycled with the list, and the same on Android. For an SF Symbol's look,
+  copy its shape as a path; colors come from `useTokens()`.
+- **Or one `Host` for the whole list**, not one per row: a SwiftUI `List`/`Form` whose rows
+  use `Label(systemImage:)` or `Image`, as Settings does. Only for a short list (tens of rows):
+  `@expo/ui` mounts every child it's given, with no windowing.
+- **A native image view for symbols** (`expo-symbols`' `SymbolView`, or `expo-image` with an
+  `sf:` source) is a UIImageView, not a hosting controller, so it's fine per row too, but it
+  adds a native module: it needs a new store build (the fingerprint changes), so plan it with
+  one.
+- **`SFIcon` only for a handful on screen** (map tools' neighbours, a screen's header, a
+  form's few rows), never in `renderItem` or `renderSectionHeader`.
+- Keep a long `SectionList`/`FlatList` windowed small (`windowSize={5}`,
+  `initialNumToRender` about a screenful), and group it (months over days) so closed groups
+  mount nothing.
+
+To check a list after adding something to its rows: open the tab cold (kill the app first)
+with a long history (the seahawkair account) and see that the first frame isn't held up.
 
 ## 7. Known debt (things that break these rules today)
 

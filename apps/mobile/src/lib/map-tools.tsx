@@ -28,8 +28,10 @@ export type MapTool = {
  * An SF Symbol, for inside a Pressable (which takes the touch, not SwiftUI). Android has no
  * SF Symbols (iOS only for now), so it shows fallback.
  *
- * Each one is a SwiftUI host, which is costly to mount, so a list shouldn't mount hundreds
- * (the flight list's day headings: see its windowSize). The host has a fixed square a little
+ * Each one is a SwiftUI host (a hosting controller), which is costly to mount: never put one
+ * in a list's rows or headings. Two per flight-list day heading froze the Flights tab for
+ * seconds on its first visit; see "Icons in long lists" in docs/mobile-design-principles.md
+ * (6) for what to use there instead. The host has a fixed square a little
  * larger than the symbol's point size (wide symbols overhang it), with the symbol centred, not
  * matchContents: a matchContents host sends its measured size back to React Native, a
  * second layout pass for every icon.
