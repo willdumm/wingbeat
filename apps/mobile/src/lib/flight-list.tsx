@@ -152,6 +152,12 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
       contentContainerStyle={days.length ? undefined : { flexGrow: 1 }}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
       stickySectionHeadersEnabled
+      // A long history is hundreds of closed days, each heading a sticky header with up to two
+      // SwiftUI hosts (SFIcon). The default window (21 screens) mounted them all on the first
+      // visit, a freeze of seconds; 5 screens mounts about a quarter, and fills the first
+      // screen in one pass.
+      windowSize={5}
+      initialNumToRender={20}
       ListHeaderComponent={!days.length ? undefined : selection ? <SelectionBar selection={selection} /> : notice ? (
         <Text style={{ fontSize: 13, color: t['text-muted'], textAlign: 'center', paddingBottom: px(t['space-2']) }}>{notice}</Text>
       ) : undefined}

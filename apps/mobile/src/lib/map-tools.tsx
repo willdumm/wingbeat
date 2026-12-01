@@ -27,10 +27,17 @@ export type MapTool = {
 /**
  * An SF Symbol, for inside a Pressable (which takes the touch, not SwiftUI). Android has no
  * SF Symbols (iOS only for now), so it shows fallback.
+ *
+ * Each one is a SwiftUI host, which is costly to mount, so a list shouldn't mount hundreds
+ * (the flight list's day headings: see its windowSize). The host has a fixed square a little
+ * larger than the symbol's point size (wide symbols overhang it), with the symbol centred, not
+ * matchContents: a matchContents host sends its measured size back to React Native, a
+ * second layout pass for every icon.
  */
 export function SFIcon({ name, fallback, size, color }: { name: SFSymbol; fallback: string; size: number; color: string }) {
+  const box = Math.ceil(size * 1.25);
   return Platform.OS === 'ios' ? (
-    <Host matchContents pointerEvents="none">
+    <Host alignment="center" style={{ width: box, height: box }} pointerEvents="none">
       <Image systemName={name} size={size} color={color} />
     </Host>
   ) : (
