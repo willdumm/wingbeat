@@ -61,7 +61,7 @@ export function dashboardScriptsState(): string {
     let dailyEndMarkers = [];   // refreshed on zoom; kept separate from dailyLayers
     let currentDayEndInfos = null; // non-null while a day view is active
     let activePointLabels = [];
-    let dayOpenState = NOTHING_OPEN; // the flight list's open months and days (core's flight-list)
+    let listOpenState = NOTHING_OPEN; // the flight list's open months and days (core's flight-list)
     let lastUserInteractionTime = 0; // ms; updated on manual pan/zoom or flight click
     let lastMapInputTime = 0; // ms; last touch/mouse/wheel input on the map or its controls
 

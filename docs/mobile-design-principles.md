@@ -23,13 +23,14 @@ with the date and, where the user made it, their words.
   the duty log). The status card was RN and looked hand-built; it's SwiftUI now (see 5).
 - A long list in RN still looks like the platform's list (2026-12-01): "I also want a list
   that looks more native", "Right now all the content is squeezed to the left half of the
-  screen" (the user). The flight list is drawn as a plain iOS `List`: full-width rows on the
-  list's surface, hairline separators inset to the content, the leading edge for what's read
-  first (the time), the trailing edge for a value (the duration), sticky month headings over
-  day headings in a gray band between hairlines (a plain list's section headers; "better
-  visual separation of the day headers", the user), and text sizes from the system's (17 pt body, 15 pt secondary). It stays
-  RN rather than a SwiftUI `List` because a history is thousands of rows that `SectionList`
-  mounts a screenful at a time, while `@expo/ui` mounts every child it's given.
+  screen" (the user). The flight list is drawn like a plain iOS `List`: full-width rows on
+  the list's surface, hairline separators inset to the content, the leading edge for what's
+  read first (the time), the trailing edge for a value (the duration), sticky month headings
+  over day headings in a gray band between hairlines (a plain list's section headers;
+  "better visual separation of the day headers", the user), and text sizes from the
+  system's (17 pt body, 15 pt secondary). It stays RN rather than a SwiftUI `List` because a
+  history is thousands of rows that `SectionList` mounts a screenful at a time, while
+  `@expo/ui` mounts every child it's given.
 - No SwiftUI `Host` per row or heading in a long list (see "Icons in long lists", 6).
   Android: the same RN list, which is how a Compose `LazyColumn` of `ListItem`s looks.
 - Before writing a control, check `@expo/ui` for it in the installed version
@@ -177,8 +178,8 @@ Things that cost a device run each to learn:
   very native because all the icons are too big", the user, 2026-11-30). In a row, give a
   symbol to `Label`'s `systemImage` (the list sizes it and the button's tint colors it), or a
   `font` with a `textStyle` (`BODY` in `text-styles.ts`). A row that opens a page ends in
-  `DisclosureChevron` (`settings-link.tsx`), which `NavigationLink` would draw if we could use
-  one.
+  `DisclosureChevron` (`disclosure-chevron.tsx`), which `NavigationLink` would draw if we
+  could use one.
 
 ### Icons in long lists (2026-12-01)
 
@@ -194,7 +195,8 @@ in a second layout pass (`SFIcon` now has a fixed square host).
 When a list (or anything repeated many times: rows, headings, cells, markers) needs an icon:
 
 - **Draw it with `react-native-svg`** (an `Svg` with a `Path` or `Circle`), as the flight
-  list's `Chevron` and `CheckCircle` do (`flight-list.tsx`). Those are plain native views,
+  list's `Chevron` and `CheckCircle` (`flight-list.tsx`) and the duty log's warning triangle
+  (`duty-list.tsx`) do. Those are plain native views,
   cheap to mount, recycled with the list, and the same on Android. For an SF Symbol's look,
   copy its shape as a path; colors come from `useTokens()`.
 - **Or one `Host` for the whole list**, not one per row: a SwiftUI `List`/`Form` whose rows

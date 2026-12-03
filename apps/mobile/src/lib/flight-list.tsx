@@ -48,13 +48,13 @@ function Chevron({ open, size, color }: { open: boolean; size: number; color: st
 }
 
 /** Select mode's check mark circle: filled with a check when checked, an outline when not. */
-function CheckCircle({ checked, color, outline }: { checked: boolean; color: string; outline: string }) {
+function CheckCircle({ checked, color, check, outline }: { checked: boolean; color: string; check: string; outline: string }) {
   return (
     <Svg width={22} height={22} viewBox="0 0 22 22">
       {checked ? (
         <>
           <Circle cx={11} cy={11} r={11} fill={color} />
-          <Path d="M6.5 11.2 L9.6 14.2 L15.5 8" stroke="#FFFFFF" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
+          <Path d="M6.5 11.2 L9.6 14.2 L15.5 8" stroke={check} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
         </>
       ) : <Circle cx={11} cy={11} r={10.25} stroke={outline} strokeWidth={1.5} fill="none" />}
     </Svg>
@@ -80,10 +80,16 @@ export function FlightRowView({ row, select, last, onPress }: { row: FlightRow; 
   const checked = select === 'checked';
   const [clock, zone] = splitZone(row.time);
   const secondary = { fontSize: 15, color: t['text-muted'] };
+  // VoiceOver reads the row as one button rather than each Text on its own.
+  const label = [
+    row.time, row.route, row.manual && 'Manual', row.removed && 'Removed', row.assignment, ...row.remarks, row.duration,
+  ].filter(Boolean).join(', ');
   return (
     <Pressable
       onPress={onPress}
       disabled={select === 'disabled'}
+      accessibilityRole="button"
+      accessibilityLabel={label}
       accessibilityState={select ? { selected: checked, disabled: select === 'disabled' } : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', paddingLeft: px(t['space-4']),
@@ -93,7 +99,7 @@ export function FlightRowView({ row, select, last, onPress }: { row: FlightRow; 
     >
       {select && (
         <View style={{ marginRight: px(t['space-3']) }}>
-          <CheckCircle checked={checked} color={t['accent']} outline={t['border-strong']} />
+          <CheckCircle checked={checked} color={t['accent']} check={t['accent-fg']} outline={t['border-strong']} />
         </View>
       )}
       {/* The separator starts where the content does, as a plain iOS list's. */}
@@ -127,10 +133,13 @@ export function FlightRowView({ row, select, last, onPress }: { row: FlightRow; 
   );
 }
 
-/** What the list shows open (core's flight-list), as of days (newest first), and its changes. */
-function useOpenState(dayKeys: string[]): [ListOpenState, (change: (s: ListOpenState) => ListOpenState) => void] {
+/**
+ * What the list shows open (core's flight-list), as of days (newest first), and its changes.
+ * A filtered list's days don't count as shown: the newest days open once it's cleared.
+ */
+function useOpenState(dayKeys: string[], filtered: boolean): [ListOpenState, (change: (s: ListOpenState) => ListOpenState) => void] {
   const [state, setState] = useState(NOTHING_OPEN);
-  const shown = withDaysShown(state, dayKeys);
+  const shown = filtered ? state : withDaysShown(state, dayKeys);
   // Updated while rendering (React's "storing information from previous renders"): an
   // effect would draw a new day closed for a frame first. shown is state itself once
   // nothing is new, so this settles.
@@ -232,7 +241,7 @@ export function FlightList({ days, filtered, selection, empty, notice, onSelect,
   const t = useTokens();
   const [refreshing, setRefreshing] = useState(false);
   const months = useMemo(() => flightMonths(days), [days]);
-  const [open, change] = useOpenState(useMemo(() => days.map((d) => d.dayKey), [days]));
+  const [open, change] = useOpenState(useMemo(() => days.map((d) => d.dayKey), [days]), filtered);
   const sections = useMemo(() => flightSections(months, open, filtered), [months, open, filtered]);
   const refresh = () => {
     setRefreshing(true);

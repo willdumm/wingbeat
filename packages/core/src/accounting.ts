@@ -8,7 +8,7 @@
  */
 import { findHomeBase, findRegion, homeBaseNames } from './regions';
 import type { Regions } from './regions';
-import { tzLongMonthLabel, unixToTzMonthKey } from './time';
+import { tzMonthKeyLabel, unixToTzMonthKey } from './time';
 
 /** What accounting reads of a flight. A manual flight's endpoint may have no coordinates. */
 export interface AccountingFlight {
@@ -93,10 +93,7 @@ export function computeMonthlyAccounting(
 export const accountingHoursLabel = (h: number): string => (h < 10 ? h.toFixed(1) + ' h' : Math.round(h) + ' h');
 
 /** A month key ("YYYY-MM") as the tables show it ("October 2026"). */
-export function accountingMonthLabel(key: string): string {
-  const [y, m] = key.split('-').map(Number);
-  return tzLongMonthLabel(y, m);
-}
+export const accountingMonthLabel = tzMonthKeyLabel;
 
 const sumValues = (t: RegionTotals): number => Object.values(t).reduce((a, b) => a + b, 0);
 

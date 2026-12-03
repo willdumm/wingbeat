@@ -66,9 +66,8 @@ test('days split at the operator midnight, on a DST change too, and unsorted fli
     ['2026-03-07', [1]],
   ]);
   expect(keys([at(1, MAR8 + 3600), at(2, MAR8 - 3600), at(3, MAR8 + 7200)])).toEqual([
-    ['2026-03-08', [3]],
+    ['2026-03-08', [3, 1]],
     ['2026-03-07', [2]],
-    ['2026-03-08', [1]],
   ]);
 });
 

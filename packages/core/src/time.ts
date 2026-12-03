@@ -169,6 +169,12 @@ export function tzLongMonthLabel(y: number, m: number): string {
   return MONTH_NAMES[m - 1] + ' ' + y;
 }
 
+/** "October 2026" for a month key ('2026-10') */
+export function tzMonthKeyLabel(monthKey: string): string {
+  const [y, m] = monthKey.split('-').map(Number);
+  return tzLongMonthLabel(y, m);
+}
+
 /** The weekday of a date key, 0 (Sunday) to 6. */
 export function tzWeekday(dateKey: string): number {
   const [y, m, d] = dateKey.split('-').map(Number);

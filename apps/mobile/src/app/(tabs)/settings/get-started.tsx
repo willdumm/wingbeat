@@ -14,7 +14,7 @@ import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow, RowTag } from '@/lib/detail-row';
 import { Placeholder } from '@/lib/placeholder';
-import { DisclosureChevron } from '@/lib/settings-link';
+import { DisclosureChevron } from '@/lib/disclosure-chevron';
 import { useBusy } from '@/lib/use-busy';
 import { useSetupSteps } from '@/lib/use-setup-steps';
 

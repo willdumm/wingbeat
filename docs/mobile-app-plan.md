@@ -2484,7 +2484,7 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| List grouped by operator day | Done | RN `SectionList` with sticky headers (kept: virtualized, dense custom rows) | same | `time`, `flights.ts` |
+| List grouped by month and operator day | Done | RN `SectionList` with sticky month headings over day headings (kept: virtualized, dense custom rows) | same | `time`, `flights.ts` |
 | Filters: aircraft, pilots, trackers | Done | a `Form` of `Toggle` rows (`ToggleSection`) | `Checkbox` `ListItem`s | `filters` |
 | Filters: from and to dates | Done (the presets, and Custom with From and To `DatePicker`s) | the presets in a `Picker`, plus two compact `DatePicker`s | `SingleChoiceSegmentedButtonRow` or radio rows, the Material date-range picker | `filters`, `time` |
 | Months; collapse a month or a day; "Show recent" | Done (2026-12-01): flights are grouped by month (sticky headings with the flights and hours), then by day, on the web's sidebar too. A tap on a month's or a day's heading opens or closes it; the newest three days and their months open the first time the list shows them ("I need only the most recent three days expanded by default", the user), the rest start closed, and everything is open while filtered (core's `flight-list`), starting over for another account. The web's "Show recent" ("Map Current Flights") is the Live tab's default view | tap the heading, an SVG chevron (RN `SectionList`, drawn as a plain iOS list: design principles, 1) | same | `flight-list` (`withDaysShown`, `withMonthOpen`, `withDayOpen`, `isMonthOpen`, `isDayOpen`, `monthTitle`, `monthSummary`), `filters` (`isFilterSet`) |

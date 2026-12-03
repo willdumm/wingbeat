@@ -167,12 +167,16 @@ export function dashboardScriptsFlightListRender(): string {
     // Appends flights (newest first) to list as months, each a heading over its days, and each
     // day a heading over its rows (buildItem(f) builds one). Which are open is core's
     // flight-list state: getOpen() reads it and setOpen(state) stores a change. While filtered,
-    // every month and day is open and the headings don't toggle. A closed month's days are
-    // built when it's first opened. onMapAll(group, chronoFlights) maps a day's flights.
+    // every month and day is open, the headings have no chevron and don't toggle, and what's
+    // shown doesn't count as seen (the newest days open once the filter is cleared). A closed
+    // month's days are built when it's first opened. onMapAll(group, chronoFlights) maps a
+    // day's flights.
     function appendFlightMonths(list, flights, { filtered, getOpen, setOpen, buildItem, onMapAll }) {
       const dayGroups = groupFlightsByDay(flights);
       const months = groupDaysByMonth(dayGroups);
-      setOpen(withDaysShown(getOpen(), dayGroups.map(g => g.dayKey)));
+      if (!filtered) setOpen(withDaysShown(getOpen(), dayGroups.map(g => g.dayKey)));
+      // While filtered, a heading is only a label.
+      const staticHeading = (heading, chevron) => { chevron.remove(); heading.dataset.static = 'true'; };
 
       const buildDay = (group, into) => {
         const expanded = isDayOpen(getOpen(), group.dayKey, filtered);
@@ -185,7 +189,8 @@ export function dashboardScriptsFlightListRender(): string {
         body.className = 'day-flights-body';
         if (!expanded) body.style.display = 'none';
         for (const f of group.flights) body.appendChild(buildItem(f));
-        if (!filtered) {
+        if (filtered) staticHeading(heading, chevron);
+        else {
           heading.addEventListener('click', () => {
             const open = !isDayOpen(getOpen(), group.dayKey, false);
             setOpen(withDayOpen(getOpen(), group.dayKey, open));
@@ -209,7 +214,8 @@ export function dashboardScriptsFlightListRender(): string {
           chevron.setAttribute('data-open', open ? 'true' : 'false');
         };
         show(expanded);
-        if (!filtered) {
+        if (filtered) staticHeading(heading, chevron);
+        else {
           heading.addEventListener('click', () => {
             const open = !isMonthOpen(getOpen(), month.monthKey, false);
             setOpen(withMonthOpen(getOpen(), month.monthKey, open));
@@ -248,8 +254,8 @@ export function dashboardScriptsFlightList(): string {
 
       appendFlightMonths(list, flights, {
         filtered: isFiltered,
-        getOpen: () => dayOpenState,
-        setOpen: (state) => { dayOpenState = state; },
+        getOpen: () => listOpenState,
+        setOpen: (state) => { listOpenState = state; },
         buildItem: (f) => {
           const el = buildFlightItem(f, {
             active: f.id === activeFlightId,
@@ -285,9 +291,9 @@ export function dashboardScriptsFlightList(): string {
       const flight = findFlightByKey(allFlights, key);
       if (!flight) return false;
       lastUserInteractionTime = Date.now();
-      const opened = withDayShown(dayOpenState, dayKey(flight.start_time));
-      if (opened !== dayOpenState) {
-        dayOpenState = opened;
+      const opened = withDayShown(listOpenState, dayKey(flight.start_time));
+      if (opened !== listOpenState) {
+        listOpenState = opened;
         applyFilter();
       }
       const el = document.querySelector('.flight-item[data-id="' + flight.id + '"]');

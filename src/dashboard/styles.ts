@@ -370,6 +370,11 @@ export function dashboardStyles(): string {
 
     .flight-month-heading:hover { background: var(--surface-hover); }
 
+    /* While the list is filtered, every heading is open and doesn't toggle. */
+    .flight-month-heading[data-static], .flight-day-heading[data-static] { cursor: default; }
+    .flight-month-heading[data-static]:hover { background: var(--surface-1); }
+    .flight-day-heading[data-static]:hover { background: var(--surface-0); }
+
     .month-label { flex: 1; }
 
     .month-summary {
@@ -392,7 +397,7 @@ export function dashboardStyles(): string {
       gap: 0.4rem;
       cursor: pointer;
       user-select: none;
-      transition: background 0.15s;
+      transition: background var(--duration-fast);
     }
 
     .flight-day-heading:hover { background: var(--surface-hover); }

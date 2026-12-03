@@ -6,7 +6,7 @@
  */
 import { Button, Form, HStack, Host, Image, Section, Spacer, Text, VStack } from '@expo/ui/swift-ui';
 import { alertText, type Alert } from '@wingbeat/core/alerts';
-import { DisclosureChevron } from './settings-link';
+import { DisclosureChevron } from './disclosure-chevron';
 import { BODY, FOOTNOTE, PRIMARY, SECONDARY } from './text-styles';
 import { useTokens } from './theme';
 

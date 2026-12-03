@@ -214,7 +214,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
                   <VStack alignment="leading" spacing={2}>
                     {/* The text's own colors: a button's hierarchical styles take its blue tint, faint over the map. */}
                     <Text modifiers={[foregroundStyle(t['text-primary'])]}>
-                      {row.time + (row.duration ? ' ' + row.duration : '')}
+                      {row.time + (row.duration ? ' · ' + row.duration : '')}
                     </Text>
                     {[row.route, row.assignment].filter((s): s is string => !!s).map((s) => (
                       <Text key={s} modifiers={[FOOTNOTE, foregroundStyle(t['text-muted'])]}>{s}</Text>

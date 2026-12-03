@@ -7,7 +7,7 @@
  * date, YYYY-MM-DD in the operator's timezone, and months by YYYY-MM.
  */
 import { plural } from './format';
-import { tzLongMonthLabel } from './time';
+import { tzMonthKeyLabel } from './time';
 
 /** How many of the newest days open by themselves when the list first shows them. */
 export const DAYS_OPEN_AT_FIRST = 3;
@@ -30,10 +30,7 @@ export const NOTHING_OPEN: ListOpenState = { months: new Set(), seenMonths: new 
 export const monthKeyOf = (dayKey: string): string => dayKey.slice(0, 7);
 
 /** A month heading's title: "July 2026" for '2026-07'. */
-export function monthTitle(monthKey: string): string {
-  const [y, m] = monthKey.split('-').map(Number);
-  return tzLongMonthLabel(y, m);
-}
+export const monthTitle = tzMonthKeyLabel;
 
 /** A month heading's summary: "42 flights · 63.4 hr", the hours of its completed flights. */
 export function monthSummary(flights: readonly { start_time: number; end_time?: number | null }[]): string {

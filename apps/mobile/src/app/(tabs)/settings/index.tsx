@@ -7,7 +7,7 @@
  */
 import { useRouter } from 'expo-router';
 import { Button, ContextMenu, Form, Host, Image, Section, Text } from '@expo/ui/swift-ui';
-import { disabled, font } from '@expo/ui/swift-ui/modifiers';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
 import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings/groups';
 import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
@@ -16,6 +16,7 @@ import { DetailRow } from '@/lib/detail-row';
 import { useDutyTab } from '@/lib/duty-tab';
 import type { Account } from '@/lib/accounts';
 import { SettingsLink } from '@/lib/settings-link';
+import { BODY_SEMIBOLD } from '@/lib/text-styles';
 import { useTokens } from '@/lib/theme';
 import { useBusy } from '@/lib/use-busy';
 import { useSetupSteps } from '@/lib/use-setup-steps';
@@ -50,7 +51,7 @@ export default function SettingsScreen() {
               <ContextMenu.Trigger>
                 <Button onPress={() => setActive(a.id)}>
                   <DetailRow title={accountTitle(a)} detail={accountDetail(a)}
-                    trailing={a.id === active?.id ? <Image systemName="checkmark" modifiers={[font({ textStyle: 'body', weight: 'semibold' })]} color={t['accent']} /> : undefined} />
+                    trailing={a.id === active?.id ? <Image systemName="checkmark" modifiers={[BODY_SEMIBOLD]} color={t['accent']} /> : undefined} />
                 </Button>
               </ContextMenu.Trigger>
             </ContextMenu>
