@@ -35,8 +35,9 @@ the way.
 
 Admins can also register notification targets (Settings → Notifications), for
 people without the app or to feed other systems. Both target types below share
-the same detection pipeline and message formatting as the app's notifications,
-and can be freely mixed.
+the same detection pipeline as the app's notifications, and can be freely
+mixed. Their messages also carry MapShare and tracker links, which the app's
+leave out, since tapping an app notification opens the app.
 
 ### Webhook
 

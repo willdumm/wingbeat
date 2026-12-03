@@ -64,7 +64,7 @@ Flight start and endpoints are detected based on tracker speed. Aircraft positio
 {{< feature id="notifications" layout="split" overline="Notifications"
     title="Get a notification when an aircraft takes off or lands."
     link="docs/features/iphone-app/" linkLabel="Get the iPhone app" >}}
-The Wingbeat iPhone app sends notifications straight to your phone. An Android app is on the way.
+The Wingbeat iPhone app sends notifications straight to your phone. An Android app is on the way. Webhook and Pushover notifications are also supported ([details](docs/features/notifications/)).
 
 {{< facts >}}
 - **Takeoffs and landings** Get notified when and where flights begin or end.

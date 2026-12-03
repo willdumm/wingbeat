@@ -23,9 +23,9 @@ On the sign-in screen (or Settings → Add Account), choose one of the following
 
 - **Sign in with Browser:** enter your Wingbeat address, for example
   `yourcompany.wingbeat.dummthings.dev` (or just `yourcompany`). Your Wingbeat site opens in Safari. If
-  you're signed in there (or sign in by email, see
-  [Users & Devices](../users-and-devices)), you can connect the app to the same
-  account.
+  you're signed in there (or sign in by email, on instances that send email:
+  see [Users & Devices](../users-and-devices)), you can connect the app to the
+  same account.
 - **Scan a Code:** on the web, open Settings → Account and choose **Get link**,
   then scan the QR code it shows with the app. On a phone that's already signed
   in, Settings → Account → **Add Phone** shows the same kind of code.
@@ -42,7 +42,9 @@ touch and hold it to sign out.
 ## The tabs
 
 - **Live:** the map with each tracker's position, heading and current or latest
-  flight, and the status cards along the top.
+  flight, and the status cards along the top. Besides the web's basemaps, it can
+  draw vector basemaps an Admin has added (see
+  [Map Tools](../map-tools#basemaps)).
 - **Flights:** flights grouped by day, with the same filters as the web. Open a
   flight to see its track, times and assignment, and (with permission) to
   [edit it](../editing-flights). The bell in the header opens alerts:
@@ -50,8 +52,9 @@ touch and hold it to sign out.
   limit.
 - **Duty:** the [pilot duty log](../pilot-duty-log), with month totals, day
   planning and the PDF export, which the phone builds and shares itself. The
-  tab is shown by default to Admins and to users linked to a pilot. Pilots see
-  their own log when the app opens. Settings → Appearance → Show Duty turns
+  tab is shown by default to Admins and to users linked to a pilot. A user
+  linked to a pilot lands on their own log when the app opens, while the tab
+  is shown. Settings → Appearance → Show Duty turns
   the tab on or off for each account. While the tab is hidden, the duty log is
   under Settings → Duty Log.
 - **Settings:** your account and devices, this phone's preferences, and the
@@ -70,12 +73,16 @@ Settings → Push Notifications chooses what this phone is notified about:
 - **Takeoff**, **Landing** and **Signal Gap**, for all trackers or for each
   tracker separately. A signal gap notifies you when a tracker in flight stops
   reporting, again when it resumes, and when the alerts stop.
-- **Alerts:** once when each alert first appears, such as an unassigned flight
-  after it lands, maintenance coming due, or a pilot near a duty limit.
+- **Alerts:** such as an unassigned flight after it lands, maintenance coming
+  due, or a pilot near a duty limit. Alerts are checked hourly, and you're
+  notified once when each one first appears (a maintenance item again when it
+  goes overdue). Alerts already open when you turn this on aren't pushed: the
+  bell in Flights lists them.
 
-You can also mark each event **Time Sensitive**, so it gets through Focus
-modes. Push notifications are set for each phone and each user, so any user
-can turn them on for themselves without an Admin. Tapping a takeoff,
+Which events you get is set for each phone and each user, so any user can turn
+them on for themselves without an Admin. You can also mark Takeoff, Landing
+and Signal Gap **Time Sensitive**, so they get through Focus modes; that
+choice applies to this iPhone, for every account signed in on it. Tapping a takeoff,
 landing or signal-gap notification shows that tracker on the Live map, and
 tapping an alert opens the alerts.
 
@@ -88,8 +95,6 @@ Some settings are kept on the phone rather than in your account:
 - **Storage:** flights are kept on the phone, so they open quickly and stay
   readable without a connection. **Clear Flight Cache** removes them and
   downloads them again.
-- **Basemaps:** the app can also draw vector basemaps, which the web can't
-  (see [Map Tools](../map-tools#basemaps)).
 
 ## Deleting your account
 

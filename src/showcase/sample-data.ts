@@ -335,14 +335,16 @@ export function buildSampleData(namedPoints: GeoCollection, regions: GeoCollecti
   });
   for (const lv of live) lv.id = nextId++;
 
-  // Newest first, as they'd stack up on a phone. The time in each message depends on the
-  // visitor's clock, so it's formatted at a fixed moment here and swapped for a token.
+  // Newest first, as they'd stack up on a phone. The text is the iPhone app's pushes'
+  // (`sendEventPushes` in notifications.ts: no links, since a push opens the app). The time in
+  // each message depends on the visitor's clock, so it's formatted at a fixed moment here and
+  // swapped for a token.
   const refTime = 1_750_000_000;
   const refTimeText = formatLocalDateTime(refTime, 'America/Anchorage');
   const notifications = events
     .sort((a, b) => b.time - a.time)
     .map((e): SampleNotification => {
-      const message = eventMessage({ ...e, time: refTime }, 'America/Anchorage');
+      const message = eventMessage({ ...e, time: refTime }, 'America/Anchorage', { links: false });
       if (!message.includes(refTimeText)) throw new Error('showcase sample data: notification message has no time to replace');
       return { title: eventTitle(e), message: message.replace(refTimeText, NOTIFICATION_TIME_TOKEN), agoSec: nowSec - e.time };
     });

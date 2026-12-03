@@ -42,7 +42,7 @@ function phoneMockup(appName: string, notifications: SampleNotification[]): stri
     const [before, after] = n.message.split(NOTIFICATION_TIME_TOKEN).map(escapeHtml);
     return /* html */ `
           <li class="sc-notif">
-            <span class="sc-notif-icon">${mark}</span>
+            <span class="sc-notif-icon" aria-hidden="true">${mark}</span>
             <div class="sc-notif-body">
               <div class="sc-notif-head"><span>${escapeHtml(appName)}</span><span data-notif-ago="${n.agoSec}" data-notif-format="relative"></span></div>
               <p class="sc-notif-title">${escapeHtml(n.title)}</p>
