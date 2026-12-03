@@ -1,5 +1,5 @@
 /**
- * Whether the Duty tab shows (Settings → Show Duty in Tab Bar, per account; dutyTabShown has
+ * Whether the Duty tab shows (Settings → Appearance → Show Duty, per account; dutyTabShown has
  * the default) and the stack the duty log opens in: the Duty tab's, or Settings' when the tab
  * is hidden, since a hidden tab can't be navigated to. Kept by the tabs' layout
  * (useDutyTabState), which provides it (DutyTabContext) to the screens' useDutyTab, so the

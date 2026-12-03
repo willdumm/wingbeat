@@ -1,5 +1,5 @@
 import { Stack, useRouter } from 'expo-router';
-import { DatePicker, Form, Host, Section } from '@expo/ui/swift-ui';
+import { DatePicker, Form, Host, Section, Text, Toggle } from '@expo/ui/swift-ui';
 import { emptyFilterState } from '@wingbeat/core/filters';
 import { activeTrackers } from '@wingbeat/core/live';
 import { ChoicePicker, ToggleSection } from '@/lib/choice-list';
@@ -8,22 +8,23 @@ import { useFlightFilter } from '@/lib/flight-filter-context';
 import { customDateRange, DATE_PRESETS, filterChoices, toggled, type DatePresetId } from '@/lib/flights';
 import { Placeholder } from '@/lib/placeholder';
 import { useFlightsTab } from '@/lib/use-flights-tab';
+import { nowSeconds } from '@/lib/use-now';
 
 const DATE_CHOICES = DATE_PRESETS.map((p) => ({ value: p.id, label: p.label }));
 
 /**
  * The filter sheet: a date preset (Custom: From and To), and any of the aircraft, pilots and
- * trackers (none: all).
+ * trackers (none: all). An admin can also list the removed flights, to restore one.
  */
 export default function FlightFiltersScreen() {
   const router = useRouter();
   const tab = useFlightsTab();
-  const { filter, setFilter, preset, setPreset } = useFlightFilter();
+  const { filter, setFilter, preset, setPreset, showRemoved, setShowRemoved } = useFlightFilter();
   if (!tab.ready) return <Placeholder />;
   const { bootstrap, tz } = tab;
   // Custom starts from the range the preset showed.
   const pickPreset = (p: DatePresetId) => {
-    if (p === 'custom' && preset !== 'custom') setFilter({ ...filter, ...customDateRange(tz, Math.floor(Date.now() / 1000), preset) });
+    if (p === 'custom' && preset !== 'custom') setFilter({ ...filter, ...customDateRange(tz, nowSeconds(), preset) });
     setPreset(p);
   };
   const choices = filterChoices(tab.flights, {
@@ -63,6 +64,11 @@ export default function FlightFiltersScreen() {
           {choices.trackers.length > 1 && (
             <ToggleSection title="Trackers" choices={choices.trackers} isOn={(v) => filter.trackerIds.includes(v)}
               onToggle={(v) => setFilter({ ...filter, trackerIds: toggled(filter.trackerIds, v) })} />
+          )}
+          {tab.isAdmin && (
+            <Section footer={<Text>Removed flights are hidden everywhere else. Tap one in the list to restore it.</Text>}>
+              <Toggle label="Show Removed Flights" isOn={showRemoved} onIsOnChange={setShowRemoved} />
+            </Section>
           )}
         </Form>
       </Host>

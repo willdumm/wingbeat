@@ -8,11 +8,12 @@
  * 28 MB) across launches.
  */
 import { useCallback, useRef, useState, type ReactNode } from 'react';
-import { View } from 'react-native';
+import { Alert, View } from 'react-native';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import { TYPST_FONT_URLS, TYPST_SCRIPT_URL, TYPST_WASM_URL } from '@wingbeat/core/duty-pdf';
+import { errorText } from './api';
 
 // Its typings default the extra props to undefined, which makes every prop never.
 const Web = WebView<Record<never, never>>;
@@ -87,13 +88,14 @@ window.compileDutyPdf = async (source) => {
 </script>`;
 
 /**
- * exportPdf(source, name) compiles source (dutyLogTypstSource's) and shares it as name;
- * it rejects when the compile fails, and resolves once the share sheet closes. status is
- * what it's doing (null when it isn't). Render compiler anywhere on the screen.
+ * exportPdf(source, name) compiles source (dutyLogTypstSource's) and shares it as name. It
+ * resolves once the share sheet closes, with whether it got that far: a failure is shown in
+ * an Alert. status is what it's doing (null when it isn't). Render compiler anywhere on the
+ * screen.
  */
 export function useDutyPdf(): {
   status: string | null;
-  exportPdf: (source: string, name: string) => Promise<void>;
+  exportPdf: (source: string, name: string) => Promise<boolean>;
   compiler: ReactNode;
 } {
   const [mounted, setMounted] = useState(false);
@@ -117,23 +119,29 @@ export function useDutyPdf(): {
   };
 
   const exportPdf = useCallback(async (source: string, name: string) => {
-    // The page compiles one at a time; a second job would orphan the first's promise.
-    if (job.current) throw new Error('An export is already running.');
-    setStatus('Preparing the PDF…');
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        job.current = { resolve, reject };
-        const call = `compileDutyPdf(${JSON.stringify(source)}); true;`;
-        if (loaded.current) web.current?.injectJavaScript(call);
-        else { queued.current = call; setMounted(true); }
-      });
-      const file = new File(Paths.cache, name);
-      file.create({ overwrite: true });
-      await file.write(base64, { encoding: 'base64' });
-      setStatus(null);
-      await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name });
-    } finally {
-      setStatus(null);
+      // The page compiles one at a time; a second job would orphan the first's promise.
+      if (job.current) throw new Error('An export is already running.');
+      setStatus('Preparing the PDF…');
+      try {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          job.current = { resolve, reject };
+          const call = `compileDutyPdf(${JSON.stringify(source)}); true;`;
+          if (loaded.current) web.current?.injectJavaScript(call);
+          else { queued.current = call; setMounted(true); }
+        });
+        const file = new File(Paths.cache, name);
+        file.create({ overwrite: true });
+        await file.write(base64, { encoding: 'base64' });
+        setStatus(null);
+        await Sharing.shareAsync(file.uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf', dialogTitle: name });
+      } finally {
+        setStatus(null);
+      }
+      return true;
+    } catch (e) {
+      Alert.alert('PDF export failed', errorText(e));
+      return false;
     }
   }, []);
 

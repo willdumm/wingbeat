@@ -51,6 +51,15 @@ describe('matchesFlight', () => {
   });
 });
 
+describe('isFilterSet', () => {
+  test('any date bound or choice sets it; the empty state doesn’t', () => {
+    assert.equal(filters.isFilterSet(state()), false);
+    for (const over of [{ dateFrom: '2026-07-01' }, { dateTo: '2026-07-01' }, { trackerIds: ['__manual__'] }, { pilotIds: ['__null__'] }, { aircraftTails: ['N1'] }]) {
+      assert.equal(filters.isFilterSet(state(over)), true, JSON.stringify(over));
+    }
+  });
+});
+
 describe('normalizeFilterState', () => {
   test('missing fields are filled in, and what isn’t an object is the empty state', () => {
     assert.deepEqual(filters.normalizeFilterState({ dateFrom: '2026-07-01', pilotIds: [2] }),

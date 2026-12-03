@@ -4,8 +4,9 @@
  * current month only), then the days newest first as sticky headings with their duty or
  * rest, note and flight time, each day's flights as the flight list's rows, corrections
  * whose flight is gone and warnings (the web's red rows). For an admin, a day's heading or an
- * Upcoming row opens the day form (onDay). Pull to refresh. Like the flight
- * list, dense custom rows in React Native (docs/mobile-design-principles.md, 1).
+ * Upcoming row opens the day form (onDay), and Change or Set by the default duty's line under
+ * the month opens the default duty form. Pull to refresh. Like the flight
+ * list, custom rows in React Native (docs/mobile-design-principles.md, 1).
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
@@ -13,6 +14,7 @@ import { DUTY_TOTALS_FOOTNOTE } from '@wingbeat/core/duty';
 import type { DutyItem, DutyMeter, DutyMonthView } from './duty';
 import { FlightRowView } from './flight-list';
 import { SFIcon } from './map-tools';
+import { WarningTriangle } from './svg-icons';
 import { px, useTokens } from './theme';
 
 function MonthBar({ title, total, onPrev, onNext }: { title: string; total: string | null; onPrev: () => void; onNext: (() => void) | null }) {
@@ -31,6 +33,28 @@ function MonthBar({ title, total, onPrev, onNext }: { title: string; total: stri
         {!!total && <Text style={{ fontSize: 13, color: t['text-muted'], fontVariant: ['tabular-nums'] }}>{total}</Text>}
       </View>
       {arrow('chevron.right', '›', 'Next month', onNext)}
+    </View>
+  );
+}
+
+/** The default duty's line ("Default duty 08:00–17:00 from Jun 15"), with Change or Set for an admin. */
+export interface DutyDefaultLine {
+  text: string;
+  change: { label: string; onPress: () => void } | null;
+}
+
+function DefaultLine({ line }: { line: DutyDefaultLine }) {
+  const t = useTokens();
+  const { text, change } = line;
+  if (!text && !change) return null;
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'baseline', gap: 8, paddingHorizontal: px(t['space-4']), paddingBottom: px(t['space-2']) }}>
+      {!!text && <Text style={{ fontSize: 13, color: t['text-muted'] }}>{text}</Text>}
+      {change && (
+        <Pressable onPress={change.onPress} accessibilityRole="button" hitSlop={8} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: t['accent-text'] }}>{change.label}</Text>
+        </Pressable>
+      )}
     </View>
   );
 }
@@ -75,19 +99,21 @@ function Item({ item, onSelect }: { item: DutyItem; onSelect: (id: number) => vo
   if (item.kind === 'flight') return <FlightRowView row={item.row} onPress={() => onSelect(item.row.id)} />;
   const warning = item.kind === 'warning';
   return (
-    <View style={{
+    <View accessible accessibilityLabel={warning ? 'Warning: ' + item.text : item.text} style={{
       flexDirection: 'row', gap: 6, paddingVertical: px(t['space-2']), paddingHorizontal: px(t['space-4']),
       backgroundColor: warning ? t['danger-surface'] : t['surface-1'], borderBottomWidth: 1, borderBottomColor: t['border-subtle'],
     }}>
-      {!!warning && <SFIcon name="exclamationmark.triangle.fill" fallback="!" size={13} color={t['danger-fg']} />}
+      {!!warning && <WarningTriangle color={t['danger-fg']} />}
       <Text style={{ flex: 1, fontSize: 13, color: warning ? t['danger-fg'] : t['text-secondary'] }}>{item.text}</Text>
     </View>
   );
 }
 
-export function DutyList({ view, period, onPrev, onNext, notice, onSelect, onDay, onRefresh }: {
+export function DutyList({ view, defaultLine, period, onPrev, onNext, notice, onSelect, onDay, onRefresh }: {
   /** null while the pilot's records haven't loaded. */
   view: DutyMonthView | null;
+  /** null while the pilot's records haven't loaded. */
+  defaultLine: DutyDefaultLine | null;
   /** "November 2026" */
   period: string;
   onPrev: () => void;
@@ -112,6 +138,7 @@ export function DutyList({ view, period, onPrev, onNext, notice, onSelect, onDay
   const header = (
     <View style={{ paddingBottom: px(t['space-1']) }}>
       <MonthBar title={period} total={view?.monthTotal ?? null} onPrev={onPrev} onNext={onNext} />
+      {defaultLine && <DefaultLine line={defaultLine} />}
       {!!notice && <Text style={{ ...muted, textAlign: 'center', paddingHorizontal: px(t['space-4']), paddingBottom: px(t['space-2']) }}>{notice}</Text>}
       {view && (
         <Card title={view.totalsTitle} subtitle={view.limitsLabel}>

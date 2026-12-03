@@ -1,11 +1,12 @@
 import { icon } from '../../shared/icons';
 
 /**
- * Flight list rows: groups flights into days and builds the day headings and flight rows.
- * Takes its data as arguments rather than reading dashboard state, so the docs-site
- * showcase (src/showcase/) renders the same list from sample data. Needs dayKey/fmtDay/
- * fmtTime from helpers.ts, escHtml (shared/html.ts) and the flight-edits.ts helpers
- * (flights are effective flights: corrections marked †, manual flights chipped).
+ * Flight list rows: groups flights into months and days and builds the month headings, day
+ * headings and flight rows (appendFlightMonths). Takes its data as arguments rather than
+ * reading dashboard state, so the docs-site showcase (src/showcase/) renders the same list
+ * from sample data. Needs dayKey/fmtDay/fmtTime from helpers.ts, escHtml (shared/html.ts),
+ * the flight-edits.ts helpers (flights are effective flights: corrections marked †, manual
+ * flights chipped) and core's flight-list globals (which months and days are open).
  */
 export function dashboardScriptsFlightListRender(): string {
   const chevronIconHtml = icon('chevron-right', { size: 14 });
@@ -13,21 +14,57 @@ export function dashboardScriptsFlightListRender(): string {
     const FLIGHT_LIST_CHEVRON_HTML = ${JSON.stringify(chevronIconHtml)};
     const FLIGHT_LIST_EDIT_HTML = ${JSON.stringify(icon('pencil', { size: 14 }))};
 
-    // Groups flights (already sorted) into [{ label, dayKey, flights }] by local day.
+    // Groups flights (newest first, as the store gives them; sorted here if not) into
+    // [{ label, dayKey, flights }] by operator day, so a date is always one day.
     function groupFlightsByDay(flights) {
+      const sorted = flights.every((f, i) => i === 0 || flights[i - 1].start_time >= f.start_time)
+        ? flights : [...flights].sort((a, b) => b.start_time - a.start_time);
       const dayGroups = [];
-      let lastDayKey = null;
       let currentGroup = null;
-      for (const f of flights) {
+      for (const f of sorted) {
         const dk = dayKey(f.start_time);
-        if (dk !== lastDayKey) {
+        if (!currentGroup || currentGroup.dayKey !== dk) {
           currentGroup = { label: fmtDay(f.start_time), dayKey: dk, flights: [] };
           dayGroups.push(currentGroup);
-          lastDayKey = dk;
         }
         currentGroup.flights.push(f);
       }
       return dayGroups;
+    }
+
+    // A disclosure chevron for a heading: a real button, so the heading toggles from the
+    // keyboard (its click bubbles to the heading's handler, which flips data-open);
+    // aria-expanded follows data-open.
+    function buildHeadingChevron(label, expanded) {
+      const chevron = document.createElement('button');
+      chevron.type = 'button';
+      chevron.className = 'chevron';
+      chevron.innerHTML = FLIGHT_LIST_CHEVRON_HTML;
+      chevron.setAttribute('aria-label', label);
+      const syncExpanded = () => chevron.setAttribute('aria-expanded', chevron.getAttribute('data-open') === 'true' ? 'true' : 'false');
+      new MutationObserver(syncExpanded).observe(chevron, { attributes: true, attributeFilter: ['data-open'] });
+      chevron.setAttribute('data-open', expanded ? 'true' : 'false');
+      syncExpanded();
+      return chevron;
+    }
+
+    // Collapsible month heading: "November 2026" and its flights and hours.
+    // Returns { heading, chevron } so the caller can wire expand/collapse.
+    function buildFlightMonthHeading(month, { expanded }) {
+      const heading = document.createElement('div');
+      heading.className = 'flight-month-heading';
+      heading.dataset.monthKey = month.monthKey;
+      const chevron = buildHeadingChevron(month.label, expanded);
+      heading.appendChild(chevron);
+      const label = document.createElement('span');
+      label.className = 'month-label';
+      label.textContent = month.label;
+      heading.appendChild(label);
+      const summary = document.createElement('span');
+      summary.className = 'month-summary';
+      summary.textContent = monthSummary(month.flights);
+      heading.appendChild(summary);
+      return { heading, chevron };
     }
 
     // Collapsible day heading with a flight count and a "Map all" button.
@@ -37,17 +74,7 @@ export function dashboardScriptsFlightListRender(): string {
       heading.className = 'flight-day-heading';
       heading.dataset.dayKey = group.dayKey;
 
-      // A real button, so the day toggles from the keyboard: its click bubbles to the
-      // caller's heading handler, which flips data-open; aria-expanded follows it.
-      const chevron = document.createElement('button');
-      chevron.type = 'button';
-      chevron.className = 'chevron';
-      chevron.innerHTML = FLIGHT_LIST_CHEVRON_HTML;
-      chevron.setAttribute('aria-label', group.label);
-      const syncExpanded = () => chevron.setAttribute('aria-expanded', chevron.getAttribute('data-open') === 'true' ? 'true' : 'false');
-      new MutationObserver(syncExpanded).observe(chevron, { attributes: true, attributeFilter: ['data-open'] });
-      chevron.setAttribute('data-open', expanded ? 'true' : 'false');
-      syncExpanded();
+      const chevron = buildHeadingChevron(group.label, expanded);
       heading.appendChild(chevron);
 
       const dayLabel = document.createElement('span');
@@ -124,11 +151,87 @@ export function dashboardScriptsFlightListRender(): string {
       }
       return el;
     }
+
+    // Groups day groups (newest first) into [{ monthKey, label, days, flights }].
+    function groupDaysByMonth(dayGroups) {
+      const months = [];
+      for (const group of dayGroups) {
+        const mk = monthKeyOf(group.dayKey);
+        let month = months[months.length - 1];
+        if (!month || month.monthKey !== mk) months.push(month = { monthKey: mk, label: monthTitle(mk), days: [], flights: [] });
+        month.days.push(group);
+        for (const f of group.flights) month.flights.push(f);
+      }
+      return months;
+    }
+
+    // Appends flights (newest first) to list as months, each a heading over its days, and each
+    // day a heading over its rows (buildItem(f) builds one). Which are open is core's
+    // flight-list state: getOpen() reads it and setOpen(state) stores a change. While filtered,
+    // every month and day is open, the headings have no chevron and don't toggle, and what's
+    // shown doesn't count as seen (the newest days open once the filter is cleared). A closed
+    // month's days are built when it's first opened. onMapAll(group, chronoFlights) maps a
+    // day's flights.
+    function appendFlightMonths(list, flights, { filtered, getOpen, setOpen, buildItem, onMapAll }) {
+      const dayGroups = groupFlightsByDay(flights);
+      const months = groupDaysByMonth(dayGroups);
+      if (!filtered) setOpen(withDaysShown(getOpen(), dayGroups.map(g => g.dayKey)));
+      // While filtered, a heading is only a label.
+      const staticHeading = (heading, chevron) => { chevron.remove(); heading.dataset.static = 'true'; };
+
+      const buildDay = (group, into) => {
+        const expanded = isDayOpen(getOpen(), group.dayKey, filtered);
+        const chronoFlights = [...group.flights].reverse();
+        const { heading, chevron } = buildFlightDayHeading(group, {
+          expanded,
+          onMapAll: () => onMapAll(group, chronoFlights),
+        });
+        const body = document.createElement('div');
+        body.className = 'day-flights-body';
+        if (!expanded) body.style.display = 'none';
+        for (const f of group.flights) body.appendChild(buildItem(f));
+        if (filtered) staticHeading(heading, chevron);
+        else {
+          heading.addEventListener('click', () => {
+            const open = !isDayOpen(getOpen(), group.dayKey, false);
+            setOpen(withDayOpen(getOpen(), group.dayKey, open));
+            body.style.display = open ? '' : 'none';
+            chevron.setAttribute('data-open', open ? 'true' : 'false');
+          });
+        }
+        into.appendChild(heading);
+        into.appendChild(body);
+      };
+
+      for (const month of months) {
+        const expanded = isMonthOpen(getOpen(), month.monthKey, filtered);
+        const { heading, chevron } = buildFlightMonthHeading(month, { expanded });
+        const body = document.createElement('div');
+        body.className = 'month-flights-body';
+        let built = false;
+        const show = (open) => {
+          if (open && !built) { month.days.forEach(group => buildDay(group, body)); built = true; }
+          body.style.display = open ? '' : 'none';
+          chevron.setAttribute('data-open', open ? 'true' : 'false');
+        };
+        show(expanded);
+        if (filtered) staticHeading(heading, chevron);
+        else {
+          heading.addEventListener('click', () => {
+            const open = !isMonthOpen(getOpen(), month.monthKey, false);
+            setOpen(withMonthOpen(getOpen(), month.monthKey, open));
+            show(open);
+          });
+        }
+        list.appendChild(heading);
+        list.appendChild(body);
+      }
+    }
   `;
 }
 
 /**
- * Flight list sidebar: day-grouped rendering with collapsible sections,
+ * Flight list sidebar: month- and day-grouped rendering with collapsible sections,
  * per-flight selection using embedded points from the store, and shared filter.
  */
 export function dashboardScriptsFlightList(): string {
@@ -143,73 +246,37 @@ export function dashboardScriptsFlightList(): string {
       if (flights.length === 0) {
         empty.textContent = 'No flights recorded yet.';
         empty.style.display = '';
-        list.querySelectorAll('.flight-item, .flight-day-heading, .day-flights-body').forEach(el => el.remove());
+        list.querySelectorAll('.flight-month-heading, .month-flights-body').forEach(el => el.remove());
         return;
       }
 
       empty.style.display = 'none';
-      list.querySelectorAll('.flight-item, .flight-day-heading, .day-flights-body').forEach(el => el.remove());
+      list.querySelectorAll('.flight-month-heading, .month-flights-body').forEach(el => el.remove());
 
-      const dayGroups = groupFlightsByDay(flights);
-
-      // Auto-expand any of the two most recent days the first time they appear.
-      if (expandedDays === null) expandedDays = new Set();
-      dayGroups.slice(0, 2).forEach(g => {
-        if (!seenDayKeys.has(g.dayKey)) expandedDays.add(g.dayKey);
-      });
-      dayGroups.forEach(g => seenDayKeys.add(g.dayKey));
-
-      for (const group of dayGroups) {
-        const isExpanded = isFiltered || expandedDays.has(group.dayKey);
-
-        const chronoFlights = [...group.flights].reverse();
-        const { heading, chevron } = buildFlightDayHeading(group, {
-          expanded: isExpanded,
-          onMapAll: () => {
-            activeDayDate = group.dayKey;
-            selectDayView(chronoFlights);
-            sidebar.classList.remove('open');
-          },
-        });
-        list.appendChild(heading);
-
-        const body = document.createElement('div');
-        body.className = 'day-flights-body';
-        if (!isExpanded) body.style.display = 'none';
-
-        for (const f of group.flights) {
+      appendFlightMonths(list, flights, {
+        filtered: isFiltered,
+        getOpen: () => listOpenState,
+        setOpen: (state) => { listOpenState = state; },
+        buildItem: (f) => {
           const el = buildFlightItem(f, {
             active: f.id === activeFlightId,
             hasAircraft: aircraftList.length > 0,
             hasPilots: pilotList.length > 0,
             onEdit: currentUser?.role === 'admin' ? openFlightForm : null,
           });
-
           el.addEventListener('click', () => {
             lastUserInteractionTime = Date.now();
             selectFlight(f, el);
             sidebar.classList.remove('open');
           });
-          body.appendChild(el);
-        }
-
-        list.appendChild(body);
-
-        if (!isFiltered) {
-          heading.addEventListener('click', () => {
-            const nowExpanded = expandedDays.has(group.dayKey);
-            if (nowExpanded) {
-              expandedDays.delete(group.dayKey);
-              body.style.display = 'none';
-              chevron.setAttribute('data-open', 'false');
-            } else {
-              expandedDays.add(group.dayKey);
-              body.style.display = '';
-              chevron.setAttribute('data-open', 'true');
-            }
-          });
-        }
-      }
+          return el;
+        },
+        onMapAll: (group, chronoFlights) => {
+          activeDayDate = group.dayKey;
+          selectDayView(chronoFlights);
+          sidebar.classList.remove('open');
+        },
+      });
     }
 
     // Keeps the page's URL on the selected flight (or '/'), so it can be copied or reloaded.
@@ -219,14 +286,15 @@ export function dashboardScriptsFlightList(): string {
       if (location.pathname !== path) history.replaceState(history.state, '', path + location.hash);
     }
 
-    // Opens the flight the page's URL names as a click on its row does, its day expanded and
+    // Opens the flight the page's URL names as a click on its row does, its month and day expanded and
     // its row scrolled to. False when it isn't in the list (yet).
     async function openLinkedFlight(key, { fit = true } = {}) {
       const flight = findFlightByKey(allFlights, key);
       if (!flight) return false;
       lastUserInteractionTime = Date.now();
-      if (!expandedDays.has(dayKey(flight.start_time))) {
-        expandedDays.add(dayKey(flight.start_time));
+      const opened = withDayShown(listOpenState, dayKey(flight.start_time));
+      if (opened !== listOpenState) {
+        listOpenState = opened;
         applyFilter();
       }
       const el = document.querySelector('.flight-item[data-id="' + flight.id + '"]');
@@ -298,10 +366,8 @@ export function dashboardScriptsFlightList(): string {
     }
 
     function applyFilter() {
-      const isFiltered = !!(activeFilters.dateFrom || activeFilters.dateTo ||
-        activeFilters.trackerIds.length || activeFilters.pilotIds.length || activeFilters.aircraftTails.length);
       filteredFlights = allFlights.filter(f => filterStore.matchesFlight(f, activeFilters));
-      renderFlightList(filteredFlights, isFiltered);
+      renderFlightList(filteredFlights, isFilterSet(activeFilters));
     }
   `;
 }

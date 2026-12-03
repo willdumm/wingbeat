@@ -10,11 +10,11 @@
  */
 import * as flightEdits from '@wingbeat/core/flight-edits';
 import * as flightExport from '@wingbeat/core/flight-export';
-import type { FlightExportOptions, FlightExportRow } from '@wingbeat/core/flight-export';
+import type { FlightExportOptions } from '@wingbeat/core/flight-export';
 import type { FlightCorrection, FlightEditField } from '@wingbeat/core/flight-edits';
 import * as time from '@wingbeat/core/time';
 import * as duty from '@wingbeat/core/duty';
-import type { ComputeDutyDataOptions, DutyData, DutyDay, DutyInputFlight, DutyInterval } from '@wingbeat/core/duty';
+import type { ComputeDutyDataOptions, DefaultDuty, DutyData, DutyDay, DutyInputFlight, DutyInterval } from '@wingbeat/core/duty';
 import * as dutyPdf from '@wingbeat/core/duty-pdf';
 import * as corrections from '@wingbeat/core/corrections';
 import type { FlightFormFields, FlightFormTarget, FlightFormValues, FlightSaveOptions } from '@wingbeat/core/corrections';
@@ -23,6 +23,7 @@ import type { EditHistoryRow } from '@wingbeat/core/api/edit-history';
 import * as filters from '@wingbeat/core/filters';
 import type { FilterState } from '@wingbeat/core/filters';
 import * as flightLink from '@wingbeat/core/flight-link';
+import * as flightList from '@wingbeat/core/flight-list';
 import * as live from '@wingbeat/core/live';
 import * as maintenance from '@wingbeat/core/maintenance';
 import type { MaintenanceItem } from '@wingbeat/core/maintenance';
@@ -33,13 +34,24 @@ import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 import type { Regions } from '@wingbeat/core/regions';
 import * as accounting from '@wingbeat/core/accounting';
 import type { AccountingFlight } from '@wingbeat/core/accounting';
-import * as analytics from '@wingbeat/core/analytics';
-import type { StreamInterval } from '@wingbeat/core/analytics';
+import * as streamgraph from '@wingbeat/core/streamgraph';
 import * as elevation from '@wingbeat/core/elevation';
 import * as mapStyle from '@wingbeat/core/map-style';
 import * as mapFeatures from '@wingbeat/core/map-features';
 import * as mapLayers from '@wingbeat/core/map-layers';
-import * as settings from '@wingbeat/core/settings';
+import * as regionEditor from '@wingbeat/core/region-editor';
+import { aircraftLabel } from '@wingbeat/core/format';
+import * as settingsAccount from '@wingbeat/core/settings/account';
+import * as settingsAircraft from '@wingbeat/core/settings/aircraft';
+import * as settingsDutyLimits from '@wingbeat/core/settings/duty-limits';
+import * as settingsGeneral from '@wingbeat/core/settings/general';
+import * as settingsGetStarted from '@wingbeat/core/settings/get-started';
+import * as settingsMapContent from '@wingbeat/core/settings/map-content';
+import * as settingsNotifications from '@wingbeat/core/settings/notifications';
+import * as settingsPilots from '@wingbeat/core/settings/pilots';
+import * as settingsTrackerImport from '@wingbeat/core/settings/tracker-import';
+import * as settingsTrackers from '@wingbeat/core/settings/trackers';
+import * as settingsUsers from '@wingbeat/core/settings/users';
 import { apiErrorMessage, createApiClient } from '@wingbeat/core/api/client';
 import * as dutyApi from '@wingbeat/core/api/duty';
 import * as correctionsApi from '@wingbeat/core/api/corrections';
@@ -97,18 +109,17 @@ Object.assign(globalThis, {
   flightOriginalText: (field: FlightEditField, value: unknown) => flightEdits.flightOriginalText(tz(), field, value),
   flightFormTimes: (dateKey: string, dep: string, arr: string) => flightEdits.flightFormTimes(tz(), dateKey, dep, arr),
   // ── flight-export: Settings' flights export (CSV or JSON, no track points) ──
-  flightExportRows: (flights: flightEdits.EffectiveFlight[], opts?: FlightExportOptions) => flightExport.flightExportRows(tz(), flights, opts),
-  flightsCsv: flightExport.flightsCsv,
-  flightsJson: (rows: FlightExportRow[], opts?: FlightExportOptions) => flightExport.flightsJson(tz(), now(), rows, opts),
-  flightExportFileName: flightExport.flightExportFileName,
+  flightExportFile: (flights: flightEdits.EffectiveFlight[], format: 'csv' | 'json', opts?: FlightExportOptions) =>
+    flightExport.flightExportFile(tz(), now(), flights, format, opts),
   // ── duty: the §135.267 duty log's rows, warnings and totals ──
   DUTY_TOTALS_FOOTNOTE: duty.DUTY_TOTALS_FOOTNOTE,
   currentDutyMonth: () => duty.currentDutyMonth(tz(), now()),
   dutyPeriodLabel: duty.dutyPeriodLabel,
   dutyRangeLabel: duty.dutyRangeLabel,
-  dutyEntryOn: duty.dutyEntryOn,
   dutyDefaultOn: duty.dutyDefaultOn,
   dutyMethodOn: duty.dutyMethodOn,
+  dutyDatedNewestFirst: duty.dutyDatedNewestFirst,
+  dutyDatedWhen: duty.dutyDatedWhen,
   computeDutyData: (allFlights: DutyInputFlight[], pilotId: number, pilotName: string, year: number, month: number,
                     opts?: ComputeDutyDataOptions) =>
     duty.computeDutyData(tz(), now(), allFlights, pilotId, pilotName, year, month, opts),
@@ -120,6 +131,13 @@ Object.assign(globalThis, {
   dutyDayKeys: duty.dutyDayKeys,
   dutyTimesError: duty.dutyTimesError,
   dutyDefaultHint: duty.dutyDefaultHint,
+  DEFAULT_DUTY_ABOUT: duty.DEFAULT_DUTY_ABOUT,
+  defaultDutyTimes: duty.defaultDutyTimes,
+  defaultDutyFields: (entries: DefaultDuty[], editing: DefaultDuty | null) => duty.defaultDutyFields(tz(), now(), entries, editing),
+  defaultDutyRequest: duty.defaultDutyRequest,
+  defaultDutyReplaceQuestion: duty.defaultDutyReplaceQuestion,
+  defaultDutyRemoveQuestion: duty.defaultDutyRemoveQuestion,
+  defaultDutyLine: duty.defaultDutyLine,
   dutyRestHint: (record: Parameters<typeof duty.dutyRestHint>[1]) => duty.dutyRestHint(tz(), record),
   dutyExportPresets: duty.dutyExportPresets,
   dutyExportRangeError: duty.dutyExportRangeError,
@@ -132,6 +150,10 @@ Object.assign(globalThis, {
   flightRef: corrections.flightRef,
   flightAssignmentRequest: corrections.flightAssignmentRequest,
   flightFlagsRequest: corrections.flightFlagsRequest,
+  BULK_FLAGS: corrections.BULK_FLAGS,
+  bulkFlagActions: corrections.bulkFlagActions,
+  bulkRemoveQuestion: corrections.bulkRemoveQuestion,
+  bulkAssignChoices: corrections.bulkAssignChoices,
   flightFormTimesOf: (fields: Pick<FlightFormFields, 'date' | 'dep' | 'arr'>) => corrections.flightFormTimesOf(tz(), fields),
   flightTimesChanged: corrections.flightTimesChanged,
   readFlightForm: (fields: FlightFormFields, target: FlightFormTarget) => corrections.readFlightForm(tz(), fields, target),
@@ -140,14 +162,31 @@ Object.assign(globalThis, {
   // ── edit-history: the forms' "Last changed by …" and conflict text ──
   editConflictText: (conflict: { at: number; user_name?: string | null }) => editHistory.editConflictText(tz(), conflict),
   lastEditText: (h: EditHistoryRow, prev?: EditHistoryRow | null) => editHistory.lastEditText(tz(), h, prev),
+  flightHistoryRef: editHistory.flightHistoryRef,
+  dutyDayHistoryRef: editHistory.dutyDayHistoryRef,
+  defaultDutyHistoryRef: editHistory.defaultDutyHistoryRef,
+  DUTY_METHOD_HISTORY_REF: editHistory.DUTY_METHOD_HISTORY_REF,
   // ── filters: the flight filter's state and test (persisted by filters.ts) ──
   emptyFilterState: filters.emptyFilterState,
   normalizeFilterState: filters.normalizeFilterState,
   flightMatchesFilters: (flight: Parameters<typeof filters.matchesFlight>[1], state: FilterState) =>
     filters.matchesFlight(tz(), flight, state),
+  isFilterSet: filters.isFilterSet,
+  // ── flight-list: the flight list's months and which months and days it shows open ──
+  NOTHING_OPEN: flightList.NOTHING_OPEN,
+  monthKeyOf: flightList.monthKeyOf,
+  monthTitle: flightList.monthTitle,
+  monthSummary: flightList.monthSummary,
+  withDaysShown: flightList.withDaysShown,
+  withMonthOpen: flightList.withMonthOpen,
+  withDayOpen: flightList.withDayOpen,
+  withDayShown: flightList.withDayShown,
+  isMonthOpen: flightList.isMonthOpen,
+  isDayOpen: flightList.isDayOpen,
   // ── live: the status cards' and Live view's rules (the threshold is the server's) ──
   trackerLiveData: live.trackerLiveData,
   trackerColor: live.trackerColor,
+  trackerLabel: live.trackerLabel,
   dayFlightNumbers: live.dayFlightNumbers,
   groupEndMarkers: live.groupEndMarkers,
   nearestPointIdx: live.nearestPointIdx,
@@ -169,33 +208,53 @@ Object.assign(globalThis, {
   flightPath: flightLink.flightPath,
   parseFlightPath: flightLink.parseFlightPath,
   findFlightByKey: flightLink.findFlightByKey,
-  // ── maintenance: estimated meters and each schedule item's status ──
-  _flightHours: maintenance.flightHours,
+  // ── maintenance: estimated meters, each schedule item's status, and the aircraft page's meter forms ──
   _estimatedMeter: maintenance.estimatedMeter,
+  meterReadingInput: maintenance.meterReadingInput,
+  correctionFactorInput: maintenance.correctionFactorInput,
+  meterReadingRequest: maintenance.meterReadingRequest,
+  correctionFactorRequest: maintenance.correctionFactorRequest,
+  correctionProposal: maintenance.correctionProposal,
+  correctionProposalText: maintenance.correctionProposalText,
+  CORRECTION_FACTOR_RANGE: maintenance.CORRECTION_FACTOR_RANGE,
+  METER_NAMES: maintenance.METER_NAMES,
+  meterHours: maintenance.meterHours,
+  meterEstimateText: maintenance.meterEstimateText,
+  maintenanceBadge: maintenance.maintenanceBadge,
+  maintenanceStatusTone: maintenance.maintenanceStatusTone,
+  maintenanceItemFields: (item?: MaintenanceItem) => maintenance.maintenanceItemFields(tz(), item),
+  maintenanceItemProblem: maintenance.maintenanceItemProblem,
+  maintenanceItem: (f: maintenance.MaintenanceItemFields, base: MaintenanceItem | { id: string }) => maintenance.maintenanceItem(tz(), f, base),
+  maintenanceItemId: maintenance.maintenanceItemId,
+  maintenanceItemRequest: maintenance.maintenanceItemRequest,
+  maintenanceItemDeleteRequest: maintenance.maintenanceItemDeleteRequest,
+  maintenanceItemDeleteQuestion: maintenance.maintenanceItemDeleteQuestion,
   _maintenanceStatus: (item: MaintenanceItem, estHobbs: number | null, estTach: number | null) =>
     maintenance.maintenanceStatus(tz(), now(), item, estHobbs, estTach),
   // ── alerts: the dashboard's alerts feed (its rows' HTML is in alerts.ts) ──
   computeAlertsFor: (lists: AlertLists) => alerts.computeAlerts(tz(), now(), lists),
   alertText: alerts.alertText,
-  // ── regions: distances and which region a point is in (the analytics page holds REGIONS
-  // and wraps the …In functions under their old names) ──
+  // ── regions: distances and a circle's ring (the analytics page holds REGIONS and passes
+  // it to the …In functions) ──
   haversineKm: regions.haversineKm,
   circleRing: regions.circleRing,
-  isHomeBaseRegion: regions.isHomeBaseRegion,
-  regionDisplayName: regions.regionDisplayName,
-  OTHER_REGION: regions.OTHER_REGION,
-  homeBaseNamesIn: regions.homeBaseNames,
-  // ── accounting: region hours and stops, per operator month ──
-  computeRegionHoursIn: accounting.computeRegionHours,
-  computeRegionStopsIn: accounting.computeRegionStops,
-  computeMonthlyAccountingIn: (r: Regions, flights: AccountingFlight[]) => accounting.computeMonthlyAccounting(tz(), r, flights),
-  tzLongMonthLabel: time.tzLongMonthLabel,
-  // ── analytics: the stream graph's buckets and data, the map layers' points ──
-  sgResolveInterval: analytics.sgResolveInterval,
-  sgGenerateBuckets: (s: number, e: number, iv: StreamInterval) => analytics.sgGenerateBuckets(tz(), s, e, iv),
-  sgComputeDataIn: analytics.sgComputeData,
-  interpolateRoutePoints: analytics.interpolateRoutePoints,
-  endpointHeatPointsIn: analytics.endpointHeatPoints,
+  // ── accounting: the overall totals, the months and a total's region rows ──
+  accountingOverallIn: accounting.accountingOverall,
+  accountingMonthsIn: (r: Regions, flights: AccountingFlight[]) => accounting.accountingMonths(tz(), r, flights),
+  accountingRegionRowsIn: accounting.accountingRegionRows,
+  accountingHoursLabel: accounting.accountingHoursLabel,
+  accountingMonthLabel: accounting.accountingMonthLabel,
+  ACCOUNTING_NO_COMPLETED: accounting.ACCOUNTING_NO_COMPLETED,
+  ACCOUNTING_NO_FLIGHTS: accounting.ACCOUNTING_NO_FLIGHTS,
+  // ── streamgraph: the stream graph's model up to now (analytics' buckets), its colors and its geometry ──
+  streamGraphIn: (r: Regions, flights: AccountingFlight[], opts: streamgraph.StreamOptions) =>
+    streamgraph.streamGraph(tz(), r, flights, now(), opts),
+  streamHomeBaseLabel: streamgraph.streamHomeBaseLabel,
+  streamBandPaths: streamgraph.streamBandPaths,
+  streamYTicks: streamgraph.streamYTicks,
+  streamXTicks: streamgraph.streamXTicks,
+  streamBucketAt: streamgraph.streamBucketAt,
+  streamBucketValues: streamgraph.streamBucketValues,
   // ── elevation: DEM tile math, Terrarium decoding and the tint's color ramp ──
   demZoomFor: elevation.demZoomFor,
   latLngToTilePixel: elevation.latLngToTilePixel,
@@ -206,8 +265,11 @@ Object.assign(globalThis, {
   chosenBasemap: mapStyle.chosenBasemap,
   isStyleSource: mapStyle.isStyleSource,
   mapStyle: mapStyle.mapStyle,
-  zoomFromStored: mapFeatures.zoomFromStored,
-  zoomToStored: mapFeatures.zoomToStored,
+  parseMapColors: mapStyle.parseMapColors,
+  mapColorOf: mapStyle.mapColorOf,
+  withMapColor: mapStyle.withMapColor,
+  mapColorPercent: mapStyle.mapColorPercent,
+  isColorCorrected: mapStyle.isColorCorrected,
   defaultMapView: mapFeatures.defaultMapView,
   lngLatBounds: mapFeatures.lngLatBounds,
   lineFeature: mapFeatures.lineFeature,
@@ -215,6 +277,10 @@ Object.assign(globalThis, {
   flightTrackFeatures: mapFeatures.flightTrackFeatures,
   dayTrackFeatures: mapFeatures.dayTrackFeatures,
   groundTrailFeatures: mapFeatures.groundTrailFeatures,
+  endpointHeatFeatures: mapFeatures.endpointHeatFeatures,
+  routeHeatFeature: mapFeatures.routeHeatFeature,
+  flightLineFeatures: mapFeatures.flightLineFeatures,
+  regionBoundFeatures: mapFeatures.regionBoundFeatures,
   trackLayer: mapLayers.trackLayer,
   trailLayer: mapLayers.trailLayer,
   positionLayer: mapLayers.positionLayer,
@@ -229,10 +295,103 @@ Object.assign(globalThis, {
   editorDotLayer: mapLayers.editorDotLayer,
   editorDraftLineLayer: mapLayers.editorDraftLineLayer,
   ELEVATION_DEM_SOURCE: mapLayers.ELEVATION_DEM_SOURCE,
-  // ── settings: the tracker history import's windows, the timezone-change warning ──
-  trackerImportWindows: (from: string) => settings.importWindows(tz(), now(), from),
-  trackerImportDefaultFrom: () => settings.importDefaultFrom(tz(), now()),
-  timezoneChangeWarning: settings.timezoneChangeWarning,
+  // ── settings (a module per page): the tracker history import's windows; the General page's timezones, Save
+  //    and timezone-change warning; the Account page's device and email rows; the Pilots,
+  //    Aircraft, Trackers, Users, Notifications and Map Content pages' ──
+  trackerImportWindows: (from: string) => settingsTrackerImport.importWindows(tz(), now(), from),
+  trackerImportDefaultFrom: () => settingsTrackerImport.importDefaultFrom(tz(), now()),
+  trackerImportWarning: settingsTrackerImport.trackerImportWarning,
+  runTrackerImport: settingsTrackerImport.runTrackerImport,
+  TRACKER_IMPORT_ABOUT: settingsTrackerImport.TRACKER_IMPORT_ABOUT,
+  timezoneChangeWarning: settingsGeneral.timezoneChangeWarning,
+  generalSettingsRequest: settingsGeneral.generalSettingsRequest,
+  generalSettingsProblem: settingsGeneral.generalSettingsProblem,
+  mapViewPickerStart: settingsGeneral.mapViewPickerStart,
+  mapViewFields: settingsGeneral.mapViewFields,
+  mapViewReadout: settingsGeneral.mapViewReadout,
+  timezoneChoices: settingsGeneral.timezoneChoices,
+  userDetail: settingsUsers.userDetail,
+  userEditable: settingsUsers.userEditable,
+  userDeletable: settingsUsers.userDeletable,
+  userDeleteQuestion: settingsUsers.userDeleteQuestion,
+  userPilotChoices: settingsUsers.userPilotChoices,
+  inviteDetail: (invite: Parameters<typeof settingsUsers.inviteDetail>[1]) => settingsUsers.inviteDetail(tz(), invite),
+  invitePath: settingsUsers.invitePath,
+  inviteRequest: settingsUsers.inviteRequest,
+  inviteLinkTitle: settingsUsers.inviteLinkTitle,
+  DUTY_METHOD_CHOICES: settingsDutyLimits.DUTY_METHOD_CHOICES,
+  dutyMethodName: settingsDutyLimits.dutyMethodName,
+  dutyMethodFields: (methods: Parameters<typeof settingsDutyLimits.dutyMethodFields>[2], editing: Parameters<typeof settingsDutyLimits.dutyMethodFields>[3]) =>
+    settingsDutyLimits.dutyMethodFields(tz(), now(), methods, editing),
+  dutyMethodRequest: settingsDutyLimits.dutyMethodRequest,
+  dutyMethodReplaceQuestion: settingsDutyLimits.dutyMethodReplaceQuestion,
+  dutyMethodRemoveQuestion: settingsDutyLimits.dutyMethodRemoveQuestion,
+  DEVICE_LINK_TITLE: settingsAccount.DEVICE_LINK_TITLE,
+  deviceLabel: settingsAccount.deviceLabel,
+  deviceDetail: (session: { last_seen_at: number }) => settingsAccount.deviceDetail(tz(), session),
+  deviceRenameRequest: settingsAccount.deviceRenameRequest,
+  pendingEmailDetail: (pending: { expires_at: number }) => settingsAccount.pendingEmailDetail(tz(), pending),
+  emailAddRequest: settingsAccount.emailAddRequest,
+  pilotDetail: (pilot: { default_duties: DefaultDuty[] }) => settingsPilots.pilotDetail(tz(), now(), pilot),
+  pilotNameRequest: settingsPilots.pilotNameRequest,
+  aircraftLabel,
+  aircraftNameInput: settingsAircraft.aircraftNameInput,
+  aircraftAddRequest: settingsAircraft.aircraftAddRequest,
+  trackerDetail: settingsTrackers.trackerDetail,
+  trackerAssignable: settingsTrackers.trackerAssignable,
+  trackerUpdateRequest: settingsTrackers.trackerUpdateRequest,
+  trackerCreateRequest: settingsTrackers.trackerCreateRequest,
+  trackerCreateQuestion: settingsTrackers.trackerCreateQuestion,
+  trackerHasAccessCode: settingsTrackers.trackerHasAccessCode,
+  NEW_TRACKER_TYPE: settingsTrackers.NEW_TRACKER_TYPE,
+  trackerAssignmentsAdded: settingsTrackers.trackerAssignmentsAdded,
+  trackerAfterUpdate: settingsTrackers.trackerAfterUpdate,
+  applyAssignmentOffer: settingsTrackers.applyAssignmentOffer,
+  trackerDeleteQuestion: settingsTrackers.trackerDeleteQuestion,
+  gapAlertRequest: settingsNotifications.gapAlertRequest,
+  pushoverTokenRequest: settingsNotifications.pushoverTokenRequest,
+  webhookTitle: settingsNotifications.webhookTitle,
+  webhookDetail: (hook: Parameters<typeof settingsNotifications.webhookDetail>[1]) => settingsNotifications.webhookDetail(tz(), hook),
+  webhookCreateRequest: settingsNotifications.webhookCreateRequest,
+  webhookToggleRequest: settingsNotifications.webhookToggleRequest,
+  webhookDeleteQuestion: settingsNotifications.webhookDeleteQuestion,
+  basemapKindName: settingsMapContent.basemapKindName,
+  basemapUrlLabel: settingsMapContent.basemapUrlLabel,
+  basemapRequest: settingsMapContent.basemapRequest,
+  basemapMoveRequest: settingsMapContent.basemapMoveRequest,
+  tileLayerFields: settingsMapContent.tileLayerFields,
+  tileLayerDeleteQuestion: settingsMapContent.tileLayerDeleteQuestion,
+  overlayDetail: settingsMapContent.overlayDetail,
+  OVERLAY_BASEMAP_CHOICES: settingsMapContent.OVERLAY_BASEMAP_CHOICES,
+  overlayBasemapChoice: settingsMapContent.overlayBasemapChoice,
+  overlayBasemapDefaults: settingsMapContent.overlayBasemapDefaults,
+  overlayRequest: settingsMapContent.overlayRequest,
+  TILE_LOOKUP_NO_URL: settingsMapContent.TILE_LOOKUP_NO_URL,
+  TILE_LOOKUP_BUSY: settingsMapContent.TILE_LOOKUP_BUSY,
+  tileLookupResult: settingsMapContent.tileLookupResult,
+  tileLookupError: settingsMapContent.tileLookupError,
+  namedPointsList: settingsMapContent.namedPointsList,
+  namedPointFields: settingsMapContent.namedPointFields,
+  namedPointRequest: settingsMapContent.namedPointRequest,
+  namedPointCreateRequest: settingsMapContent.namedPointCreateRequest,
+  namedPointDeleteQuestion: settingsMapContent.namedPointDeleteQuestion,
+  // The regions editor's model (shared vertices) and wording.
+  RegionTopology: regionEditor.RegionTopology,
+  REGION_DRAW_HINT: regionEditor.REGION_DRAW_HINT,
+  REGION_SHARED_HINT: regionEditor.REGION_SHARED_HINT,
+  REGION_NOT_EDITABLE: regionEditor.REGION_NOT_EDITABLE,
+  REGION_MERGE_REACH: regionEditor.REGION_MERGE_REACH,
+  REGION_SNAP_REACH: regionEditor.REGION_SNAP_REACH,
+  regionDeleteQuestion: regionEditor.regionDeleteQuestion,
+  setupSteps: settingsGetStarted.setupSteps,
+  setupCounts: settingsGetStarted.setupCounts,
+  setupDismissRequest: settingsGetStarted.setupDismissRequest,
+  TRACKER_CREDENTIALS_CLEARED: settingsTrackers.TRACKER_CREDENTIALS_CLEARED,
+  testFeedRequest: settingsTrackers.testFeedRequest,
+  testFeedResult: (r: trackersApi.TestFeedResponse) => settingsTrackers.testFeedResult(tz(), r),
+  testFeedError: settingsTrackers.testFeedError,
+  TEST_FEED_NO_URL: settingsTrackers.TEST_FEED_NO_URL,
+  TEST_FEED_CHECKING: settingsTrackers.TEST_FEED_CHECKING,
 });
 
 // ── flight-store: the page's one store, cached in localStorage ──

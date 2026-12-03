@@ -27,6 +27,9 @@ describe('PATCH /api/settings validation', () => {
     assert.equal((await patch({ map_default_lat: 91 })).status, 400);
     assert.equal((await patch({ map_default_zoom: 'abc' })).status, 400);
     assert.equal((await patch({ gap_alert_minutes: -1 })).status, 400);
+    // From 1, as the form's fields: a 0-minute alert would fire on every poll.
+    assert.equal((await patch({ gap_alert_minutes: 0 })).status, 400);
+    assert.equal((await patch({ gap_alert_stop_minutes: 0 })).status, 400);
     assert.equal((await patch({ map_default_lat: 40.5, map_default_lng: -105, map_default_zoom: 8 })).status, 200);
     const r = await w.request('PATCH', '/api/settings', undefined, { as: 'admin', headers: { 'content-type': 'application/json' } });
     assert.equal(r.status, 400);

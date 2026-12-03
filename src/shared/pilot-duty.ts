@@ -654,12 +654,7 @@ export function pilotDutyScript(): string {
     function _dutyRenderDefault() {
       const el = document.getElementById('pilot-duty-default');
       const entries = (_dutyLog && _dutyLog.default_duties) || [];
-      const days = _dutyData ? _dutyData.days : [];
-      const e = days.length ? dutyEntryOn(entries, days[days.length - 1].dateKey) : null;
-      const from = e && e.effective_date > days[0].dateKey && e.effective_date <= days[days.length - 1].dateKey
-        ? ' from ' + tzShortDate(e.effective_date, _dutyYear) : '';
-      const text = e && e.duty_start ? 'Default duty ' + e.duty_start + '–' + e.duty_end + from
-        : (_dutyCanEdit || from ? 'No default duty' + from : '');
+      const text = defaultDutyLine(entries, _dutyData || { days: [], year: _dutyYear }, _dutyCanEdit);
       el.innerHTML = escHtml(text) +
         (_dutyCanEdit ? '<button class="duty-link-btn" data-duty-default>' + (entries.length ? 'Change' : 'Set') + '</button>' : '');
     }
@@ -680,27 +675,22 @@ export function pilotDutyScript(): string {
     function _dutyOpenDefaultForm({ edit = null } = {}) {
       if (!_dutyLog) return;
       const pilotId = _dutyPilotId;
-      const entries = [..._dutyLog.default_duties].sort((a, b) => a.effective_date < b.effective_date ? 1 : -1);
+      const entries = dutyDatedNewestFirst(_dutyLog.default_duties);
       const baseHistoryId = _dutyLog.last_history_id;
-      const today = unixToTzDateStr(Math.floor(Date.now() / 1000));
-      const timesOf = e => e.duty_start ? e.duty_start + '–' + e.duty_end : 'No default';
+      const fields = defaultDutyFields(entries, edit);
       const { modal, close, isDirty } = openFormModal({
         id: 'duty-default-modal',
         title: edit ? 'Edit default duty' : 'Default duty',
         bodyHtml:
-          '<p class="form-modal-hint">Used for a day with flights and no duty times or rest recorded, shown as ' +
-            '“(default)”; under §135.267(c) it’s the regularly assigned duty period. A change applies from its ' +
-            'Effective from date: past months keep the default that was in force then. ' +
-            'The earliest entry also covers the days before it. To correct a mistake, edit the entry instead. ' +
-            'Leave both times empty for no default from that date.</p>' +
-          (entries.length ? _dutyDatedListHtml(entries, timesOf, edit) : '') +
+          '<p class="form-modal-hint">' + escHtml(DEFAULT_DUTY_ABOUT) + ' Leave both times empty for no default from that date.</p>' +
+          (entries.length ? _dutyDatedListHtml(entries, defaultDutyTimes, edit) : '') +
           '<div class="form-field"><label for="duty-def-from">Effective from</label>' +
-            '<input type="date" id="duty-def-from" value="' + escHtml(edit ? edit.effective_date : today) + '"></div>' +
+            '<input type="date" id="duty-def-from" value="' + escHtml(fields.from) + '"></div>' +
           '<div class="form-field-row">' +
             '<div class="form-field"><label for="duty-def-start">Duty start</label>' +
-              '<input type="time" id="duty-def-start" value="' + escHtml((edit && edit.duty_start) || '') + '"></div>' +
+              '<input type="time" id="duty-def-start" value="' + escHtml(fields.start || '') + '"></div>' +
             '<div class="form-field"><label for="duty-def-end">Duty end</label>' +
-              '<input type="time" id="duty-def-end" value="' + escHtml((edit && edit.duty_end) || '') + '"></div>' +
+              '<input type="time" id="duty-def-end" value="' + escHtml(fields.end || '') + '"></div>' +
           '</div>' +
           '<p class="form-modal-hint" data-duty-last-edit></p>' +
           '<div class="form-modal-error" role="alert"></div>',
@@ -719,7 +709,7 @@ export function pilotDutyScript(): string {
       }
       const onConflict = conflict => showEditConflict(errorEl, conflict, { reload, changed: isDirty });
       // A change newer than the log is shown as a conflict right away.
-      showLastEdit($('[data-duty-last-edit]'), 'pilot_default_duty', String(pilotId))
+      showLastEdit($('[data-duty-last-edit]'), defaultDutyHistoryRef(pilotId))
         .then(h => { if (h && h.id > baseHistoryId && !errorEl.textContent) onConflict(h); });
       // The pilot list's "Default duty" line follows.
       function saved(resp) {
@@ -733,36 +723,26 @@ export function pilotDutyScript(): string {
         if (!btn) return;
         const entry = entries[Number(btn.dataset.edit ?? btn.dataset.remove)];
         if (btn.dataset.edit != null) { _dutyOpenDefaultForm({ edit: entry }); return; }
-        if (!confirm('Remove the default duty entry “' + _dutyDatedWhen(entries, entry) + ': ' + timesOf(entry) +
-          '”? The days it covered then follow the other entries.')) return;
+        if (!confirm(defaultDutyRemoveQuestion(entries, entry))) return;
         const ok = await _dutySave(buttons, errorEl, async () => saved(await deleteDefaultDuty(pilotId,
           entry.effective_date, baseHistoryId)), onConflict);
         if (ok) _dutyOpenDefaultForm();
       });
       $('[data-act="cancel"]').addEventListener('click', close);
       $('[data-act="save"]').addEventListener('click', async () => {
-        const from = $('#duty-def-from').value;
-        const start = $('#duty-def-start').value || null, end = $('#duty-def-end').value || null;
-        if (!from) { errorEl.textContent = 'Enter the date it applies from.'; return; }
-        if ((start == null) !== (end == null)) { errorEl.textContent = 'Enter both times, or neither for no default.'; return; }
-        if (start != null && start === end) { errorEl.textContent = 'The duty end must differ from its start.'; return; }
+        const f = {
+          from: $('#duty-def-from').value,
+          start: $('#duty-def-start').value || null,
+          end: $('#duty-def-end').value || null,
+        };
+        const body = defaultDutyRequest(f, edit, baseHistoryId);
+        if (typeof body === 'string') { errorEl.textContent = body; return; }
         // Another entry on that date is replaced: say so.
-        const other = entries.find(x => x.effective_date === from && x !== edit);
-        if (other && !confirm('There’s already an entry dated ' + tzShortDate(from, null) + ' (' + timesOf(other) + '). Replace it?')) return;
-        const body = { effective_date: from, duty_start: start, duty_end: end, base_history_id: baseHistoryId };
-        if (edit) body.replaces = edit.effective_date;
+        const replace = defaultDutyReplaceQuestion(entries, edit, f.from);
+        if (replace && !confirm(replace)) return;
         const ok = await _dutySave(buttons, errorEl, async () => saved(await putDefaultDuty(pilotId, body)), onConflict);
         if (ok) close();
       });
-    }
-
-    // "From Jun 15, 2026", or for the earliest entry, which also covers the days before
-    // it (dutyEntryOn), "Before Jul 1, 2026" or "Every day" when it's the only one.
-    // entries: newest first.
-    function _dutyDatedWhen(entries, entry) {
-      const i = entries.indexOf(entry);
-      if (i < entries.length - 1) return 'From ' + tzShortDate(entry.effective_date, null);
-      return i > 0 ? 'Before ' + tzShortDate(entries[i - 1].effective_date, null) : 'Every day';
     }
 
     // A dated list (newest first) with Edit and Remove on each entry (data-edit /
@@ -770,7 +750,7 @@ export function pilotDutyScript(): string {
     // Shared with settings' Duty limits page (settings.ts).
     function _dutyDatedListHtml(entries, what, editing = null) {
       return '<ul class="duty-dated-list">' + entries.map((e, i) => e === editing ? '' :
-        '<li><span class="duty-dated-when">' + escHtml(_dutyDatedWhen(entries, e)) + '</span>' +
+        '<li><span class="duty-dated-when">' + escHtml(dutyDatedWhen(entries, e)) + '</span>' +
           '<span class="duty-dated-what">' + escHtml(what(e)) + '</span>' +
           '<span><button type="button" class="duty-link-btn" data-edit="' + i + '">Edit</button>' +
           '<button type="button" class="duty-link-btn" data-remove="' + i + '">Remove</button></span></li>'
@@ -953,7 +933,7 @@ export function pilotDutyScript(): string {
         $('#duty-d-note').value = (rec && rec.note) || '';
         // A change newer than the log is shown as a conflict right away.
         const base = baseHistoryId;
-        showLastEdit($('[data-duty-last-edit]'), 'duty_days', _dutyPilotId + '/' + $('#duty-d-date').value)
+        showLastEdit($('[data-duty-last-edit]'), dutyDayHistoryRef(_dutyPilotId, $('#duty-d-date').value))
           .then(h => { if (h && h.id > base && !errorEl.textContent) onConflict(h); });
         restHint.textContent = dutyRestHint(rec);
         updateClear();

@@ -34,6 +34,7 @@ import { formatLocalDateTime } from '../shared/format';
 import { synthesizeTrack } from './tracks';
 import { demoMarkup, demoStylesheets } from './demos';
 import { FALLBACK_BASEMAP } from '@wingbeat/core/basemaps';
+import { STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
 
 // The demo's raster basemap: core's USGS Topo. (USGS retired its Imagery Topo service, and
 // its imagery-only one has no tiles at Kodiak's overview zooms.)
@@ -213,7 +214,7 @@ function showcaseDriverScript(): string {
     function colorFor(trackerId) { return trackerColorFor(ACTIVE_TRACKERS, trackerId); }
     function tailFor(trackerId) {
       const t = TRACKERS_BY_ID[trackerId];
-      return t ? (t.assigned_aircraft || t.name) : 'Tracker ' + trackerId;
+      return t ? trackerLabel(t) : 'Tracker ' + trackerId;
     }
 
     // ── Demo hosts ────────────────────────────────────────────────────────────
@@ -280,7 +281,7 @@ function showcaseDriverScript(): string {
           const d = LIVE_BY_TRACKER[t.id] ?? null;
           container.appendChild(buildAircraftCard({
             trackerId: t.id,
-            label: t.assigned_aircraft || t.name,
+            label: trackerLabel(t),
             live: d,
             inFlight: isInFlight(d),
             color: colorFor(t.id),
@@ -393,32 +394,20 @@ function showcaseDriverScript(): string {
         endMarkers = placeEndMarkers(map, dayEndInfos);
       });
 
-      // The last two weeks, grouped by day; the two most recent days start expanded.
+      // The last two weeks, grouped by month and day; the newest three days start open.
       const list = root.getElementById('flight-list');
       const recent = ALL_FLIGHTS.filter(f => f.start_time >= localMidnight(13));
-      const groups = groupFlightsByDay(recent);
-      groups.forEach((group, gi) => {
-        const chrono = [...group.flights].reverse();
-        let expanded = gi < 2;
-        const { heading, chevron } = buildFlightDayHeading(group, {
-          expanded,
-          onMapAll: () => { showDay(chrono); sidebar.classList.remove('open'); },
-        });
-        const body = document.createElement('div');
-        body.className = 'day-flights-body';
-        if (!expanded) body.style.display = 'none';
-        for (const f of group.flights) {
+      let openState = NOTHING_OPEN;
+      appendFlightMonths(list, recent, {
+        filtered: false,
+        getOpen: () => openState,
+        setOpen: (state) => { openState = state; },
+        buildItem: (f) => {
           const el = buildFlightItem(f, { active: false, hasAircraft: true, hasPilots: true });
           el.addEventListener('click', () => { showFlight(f, el); sidebar.classList.remove('open'); });
-          body.appendChild(el);
-        }
-        heading.addEventListener('click', () => {
-          expanded = !expanded;
-          body.style.display = expanded ? '' : 'none';
-          chevron.setAttribute('data-open', expanded ? 'true' : 'false');
-        });
-        list.appendChild(heading);
-        list.appendChild(body);
+          return el;
+        },
+        onMapAll: (group, chrono) => { showDay(chrono); sidebar.classList.remove('open'); },
       });
 
       // Open on every in-progress flight, like the dashboard's default view.
@@ -544,7 +533,7 @@ function showcaseDriverScript(): string {
       const layerControls = root.getElementById('layer-controls');
       const sgContainer = root.getElementById('streamgraph-container');
       const sgChart = root.getElementById('streamgraph-chart');
-      const sgOpts = { mode: 'time', normalized: false, interval: 'auto', showHomeBase: true };
+      const sgOpts = ${JSON.stringify(STREAM_DEFAULT_OPTIONS)};
 
       let filters = { dateFrom: null, dateTo: null, trackerIds: [], pilotIds: [], aircraftTails: [] };
       let filteredFlights = COMPLETED_FLIGHTS;

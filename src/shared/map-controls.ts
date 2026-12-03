@@ -1,4 +1,6 @@
 import { FALLBACK_BASEMAP, overlayDefaultEnabled } from '@wingbeat/core/basemaps';
+import { MAP_COLOR_CHANNELS, MAP_COLOR_DEFAULT, MAP_COLOR_RANGE, MAP_COLOR_STEP } from '@wingbeat/core/map-style';
+import { MAX_NATIVE_ZOOM_RANGE } from '@wingbeat/core/settings/map-content';
 import { icon } from './icons';
 
 /**
@@ -223,55 +225,38 @@ export function sharedMapControlsStyles(): string {
 }
 
 /**
- * Local (per-device) map color-correction channels, stored per-layer in
- * `ft_map_layer_colors` — intentionally NOT synced to D1/server settings. Each value is
- * a CSS filter percentage (100 = no correction, also the reset-to-default value).
+ * Local (per-device) map color corrections, stored per basemap in `ft_map_layer_colors`
+ * (core's MapColors) — intentionally NOT synced to D1/server settings. The channels, their
+ * range and what a stored value means are core's (map-style: MAP_COLOR_CHANNELS, parseMapColors,
+ * withMapColor); the pre-per-layer `ft_map_color_*` keys are read here only.
  */
-const MAP_COLOR_MIN = 0;
-const MAP_COLOR_MAX = 200;
-const MAP_COLOR_DEFAULT = 100;
-const MAP_COLOR_CHANNELS = [
-  { id: 'sat', legacyKey: 'ft_map_color_sat', label: 'Saturation' },
-  { id: 'con', legacyKey: 'ft_map_color_con', label: 'Contrast' },
-  { id: 'bri', legacyKey: 'ft_map_color_bri', label: 'Brightness' },
-] as const;
+const LEGACY_MAP_COLOR_KEYS = { sat: 'ft_map_color_sat', con: 'ft_map_color_con', bri: 'ft_map_color_bri' } as const;
 
 /**
  * JS defining `_ftLayerColor(id)`, which reads a layer's stored correction (falling
  * back to the pre-per-layer `ft_map_color_*` keys for `id === 'map'`, since that's the
- * only layer the old global correction ever visually applied to).
+ * only layer the old global correction ever visually applied to), and `_ftStoredLayerColors()`
+ * and `_ftUnsetLayerColor(id)`, which it and _ftSetLayerColor() share.
  */
 function layerColorReadLogic(): string {
   return `
-    function _ftLayerColor(id) {
-      var raw = localStorage.getItem('${MAP_LAYER_COLORS_KEY}');
-      var all = {};
-      try { all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
-      var stored = all[id];
-      if (stored) {
-        return {
-          sat: typeof stored.sat === 'number' ? stored.sat : ${MAP_COLOR_DEFAULT},
-          con: typeof stored.con === 'number' ? stored.con : ${MAP_COLOR_DEFAULT},
-          bri: typeof stored.bri === 'number' ? stored.bri : ${MAP_COLOR_DEFAULT},
-        };
-      }
-      if (id === 'map') {
-        var legacySat = localStorage.getItem('${MAP_COLOR_CHANNELS[0].legacyKey}');
-        var legacyCon = localStorage.getItem('${MAP_COLOR_CHANNELS[1].legacyKey}');
-        var legacyBri = localStorage.getItem('${MAP_COLOR_CHANNELS[2].legacyKey}');
-        if (legacySat !== null || legacyCon !== null || legacyBri !== null) {
-          var pSat = parseFloat(legacySat);
-          var pCon = parseFloat(legacyCon);
-          var pBri = parseFloat(legacyBri);
-          return {
-            sat: !isNaN(pSat) ? pSat : ${MAP_COLOR_DEFAULT},
-            con: !isNaN(pCon) ? pCon : ${MAP_COLOR_DEFAULT},
-            bri: !isNaN(pBri) ? pBri : ${MAP_COLOR_DEFAULT},
-          };
-        }
-      }
-      return { sat: ${MAP_COLOR_DEFAULT}, con: ${MAP_COLOR_DEFAULT}, bri: ${MAP_COLOR_DEFAULT} };
+    function _ftStoredLayerColors() {
+      try { return parseMapColors(JSON.parse(localStorage.getItem('${MAP_LAYER_COLORS_KEY}') || 'null')); } catch (_) { return {}; }
     }
+
+    // What a layer never adjusted shows: the default, or for 'map' the old global setting.
+    function _ftUnsetLayerColor(id) {
+      if (id !== 'map') return undefined;
+      var legacy = ${JSON.stringify(LEGACY_MAP_COLOR_KEYS)};
+      var stored = {};
+      Object.keys(legacy).forEach(function(ch) {
+        var n = parseFloat(localStorage.getItem(legacy[ch]));
+        if (!isNaN(n)) stored[ch] = n;
+      });
+      return Object.keys(stored).length ? parseMapColors({ map: stored }).map : undefined;
+    }
+
+    function _ftLayerColor(id) { return mapColorOf(_ftStoredLayerColors(), id, _ftUnsetLayerColor(id)); }
   `;
 }
 
@@ -280,7 +265,7 @@ function layerColorReadLogic(): string {
  * defines the per-layer color-correction helpers used by createMap() (maplibre.ts) and the
  * Settings → Appearance → Map colors row builder:
  *   _ftLayerColor(id)             — read a layer's correction (see layerColorReadLogic)
- *   _ftSetLayerColor(id, ch, val) — persist + reapply if this layer is the active one
+ *   _ftSetLayerColor(id, change)  — persist some channels (core's withMapColor) + reapply; returns the layer's correction
  *   _ftApplyActiveLayerColor()    — restyle the page's maps
  *   _ftBuildColorSliders(el, id)  — fill `el` with the 3 sliders + reset button for `id`
  */
@@ -288,15 +273,11 @@ export function mapLayerColorRuntimeScript(): string {
   return `
     ${layerColorReadLogic()}
 
-    function _ftSetLayerColor(id, channel, val) {
-      var raw = localStorage.getItem('${MAP_LAYER_COLORS_KEY}');
-      var all = {};
-      try { all = raw ? JSON.parse(raw) : {}; } catch (_) { all = {}; }
-      var cur = all[id] || _ftLayerColor(id);
-      cur[channel] = val;
-      all[id] = cur;
+    function _ftSetLayerColor(id, change) {
+      var all = withMapColor(_ftStoredLayerColors(), id, change, _ftUnsetLayerColor(id));
       localStorage.setItem('${MAP_LAYER_COLORS_KEY}', JSON.stringify(all));
       _ftApplyActiveLayerColor();
+      return all[id];
     }
 
     function _ftApplyActiveLayerColor() {
@@ -304,7 +285,7 @@ export function mapLayerColorRuntimeScript(): string {
       _ftRestyleAll();
     }
 
-    var _ftColorChannels = [${MAP_COLOR_CHANNELS.map((ch) => `{ id: '${ch.id}', label: '${ch.label}' }`).join(', ')}];
+    var _ftColorChannels = ${JSON.stringify(MAP_COLOR_CHANNELS)};
 
     function _ftBuildColorSliders(container, layerId) {
       container.innerHTML = '';
@@ -319,18 +300,19 @@ export function mapLayerColorRuntimeScript(): string {
         controls.className = 'settings-map-color-row';
         var slider = document.createElement('input');
         slider.type = 'range';
-        slider.min = '${MAP_COLOR_MIN}';
-        slider.max = '${MAP_COLOR_MAX}';
-        slider.step = '5';
+        slider.min = '${MAP_COLOR_RANGE[0]}';
+        slider.max = '${MAP_COLOR_RANGE[1]}';
+        slider.step = '${MAP_COLOR_STEP}';
         slider.value = String(colors[ch.id]);
         var valueSpan = document.createElement('span');
         valueSpan.className = 'settings-map-color-value';
-        valueSpan.textContent = colors[ch.id] + '%';
+        valueSpan.textContent = mapColorPercent(colors[ch.id]);
         slider.addEventListener('input', function() {
-          var n = Math.max(${MAP_COLOR_MIN}, Math.min(${MAP_COLOR_MAX}, parseFloat(slider.value)));
+          var n = parseFloat(slider.value);
           if (isNaN(n)) return;
-          _ftSetLayerColor(layerId, ch.id, n);
-          valueSpan.textContent = n + '%';
+          var change = {};
+          change[ch.id] = n;
+          valueSpan.textContent = mapColorPercent(_ftSetLayerColor(layerId, change)[ch.id]);
         });
         controls.appendChild(slider);
         controls.appendChild(valueSpan);
@@ -345,7 +327,7 @@ export function mapLayerColorRuntimeScript(): string {
       resetBtn.className = 'btn-secondary';
       resetBtn.textContent = 'Reset to default';
       resetBtn.addEventListener('click', function() {
-        _ftColorChannels.forEach(function(ch) { _ftSetLayerColor(layerId, ch.id, ${MAP_COLOR_DEFAULT}); });
+        _ftSetLayerColor(layerId, ${JSON.stringify(MAP_COLOR_DEFAULT)});
         _ftBuildColorSliders(container, layerId);
       });
       resetWrap.appendChild(resetBtn);
@@ -370,7 +352,8 @@ export function mapLayersSettingsRowsMarkup(): string {
  * Runtime script wiring the "Map colors" settings section: renderMapLayersSettings()
  * (called from openSettings(), and after an admin changes the basemaps) builds one row per
  * basemap in `_ftPresets`, each with a "Colors" disclosure (expands _ftBuildColorSliders()).
- * Also defines _ftLookupTileMetadata(), shared by the basemap and overlay forms. Depends on
+ * Also defines _ftLookupTileMetadata(), _tileLayerInputs() and _tileLayerFieldsOf(), shared by
+ * the basemap and overlay forms (with core's form helpers, bound in core-entry.ts). Depends on
  * mapLayersRuntimeScript() (_ftPresets) and mapLayerColorRuntimeScript()
  * (_ftBuildColorSliders) having already run — order doesn't matter in practice, since all
  * three are hoisted function declarations sharing one page IIFE, but data reads here happen
@@ -378,41 +361,52 @@ export function mapLayersSettingsRowsMarkup(): string {
  */
 export function mapLayersSettingsScript(): string {
   return `
+    // A tile-layer form's inputs (the basemap and overlay edit forms'), filled from core's
+    // tileLayerFields(), each labeled, appended to form.
+    function _tileLayerInputs(form, fields, urlLabel) {
+      const input = (value, type) => {
+        const el = document.createElement('input');
+        el.type = type || 'text';
+        el.value = value;
+        return el;
+      };
+      const labelInput = input(fields.label);
+      const urlInput = input(fields.url);
+      const attrInput = input(fields.attribution);
+      const maxZoomInput = input(fields.maxZoom, 'number');
+      maxZoomInput.min = '${MAX_NATIVE_ZOOM_RANGE[0]}';
+      maxZoomInput.max = '${MAX_NATIVE_ZOOM_RANGE[1]}';
+      maxZoomInput.step = '1';
+      form.appendChild(_lbl('Label', labelInput));
+      form.appendChild(_lbl(urlLabel, urlInput));
+      form.appendChild(_lbl('Attribution', attrInput));
+      form.appendChild(_lbl('Max native zoom', maxZoomInput));
+      return { labelInput, urlInput, attrInput, maxZoomInput };
+    }
+
+    // The fields core's form helpers take, from inputs (url/label/attribution/maxZoom).
+    function _tileLayerFieldsOf(inputs) {
+      return { label: inputs.label.value, url: inputs.url.value, attribution: inputs.attribution.value, maxZoom: inputs.maxZoom.value };
+    }
+
     // "Look up details" for any tile-layer form (this section's add-layer form and the
     // overlay add/edit forms in settings.ts): asks /api/tile-metadata (admin-only) what
     // the tile server publishes about itself and fills in whichever of the form's
-    // fields are still empty — never overwriting something already typed. The URL
-    // field is only replaced when it doesn't hold a tile template yet (a pasted
-    // TileJSON or MapServer link). \`fields\` maps url/label/attribution/maxZoom to
-    // the form's inputs.
-    async function _ftLookupTileMetadata(btn, status, fields) {
-      var url = fields.url.value.trim();
-      if (!url) { status.textContent = 'Enter the tile URL first.'; return; }
+    // fields are still empty (core's tileLookupResult). \`inputs\` maps
+    // url/label/attribution/maxZoom to the form's inputs.
+    async function _ftLookupTileMetadata(btn, status, inputs) {
+      var url = inputs.url.value.trim();
+      if (!url) { status.textContent = TILE_LOOKUP_NO_URL; return; }
       btn.disabled = true;
-      status.textContent = 'Looking up the tile server…';
+      status.textContent = TILE_LOOKUP_BUSY;
       try {
         var meta = (await fetchTileMetadata(url)).metadata;
-        if (!meta) {
-          status.textContent = 'This tile server doesn\\'t publish any details. Fill them in by hand.';
-        } else {
-          var filled = [];
-          var fill = function(input, value, name) {
-            if (!input || value === undefined || value === null || value === '' || input.value.trim()) return;
-            input.value = String(value);
-            filled.push(name);
-          };
-          if (meta.url && !/\\{z\\}/i.test(url)) { fields.url.value = meta.url; filled.push('tile URL'); }
-          fill(fields.label, meta.label, 'label');
-          fill(fields.attribution, meta.attribution, 'attribution');
-          fill(fields.maxZoom, meta.maxZoom, 'max zoom');
-          var from = meta.source === 'arcgis' ? 'ArcGIS service info' : 'TileJSON';
-          status.textContent = filled.length
-            ? 'Filled in ' + filled.join(', ') + ' from the server\\'s ' + from + '. Check them before saving.'
-            : 'Found the server\\'s ' + from + ', but every field it covers is already filled in.';
-        }
+        // Read again: what was typed while the lookup ran is kept.
+        var result = tileLookupResult(_tileLayerFieldsOf(inputs), meta);
+        for (var key of ['label', 'url', 'attribution', 'maxZoom']) inputs[key].value = result.fields[key];
+        status.textContent = result.status;
       } catch (err) {
-        // A lookup the server refused (or that failed) says why: an ApiHttpError's message.
-        status.textContent = err.status ? 'Lookup failed: ' + err.message + '.' : 'Couldn\\'t reach the server.';
+        status.textContent = tileLookupError(err);
       }
       btn.disabled = false;
     }

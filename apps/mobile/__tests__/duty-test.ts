@@ -53,7 +53,7 @@ test('the month newest first: duty, note, flights as the list’s rows, the day�
     kind: 'flight', key: 'f1',
     row: {
       id: 1, time: '08:00–09:12 AKDT', timesEdited: false, duration: '1:12', route: 'Kodiak → Larsen Bay', routeEdited: false,
-      manual: false, assignment: 'N123AB', remarks: [],
+      manual: false, removed: false, assignment: 'N123AB', remarks: [],
     },
   });
   expect(jul1.data[1]).toMatchObject({ row: { timesEdited: true, assignment: null, remarks: ['Remarks: Part 91'] } });

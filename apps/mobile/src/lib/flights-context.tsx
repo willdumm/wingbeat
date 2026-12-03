@@ -9,6 +9,7 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AppState } from 'react-native';
 import Storage from 'expo-sqlite/kv-store';
+import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import type { FlightStore, RefreshResult } from '@wingbeat/core/flight-store';
 import { activeTrackers, nextLivePoll, trackerLiveData } from '@wingbeat/core/live';
 import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
@@ -16,6 +17,7 @@ import { useAccounts } from './accounts-context';
 import { useBootstrap } from './bootstrap-context';
 import { accountFlightStore, staleFlightCacheKeys } from './flight-cache';
 import { staleAccountPrefKeys } from './prefs';
+import { removeStored } from './stored-state';
 
 interface FlightsValue {
   /** null without an active account, or until its cached copy has been read. */
@@ -26,7 +28,7 @@ interface FlightsValue {
   generation: number;
   /** Refreshes now (pull to refresh), restarting the schedule; resolves when it's done. */
   refresh: () => Promise<void>;
-  /** Drops the cached copy and downloads it all again (Settings' "Clear Flight Cache", as the web's). */
+  /** Drops the cached copy and downloads it all again (Settings → Storage's "Clear Flight Cache", as the web's). */
   clearCache: () => Promise<void>;
 }
 
@@ -49,7 +51,7 @@ export function FlightsProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!loaded) return;
     Storage.getAllKeys()
-      .then((keys) => Storage.multiRemove([...staleFlightCacheKeys(keys, accounts), ...staleAccountPrefKeys(keys, accounts)]))
+      .then((keys) => removeStored([...staleFlightCacheKeys(keys, accounts), ...staleAccountPrefKeys(keys, accounts)]))
       .catch(() => {});
   }, [loaded, accounts]);
 
@@ -124,4 +126,11 @@ export function FlightsProvider({ children }: { children: ReactNode }) {
 
 export function useFlights(): FlightsValue {
   return useContext(FlightsContext);
+}
+
+/** The store's flights (getAll()), read again whenever they may have changed; null until the store is read. */
+export function useAllFlights(): EffectiveFlight[] | null {
+  const { store, generation } = useFlights();
+  // generation says when to read the store again.
+  return useMemo(() => (store ? store.getAll() : null), [store, generation]);
 }

@@ -55,7 +55,8 @@ function loadSettings({ loaded, counts = { duty_days: 3, default_duties: 0 }, co
   return { context, byId, saved, asked };
 }
 
-const settings = { app_name: 'Test', timezone: TZ, map_default_lat: 61.2, map_default_lng: -149.9, map_default_zoom: 8 };
+// As GET /api/settings has them: every value is text.
+const settings = { app_name: 'Test', timezone: TZ, map_default_lat: '61.2', map_default_lng: '-149.9', map_default_zoom: '8' };
 
 async function openAndSave(page, timezone) {
   await vm.runInContext("_settingsShowPage('general')", page.context);
@@ -83,6 +84,13 @@ describe('General settings save', () => {
     assert.equal(page.asked.length, 1);
     assert.deepEqual(page.saved, []);
     assert.equal(page.context.window.APP_SETTINGS.timezone, TZ);
+  });
+
+  test('a blank coordinate says why, and saves nothing', async () => {
+    const page = loadSettings({ loaded: { ...settings, map_default_lat: '' } });
+    await openAndSave(page, TZ);
+    assert.deepEqual(page.saved, []);
+    assert.equal(page.byId('settings-tenant-status').textContent, 'The latitude must be a number from -90 to 90.');
   });
 
   test("without the settings as loaded it refuses to save, rather than skip the warning", async () => {

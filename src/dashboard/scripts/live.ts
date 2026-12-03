@@ -101,7 +101,7 @@ export function dashboardScriptsLive(): string {
         const d = liveDataByTracker[tracker.id];
         const card = buildAircraftCard({
           trackerId: tracker.id,
-          label: tracker.assigned_aircraft || tracker.name,
+          label: trackerLabel(tracker),
           live: d,
           inFlight: isInFlight(d),
           color: _trackerColor(tracker.id),

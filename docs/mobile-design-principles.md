@@ -19,8 +19,20 @@ with the date and, where the user made it, their words.
   The flight detail's sheet covers the tab bar, because sheets do ("it would be fine if it
   covered the tab bar"), and a hand-built RN bottom panel was rejected for the native sheet.
 - React Native views are for what has no system equivalent: the map, its markers and some
-  floating chrome over it (the day banner), and dense custom rows (the flight list, see 4).
-  The status card was RN and looked hand-built; it's SwiftUI now (see 5).
+  floating chrome over it (the day banner), and long lists of custom rows (the flight list,
+  the duty log). The status card was RN and looked hand-built; it's SwiftUI now (see 5).
+- A long list in RN still looks like the platform's list (2026-12-01): "I also want a list
+  that looks more native", "Right now all the content is squeezed to the left half of the
+  screen" (the user). The flight list is drawn like a plain iOS `List`: full-width rows on
+  the list's surface, hairline separators inset to the content, the leading edge for what's
+  read first (the time), the trailing edge for a value (the duration), sticky month headings
+  over day headings in a gray band between hairlines (a plain list's section headers;
+  "better visual separation of the day headers", the user), and text sizes from the
+  system's (17 pt body, 15 pt secondary). It stays RN rather than a SwiftUI `List` because a
+  history is thousands of rows that `SectionList` mounts a screenful at a time, while
+  `@expo/ui` mounts every child it's given.
+- No SwiftUI `Host` per row or heading in a long list (see "Icons in long lists", 6).
+  Android: the same RN list, which is how a Compose `LazyColumn` of `ListItem`s looks.
 - Before writing a control, check `@expo/ui` for it in the installed version
   (`apps/mobile/node_modules/@expo/ui/build/{universal,swift-ui,jetpack-compose}/`) and the
   docs (docs.expo.dev, SDK 58), not memory: it grows every SDK.
@@ -161,6 +173,47 @@ Things that cost a device run each to learn:
 - Glass button styles need iOS 26.
 - A SwiftUI `Picker` in `navigationLink` style needs a SwiftUI navigation stack; the app's
   stacks are React Navigation's, so long lists use the `menu` style.
+- `@expo/ui`'s `Image` draws a symbol at a fixed 24 pt when given no `size` or `font`
+  modifier, which is too big beside a list row's 17 pt text ("the settings page doesn't look
+  very native because all the icons are too big", the user, 2026-11-30). In a row, give a
+  symbol to `Label`'s `systemImage` (the list sizes it and the button's tint colors it), or a
+  `font` with a `textStyle` (`BODY` in `text-styles.ts`). A row that opens a page ends in
+  `DisclosureChevron` (`disclosure-chevron.tsx`), which `NavigationLink` would draw if we
+  could use one.
+
+### Icons in long lists (2026-12-01)
+
+The Flights tab froze for seconds on its first visit after each launch. The cause: every
+flight-list day heading had up to two `SFIcon`s (a chevron and "Map all"'s map), and each
+`SFIcon` is a SwiftUI `Host`, that is a UIKit hosting controller with its own SwiftUI view
+tree. A long history is hundreds of days, and `SectionList`'s default window (21 screens)
+mounted hundreds of headings, so hundreds of hosting controllers, in one go. An update with
+the icons removed fixed it on the device ("that did fix the problem!", the user). The icons
+also never showed in the list (the user), likely because a `matchContents` host sizes itself
+in a second layout pass (`SFIcon` now has a fixed square host).
+
+When a list (or anything repeated many times: rows, headings, cells, markers) needs an icon:
+
+- **Draw it with `react-native-svg`** (an `Svg` with a `Path` or `Circle`), as the flight
+  list's `Chevron` and `CheckCircle` and the duty log's `WarningTriangle` do: they're in
+  `svg-icons.tsx`, where a new one goes too. Those are plain native views, cheap to mount,
+  recycled with the list, and the same on Android. For an SF Symbol's look, copy its shape
+  as a path; colors come from `useTokens()`.
+- **Or one `Host` for the whole list**, not one per row: a SwiftUI `List`/`Form` whose rows
+  use `Label(systemImage:)` or `Image`, as Settings does. Only for a short list (tens of rows):
+  `@expo/ui` mounts every child it's given, with no windowing.
+- **A native image view for symbols** (`expo-symbols`' `SymbolView`, or `expo-image` with an
+  `sf:` source) is a UIImageView, not a hosting controller, so it's fine per row too, but it
+  adds a native module: it needs a new store build (the fingerprint changes), so plan it with
+  one.
+- **`SFIcon` only for a handful on screen** (map tools' neighbours, a screen's header, a
+  form's few rows), never in `renderItem` or `renderSectionHeader`.
+- Keep a long `SectionList`/`FlatList` windowed small (`windowSize={5}`,
+  `initialNumToRender` about a screenful), and group it (months over days) so closed groups
+  mount nothing.
+
+To check a list after adding something to its rows: open the tab cold (kill the app first)
+with a long history (the seahawkair account) and see that the first frame isn't held up.
 
 ## 7. Known debt (things that break these rules today)
 
@@ -169,7 +222,10 @@ hand-built lists, the RN header buttons, the missing pull to refresh and the RN 
 were fixed on 2026-11-13 (`choice-list.tsx` is now `ChoicePicker` and `ToggleSection` in a
 `Form`; `Stack.Toolbar`; `FlightList`'s `onRefresh`; `EmptyState`).
 
-- **Screens importing SwiftUI directly** (the `Form`s of Settings, the filter, the
-  assignment edit and Add Account, and the pairing screen's progress view): move each behind
-  a shared component with an `.android.tsx` twin when Android starts. (As of 2026-11-16; the
-  Day menu, the flight form and the Layers menu are already in shared components.)
+- **Screens importing SwiftUI directly** (the `Form`s of Settings, every Settings page
+  included, with their `Section`s, fields, buttons and `ContextMenu`s; the duty forms; the
+  filter, the assignment edit and Add Account; the map editors' sheets; and the pairing
+  screen's progress view): move each behind a shared component with an `.android.tsx` twin
+  when Android starts. (As of 2026-11-30; the Day menu, the flight form, the Layers menu, the
+  Settings rows (`DetailRow`, `SettingsLink`, `MenuRow`) and `ChoicePicker` are already in
+  shared components.)

@@ -60,6 +60,8 @@ describe('core time', () => {
     assert.equal(time.tzAbbrev(TZ, utc('2026-01-15T23:05:00Z')), 'AKST');
     assert.equal(time.fmtTzTime(TZ, utc('2026-07-15T22:05:00Z')), '14:05 AKDT');
     assert.equal(time.fmtTzTime(TZ, utc('2026-01-15T23:05:00Z')), '14:05 AKST');
+    assert.equal(time.fmtTimeAtOffset(utc('2026-07-15T22:05:00Z'), -8 * 3600, 'AKDT'), '14:05 AKDT');
+    assert.equal(time.fmtTimeAtOffset(utc('2026-07-15T22:05:00Z'), 5.5 * 3600, 'GMT+5:30'), '03:35 GMT+5:30');
     // Either side of the fall-back overlap: the same wall time, two zones.
     assert.equal(time.fmtTzTime(TZ, utc('2026-11-01T09:30:00Z')), '01:30 AKDT');
     assert.equal(time.fmtTzTime(TZ, utc('2026-11-01T10:30:00Z')), '01:30 AKST');
@@ -86,6 +88,7 @@ describe('core time', () => {
     assert.equal(time.tzShortDate('2025-10-03', 2026), 'Oct 3, 2025');
     assert.equal(time.tzShortMonthLabel(2026, 10), 'Oct 2026');
     assert.equal(time.tzLongMonthLabel(2026, 10), 'October 2026');
+    assert.equal(time.tzMonthKeyLabel('2026-10'), 'October 2026');
     assert.deepEqual([time.tzAxisMonthLabel(2026, 10), time.tzAxisMonthLabel(2005, 1)], ['Oct 26', 'Jan 05']);
     assert.deepEqual(['2026-11-01', '2026-11-02', '2026-11-07'].map(time.tzWeekday), [0, 1, 6]);
     assert.deepEqual([time.tzDaysInMonth(2027, 2), time.tzDaysInMonth(2028, 2), time.tzDaysInMonth(2026, 12)], [28, 29, 31]);

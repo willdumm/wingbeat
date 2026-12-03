@@ -16,6 +16,7 @@ import {
   frame, glassEffect, lineLimit, padding, rotationEffect, shapes, type ModifierConfig,
 } from '@expo/ui/swift-ui/modifiers';
 import { cardStack, type StatusCard } from './live';
+import { SECONDARY } from './text-styles';
 import { px, useTokens } from './theme';
 
 const RADIUS = 22;
@@ -58,7 +59,7 @@ function Row({ card, pinned, width }: { card: StatusCard; pinned: boolean; width
           </Text>
         )}
         {/* Pinned, as Notes and Messages mark it: a filled pin, tilted, in the secondary color. */}
-        {pinned && <Image systemName="pin.fill" size={11} modifiers={[foregroundStyle({ type: 'hierarchical', style: 'secondary' }), rotationEffect(45)]} />}
+        {pinned && <Image systemName="pin.fill" size={11} modifiers={[SECONDARY, rotationEffect(45)]} />}
       </HStack>
       {!!details && (
         <Text modifiers={[font({ size: 13, weight: 'medium' }), lineLimit(1), foregroundStyle(t['text-primary'])]}>{details}</Text>

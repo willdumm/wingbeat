@@ -42,3 +42,21 @@ describe('lastEditText', () => {
     assert.equal(engine.lastEditText(row('duty_days')), eh.lastEditText('Europe/Berlin', row('duty_days')));
   });
 });
+
+describe('history refs', () => {
+  test('a tracked flight’s corrections and aircraft/pilot, keyed by the tracker’s own start time', () => {
+    const corrected = { id: 7, tracker_id: 2, start_time: 1500, edit: { entry: { id: 4 }, original: { start_time: 1000 } } };
+    assert.deepEqual(eh.flightHistoryRef(corrected), { entities: ['flight_corrections', 'flight_assignment'], key: '2/1000' });
+    assert.deepEqual(eh.flightHistoryRef({ id: 8, tracker_id: 2, start_time: 2000, edit: null }).key, '2/2000');
+  });
+
+  test('a manual flight’s row', () => {
+    const manual = { id: -4, tracker_id: null, start_time: 1000, edit: { entry: { id: 4 }, original: {} } };
+    assert.deepEqual(eh.flightHistoryRef(manual), { entities: ['flight_corrections'], key: 'manual/4' });
+  });
+
+  test('duty records', () => {
+    assert.deepEqual(eh.dutyDayHistoryRef(3, '2026-10-13'), { entities: ['duty_days'], key: '3/2026-10-13' });
+    assert.deepEqual(eh.defaultDutyHistoryRef(3), { entities: ['pilot_default_duty'], key: '3' });
+  });
+});

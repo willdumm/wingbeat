@@ -1,0 +1,204 @@
+/**
+ * Settings → Trackers → a tracker (params id), or a new one (no id): an admin's page for the
+ * web's tracker edit form and Add tracker. The name, feed URL, access code and assignments
+ * save with Save (core's trackerUpdateRequest, as the web's), after which an assignment it
+ * added is offered to the tracker's flights that have none; Active saves as it's switched, as
+ * the web's Pause/Resume, and Import History opens tracker-import.tsx. A new one is added with
+ * Add (trackerCreateRequest, asking first when an assignment is left at none, as the web's), and
+ * Test Feed checks its feed before then.
+ * Each change reloads bootstrap, where the app's trackers come from.
+ */
+import { useState, type ReactNode } from 'react';
+import { Stack, useRouter } from 'expo-router';
+import { Button, Form, Host, LabeledContent, Section, SecureField, Text, TextField, Toggle, useNativeState } from '@expo/ui/swift-ui';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
+import type { Aircraft } from '@wingbeat/core/api/aircraft';
+import type { ApiClient } from '@wingbeat/core/api/client';
+import type { Pilot } from '@wingbeat/core/api/pilots';
+import { createTracker, testTrackerFeed, type Tracker } from '@wingbeat/core/api/trackers';
+import { aircraftLabel } from '@wingbeat/core/format';
+import {
+  NEW_TRACKER_TYPE, TEST_FEED_CHECKING, TEST_FEED_NO_URL, testFeedError, testFeedRequest, testFeedResult, trackerAssignable,
+  trackerCreateQuestion, trackerCreateRequest, trackerHasAccessCode, trackerTypeName, trackerUpdateRequest, trackerUrlHelp,
+  type TrackerFields,
+} from '@wingbeat/core/settings/trackers';
+import { useAccounts } from '@/lib/accounts-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
+import { ChoicePicker } from '@/lib/choice-list';
+import { Placeholder } from '@/lib/placeholder';
+import { useIntParam } from '@/lib/route-params';
+import { NAME_FIELD, NO_CAPS } from '@/lib/text-fields';
+import { useTrackerActions } from '@/lib/tracker-actions';
+import { askConfirm, useBusy } from '@/lib/use-busy';
+
+export default function TrackerScreen() {
+  const id = useIntParam('id');
+  const { client } = useAccounts();
+  const { bootstrap } = useBootstrap();
+  if (!bootstrap?.instance || !client) return <Placeholder />;
+  if (!isAdmin(bootstrap)) return <Placeholder text="Only an admin can edit trackers." />;
+  const { aircraft, pilots } = bootstrap;
+  if (id == null) return <NewTrackerForm client={client} aircraft={aircraft} pilots={pilots} tz={bootstrap.instance.timezone} />;
+  const tracker = bootstrap.trackers.find((t) => t.id === id && !t.deleted);
+  if (!tracker) return <Placeholder text="This tracker isn’t on the server any more." />;
+  // Mounted once the tracker is known, so the fields start with its values.
+  return <TrackerForm key={tracker.id} tracker={tracker} aircraft={aircraft} pilots={pilots} />;
+}
+
+/** What the form's fields hold, every one of them (fields leaves out an assignment it doesn't offer). */
+type TrackerDraft = Required<TrackerFields>;
+
+/** A tracker form's fields' state, starting from tracker's (null: empty, for the add form). */
+function useTrackerFields(tracker: Tracker | null, aircraft: Aircraft[], pilots: Pilot[]) {
+  const nameField = useNativeState(tracker?.name ?? '');
+  const urlField = useNativeState(tracker?.source_url ?? '');
+  const [draft, setDraft] = useState<TrackerDraft>({
+    name: tracker?.name ?? '', sourceUrl: tracker?.source_url ?? '', accessCode: '',
+    aircraft: tracker?.assigned_aircraft ?? null, pilot: tracker?.assigned_pilot ?? null,
+  });
+  const update = (patch: Partial<TrackerDraft>) => setDraft((d) => ({ ...d, ...patch }));
+  const assignable = trackerAssignable(aircraft, pilots, tracker);
+  const fields: TrackerFields = {
+    ...draft,
+    aircraft: assignable.aircraft.length ? draft.aircraft : undefined,
+    pilot: assignable.pilots.length ? draft.pilot : undefined,
+  };
+  return { draft, update, fields, assignable, nameField, urlField };
+}
+type TrackerFieldsState = ReturnType<typeof useTrackerFields>;
+
+/** The form's name, feed and access code sections, and its Assigned To when it offers one. */
+function TrackerFieldSections({ type, state, editing, children }: {
+  type: string;
+  state: TrackerFieldsState;
+  editing: boolean;
+  /** Under the feed URL: the add form's Test Feed. */
+  children?: ReactNode;
+}) {
+  const { assignable, draft, update, nameField, urlField } = state;
+  return (
+    <>
+      <Section title="Name">
+        <TextField text={nameField} placeholder="Display name" onTextChange={(name) => update({ name })}
+          modifiers={NAME_FIELD} />
+      </Section>
+      <Section title="MapShare URL" footer={<Text>{trackerUrlHelp(type)}</Text>}>
+        <LabeledContent label="Type"><Text>{trackerTypeName(type)}</Text></LabeledContent>
+        <TextField text={urlField} placeholder="https://share.garmin.com/Feed/Share/…" onTextChange={(sourceUrl) => update({ sourceUrl })}
+          modifiers={[keyboardType('url'), ...NO_CAPS]} />
+        {children}
+      </Section>
+      {trackerHasAccessCode(type) && (
+        <Section title="Access Code" footer={<Text>{editing ? 'Leave it blank to keep the saved one.' : 'Leave it blank if the MapShare page has none.'}</Text>}>
+          <SecureField placeholder={editing ? 'Unchanged' : 'Optional'} onTextChange={(accessCode) => update({ accessCode })} />
+        </Section>
+      )}
+      {(assignable.aircraft.length > 0 || assignable.pilots.length > 0) && (
+        <Section title="Assigned To" footer={<Text>New flights from this tracker get its aircraft and pilot.</Text>}>
+          {assignable.aircraft.length > 0 && (
+            <ChoicePicker label="Aircraft" value={draft.aircraft} onChange={(aircraft) => update({ aircraft })}
+              choices={[{ value: null, label: 'No Aircraft' }, ...assignable.aircraft.map((a) => ({ value: a.tail_number, label: aircraftLabel(a) }))]} />
+          )}
+          {assignable.pilots.length > 0 && (
+            <ChoicePicker label="Pilot" value={draft.pilot} onChange={(pilot) => update({ pilot })}
+              choices={[{ value: null, label: 'No Pilot' }, ...assignable.pilots.map((p) => ({ value: p.id, label: p.name }))]} />
+          )}
+        </Section>
+      )}
+    </>
+  );
+}
+
+function TrackerForm({ tracker, aircraft, pilots }: { tracker: Tracker; aircraft: Aircraft[]; pilots: Pilot[] }) {
+  const router = useRouter();
+  const [busy, run, close] = useBusy();
+  const { setActive, remove, save } = useTrackerActions(run);
+  const state = useTrackerFields(tracker, aircraft, pilots);
+  const { fields, draft } = state;
+
+  const body = trackerUpdateRequest(fields);
+  const changed = !!body && (body.name !== tracker.name || body.source_url !== tracker.source_url || !!fields.accessCode ||
+    draft.aircraft !== tracker.assigned_aircraft || draft.pilot !== tracker.assigned_pilot);
+
+  return (
+    <>
+      <Stack.Screen options={{ title: tracker.name }} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button variant="done" disabled={busy || !changed} onPress={() => body && save(tracker, body, close)}>
+          Save
+        </Stack.Toolbar.Button>
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          <TrackerFieldSections type={tracker.type} state={state} editing />
+          <Section footer={<Text>Fetches the feed’s older positions and builds flights from them.</Text>}>
+            <Button label="Import History…" systemImage="square.and.arrow.down"
+              onPress={() => router.push({ pathname: '/settings/tracker-import', params: { id: String(tracker.id) } })} />
+          </Section>
+          <Section footer={<Text>A paused tracker’s feed isn’t fetched until it’s resumed. Its flights are kept.</Text>}>
+            <Toggle label="Active" isOn={!!tracker.active} onIsOnChange={(on) => setActive(tracker, on)} />
+          </Section>
+          <Section footer={<Text>A deleted tracker is hidden; its flights are kept.</Text>}>
+            <Button role="destructive" label="Delete Tracker" onPress={() => remove(tracker, close)} />
+          </Section>
+        </Form>
+      </Host>
+    </>
+  );
+}
+
+function NewTrackerForm({ client, aircraft, pilots, tz }: { client: ApiClient; aircraft: Aircraft[]; pilots: Pilot[]; tz: string }) {
+  const { reload } = useBootstrap();
+  const [busy, run, close] = useBusy();
+  const state = useTrackerFields(null, aircraft, pilots);
+  const [test, setTest] = useState<{ status: string; feed: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  // A test's answer is for the URL and access code it checked, so it's hidden once they change.
+  const feed = state.fields.sourceUrl + '\n' + state.fields.accessCode;
+  const testStatus = test?.feed === feed ? test.status : '';
+
+  const body = trackerCreateRequest(NEW_TRACKER_TYPE, state.fields);
+  const create = () => body && run('Couldn’t add the tracker', async () => {
+    await createTracker(client, body);
+    await reload();
+    close();
+  });
+  // Polling starts right away and stamps positions with the assignment, so ask first, as the web does.
+  const add = async () => {
+    const question = body && trackerCreateQuestion(body, state.assignable);
+    if (question && !await askConfirm('No Assignment', question, 'Add Anyway')) return;
+    await create();
+  };
+
+  const testFeed = async () => {
+    const show = (status: string) => setTest({ status, feed });
+    const req = testFeedRequest(state.fields);
+    if (!req) { show(TEST_FEED_NO_URL); return; }
+    setTesting(true);
+    show(TEST_FEED_CHECKING);
+    try {
+      show(testFeedResult(tz, await testTrackerFeed(client, req)));
+    } catch (err) {
+      show(testFeedError(err));
+    } finally {
+      setTesting(false);
+    }
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ title: 'New Tracker' }} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button variant="done" disabled={busy || testing || !body} onPress={add}>Add</Stack.Toolbar.Button>
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          <TrackerFieldSections type={NEW_TRACKER_TYPE} state={state} editing={false}>
+            <Button label="Test Feed" systemImage="antenna.radiowaves.left.and.right" modifiers={[disabled(testing)]} onPress={testFeed} />
+            {!!testStatus && <Text>{testStatus}</Text>}
+          </TrackerFieldSections>
+        </Form>
+      </Host>
+    </>
+  );
+}

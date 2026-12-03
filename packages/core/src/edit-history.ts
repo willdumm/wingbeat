@@ -7,6 +7,8 @@
  */
 import { tzDateLabel, unixToTzDateStr, unixToTzTime } from './time';
 import type { EditHistoryRow } from './api/edit-history';
+import { flightRef } from './corrections';
+import type { EffectiveFlight } from './flight-edits';
 
 /**
  * "Changed by <user> since this was loaded (<date> <time>)." for an edit conflict
@@ -39,3 +41,26 @@ export function lastEditText(tz: string, h: EditHistoryRow, prev?: EditHistoryRo
     ' by ' + (h.user_name || 'an unknown user') + ', ' +
     tzDateLabel(unixToTzDateStr(tz, h.at)) + ' ' + unixToTzTime(tz, h.at) + '.';
 }
+
+/** The history a form shows and checks a save against: entities sharing one key (migration 0002's). */
+export interface HistoryRef { entities: string[]; key: string }
+
+/**
+ * A flight form's history: a tracked flight's corrections and aircraft/pilot, keyed by its
+ * tracker's original start time (flightRef()), so they survive a revert; a manual flight's
+ * row.
+ */
+export function flightHistoryRef(f: EffectiveFlight): HistoryRef {
+  const ref = flightRef(f);
+  if ('entry_id' in ref) return { entities: ['flight_corrections'], key: 'manual/' + ref.entry_id };
+  return { entities: ['flight_corrections', 'flight_assignment'], key: ref.tracker_id + '/' + ref.flight_start_time };
+}
+
+/** A pilot's duty day (date: YYYY-MM-DD). */
+export const dutyDayHistoryRef = (pilotId: number, date: string): HistoryRef => ({ entities: ['duty_days'], key: pilotId + '/' + date });
+
+/** A pilot's default duty times, a whole list. */
+export const defaultDutyHistoryRef = (pilotId: number): HistoryRef => ({ entities: ['pilot_default_duty'], key: String(pilotId) });
+
+/** The instance's §135.267 methods, a whole list. */
+export const DUTY_METHOD_HISTORY_REF: HistoryRef = { entities: ['duty_method'], key: 'tenant' };

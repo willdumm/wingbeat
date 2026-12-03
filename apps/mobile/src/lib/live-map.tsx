@@ -1,20 +1,20 @@
 /**
  * The map of the Live tab and the flight detail: the basemap and overlays the user picked
- * (core's map-style), points in their colors (each tracker's position as a plane turned to its
- * course when `plane` is set, a ground trail's pilot as a hollow dot when `pilot` is, a
- * tapped track point as the web's arrow turned to its heading when `arrow` is, or a
- * flight's start and end, numbered when `label` is: end-markers.tsx) and tracks (each flight
- * in progress, a day's flights, or the one flight; dotted when `trail` is set: a ground
- * trail). The map runs under the status bar, the header and the tab bar; along its top go a
- * full-width bar (the status cards) or a floating overlay (the day banner), and the tools
- * (map-tools.tsx) at its bottom left, clear of them and of a sheet over its bottom (a
- * flight's details: map-sheet.tsx). The tools start with Layers, which picks the basemap and
- * toggles the overlays; picking a basemap resets the overlays to that basemap's defaults, as
- * on the web. Then Elevation (elevation-tool.tsx), which takes the map's taps while it's on,
- * then any the screen adds (Live's Fit all). With `followKey`, the map refits whenever it
- * changes, unless the user moved the map in the last few seconds, in which case it refits
- * once they stop. Each account keeps its choice, between launches too (prefs.ts), and the
- * Live tab and the flight detail share it.
+ * (core's map-style), the basemap in this phone's Map Colors (Settings → Appearance), points
+ * in their colors (each tracker's position as a plane turned to its course when `plane` is
+ * set, a ground trail's pilot as a hollow dot when `pilot` is, a tapped track point as the
+ * web's arrow turned to its heading when `arrow` is, or a flight's start and end, numbered
+ * when `label` is: end-markers.tsx) and tracks (each flight in progress, a day's flights, or
+ * the one flight; dotted when `trail` is set: a ground trail). The map runs under the status
+ * bar, the header and the tab bar; along its top go a full-width bar (the status cards) or a
+ * floating overlay (the day banner), and the tools (map-tools.tsx) at its bottom left, clear
+ * of them and of a sheet over its bottom (a flight's details: map-sheet.tsx). The tools start
+ * with Layers, which picks the basemap and toggles the overlays; picking a basemap resets the
+ * overlays to that basemap's defaults, as on the web. Then Elevation (elevation-tool.tsx),
+ * which takes the map's taps while it's on, then any the screen adds (Live's Fit all). With
+ * `followKey`, the map refits whenever it changes, unless the user moved the map in the last
+ * few seconds, in which case it refits once they stop. Each account keeps its choice, between
+ * launches too (prefs.ts), and the Live tab and the flight detail share it.
  */
 import { useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { PixelRatio, Platform, StyleSheet, View } from 'react-native';
@@ -30,8 +30,10 @@ import { ElevationChrome, ElevationLayers, useElevationTool } from './elevation-
 import { EndMarkers, endMarkerGroups, groupsKey, type EndMarker } from './end-markers';
 import { followWait, type TrackPick } from './live';
 import { MapTools, type MapTool } from './map-tools';
-import { chosenBasemap, defaultOverlayIds, mapStyle as buildMapStyle, type MapBasemap } from '@wingbeat/core/map-style';
-import { MAP_IMAGE_IDS, arrowLayer, planeLayer, positionLayer, trackLayer, trailLayer } from '@wingbeat/core/map-layers';
+import { basemapColor, chosenBasemap, defaultOverlayIds, mapStyle as buildMapStyle, parseMapColors, type MapBasemap } from '@wingbeat/core/map-style';
+import {
+  MAP_IMAGE_IDS, arrowLayer, editorDotLayer, editorDraftLineLayer, planeLayer, positionLayer, regionFillLayer, regionOutlineLayer, trackLayer, trailLayer,
+} from '@wingbeat/core/map-layers';
 import { accountPrefKey, parseMapChoice } from './prefs';
 import { useStoredState } from './stored-state';
 import { px, useTokens } from './theme';
@@ -70,6 +72,12 @@ interface LiveMapProps {
   initialView: InitialViewState;
   positions: GeoJSON.FeatureCollection;
   tracks: GeoJSON.FeatureCollection;
+  /** Polygons under the tracks (Settings' regions), in each one's `color` and `width` (core's RegionShape). */
+  regions?: GeoJSON.FeatureCollection;
+  /** Sources of the screen's own (Analytics' heat and flight lines), over the regions and under the tracks. */
+  layers?: ReactNode;
+  /** A map editor's marks over everything: dots (editorDotLayer's properties) and a dashed line being drawn. */
+  editorMarks?: GeoJSON.FeatureCollection;
   /** Tools after Layers. */
   tools?: MapTool[];
   /** Shown at the top right, below the status bar or the header (clear of a back button). */
@@ -88,6 +96,10 @@ interface LiveMapProps {
   onPress?: (lngLat: [number, number], zoom: number) => void;
   /** A long press on the map, where. */
   onLongPress?: (lngLat: [number, number]) => void;
+  /** The map's center and zoom as it moves, every frame of a gesture (General's Set from Map). */
+  onViewChange?: (view: { center: [number, number]; zoom: number }) => void;
+  /** How far the map zooms out and in; MapLibre's limits by default. */
+  zoomRange?: readonly [number, number];
   /** The track points drawn, which the elevation tool's reference snaps to. */
   picks?: TrackPick[];
   /**
@@ -104,7 +116,7 @@ interface LiveMapProps {
   ref?: Ref<LiveMapRef>;
 }
 
-export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, picks = [], ref }: LiveMapProps) {
+export function LiveMap({ basemaps, overlays, origin, initialView, positions, tracks, regions, layers, editorMarks, tools = [], overlay, topBar, sheetHeight, fit, fitKey, followKey = null, onPress, onLongPress, onViewChange, zoomRange, picks = [], ref }: LiveMapProps) {
   const t = useTokens();
   const camera = useRef<CameraRef>(null);
   const mapRef = useRef<MapRef>(null);
@@ -133,6 +145,10 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
   const [choice, setChoice] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map') : null, parseMapChoice);
   const basemap = chosenBasemap(basemaps, choice.basemap);
   const onIds = choice.overlays ?? defaultOverlayIds(overlays, basemap?.id ?? null);
+  // Settings → Appearance's Map Colors. The style is rebuilt only when the basemap's own
+  // correction changes, not another basemap's.
+  const [colors] = useStoredState(active ? accountPrefKey(active.host, active.user.id, 'map-colors') : null, parseMapColors);
+  const color = basemapColor(basemap, colors);
 
   // A sheet opens at half the screen (map-sheet.tsx), so fits go in the half above it.
   const fitBottom = sheetHeight ? height / 2 : toolsBottom - gutter;
@@ -246,6 +262,7 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
   const onView = ({ nativeEvent: v }: { nativeEvent: ViewState }) => {
     zoom.current = v.zoom;
     elevation.readCenter();
+    onViewChange?.({ center: [v.center[0], v.center[1]], zoom: v.zoom });
     const key = groupsKey(endMarkerGroups(ends, v));
     if (key === lastKey.current && view) return;
     lastKey.current = key;
@@ -259,7 +276,8 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
     origin,
     pixelRatio,
     background: t['surface-2'],
-  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t]);
+    color,
+  }), [basemap, overlays, onIds.join(','), origin, pixelRatio, t, color?.sat, color?.con, color?.bri]);
 
   return (
     <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout)}>
@@ -279,9 +297,16 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
         onRegionDidChange={(e) => { onGesture(e); onView(e); }}
         onPress={(e) => (elevation.on ? elevation.press(e.nativeEvent.lngLat, zoom.current) : onPress?.(e.nativeEvent.lngLat, zoom.current))}
         onLongPress={onLongPress && ((e) => onLongPress(e.nativeEvent.lngLat))}>
-        <Camera ref={camera} initialViewState={initialView} />
+        <Camera ref={camera} initialViewState={initialView} minZoom={zoomRange?.[0]} maxZoom={zoomRange?.[1]} />
         <Images images={IMAGES} />
         <ElevationLayers tool={elevation} />
+        {regions && (
+          <GeoJSONSource id="regions" data={regions}>
+            <Layer {...regionFillLayer()} />
+            <Layer {...regionOutlineLayer()} />
+          </GeoJSONSource>
+        )}
+        {layers}
         <GeoJSONSource id="tracks" data={tracks}>
           <Layer {...trackLayer()} />
           <Layer {...trailLayer()} />
@@ -292,6 +317,12 @@ export function LiveMap({ basemaps, overlays, origin, initialView, positions, tr
           {/* A tapped track point: the web's direction arrow, turned to its recorded heading. */}
           <Layer {...arrowLayer(t['surface-1'])} />
         </GeoJSONSource>
+        {editorMarks && (
+          <GeoJSONSource id="editor" data={editorMarks}>
+            <Layer {...editorDraftLineLayer()} />
+            <Layer {...editorDotLayer()} />
+          </GeoJSONSource>
+        )}
         <EndMarkers ends={ends} groups={groups} />
       </Map>
       {topBar ? (

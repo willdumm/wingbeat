@@ -39,7 +39,7 @@ import { ApplyAssignmentRequest, TestFeedRequest, TrackerCreateRequest, TrackerU
 import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
-import { SettingsRequest } from '@wingbeat/core/api/settings-requests';
+import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -3277,19 +3277,12 @@ app.get('/api/settings/duty-records', requireAdmin, async (c) => {
   return c.json({ duty_days: row?.duty_days ?? 0, default_duties: row?.default_duties ?? 0 });
 });
 
-// Per-key checks for PATCH /api/settings; returns the value to store, or an error message.
-const SETTING_NUMBER_RANGES: Record<string, [number, number]> = {
-  map_default_lat: [-90, 90],
-  map_default_lng: [-180, 180],
-  map_default_zoom: [0, 22],
-  gap_alert_minutes: [0, 1_000_000],
-  gap_alert_stop_minutes: [0, 1_000_000],
-};
-
+// Per-key checks for PATCH /api/settings (the ranges are core's, which the forms check too);
+// returns the value to store, or an error message.
 function validateSetting(key: string, value: string | number): { value: string } | { error: string } {
   if (key === 'app_name') {
     const name = String(value).trim();
-    if (name.length < 1 || name.length > 60) return { error: 'app_name must be 1 to 60 characters' };
+    if (name.length < 1 || name.length > APP_NAME_MAX_LENGTH) return { error: `app_name must be 1 to ${APP_NAME_MAX_LENGTH} characters` };
     return { value: name };
   }
   if (key === 'timezone') {

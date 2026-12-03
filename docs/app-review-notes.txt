@@ -12,11 +12,11 @@ No credentials are needed. On first launch, tap "Try the Demo". This signs you i
 - Live: the fleet map. Tap an aircraft for its altitude, speed and last report.
 - Flights: automatically logged flights. Open one to see its track or edit its times and details.
 - Duty: each pilot's flight and duty time against the Part 135 limits, with a PDF export.
-- Settings: notification choices, accounts, and Delete My Account.
+- Settings: accounts, notification choices (Push Notifications), and Delete My Account (under Account).
 
 Real users join by an invite from their operator's administrator, then sign in with "Sign in with Browser" (entering their operation's Wingbeat address) or by scanning a sign-in code from Wingbeat on the web.
 
-Account deletion: Settings > Delete My Account, with a confirmation. On a real account, this deletes the user and signs out all their devices. The operator keeps its flight records, which it may be required to retain. On the shared demo account it only signs this device out, so the demo stays available; the recording shows a full deletion.
+Account deletion: Settings > Account > Delete My Account, with a confirmation. On a real account, this deletes the user and signs out all their devices. The operator keeps its flight records, which it may be required to retain. On the shared demo account it only signs this device out, so the demo stays available; the recording shows a full deletion.
 
 There is no public user-generated content and no messaging: flight edits and duty entries stay inside the user's own operation.
 

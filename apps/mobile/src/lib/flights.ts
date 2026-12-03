@@ -1,7 +1,7 @@
 /**
  * What the Flights tab shows, from the flight store's effective flights (corrections
- * applied, manual flights added): the list grouped by operator day, newest first (the
- * dashboard's flight list), the date presets and choices of the filter (core's filters),
+ * applied, manual flights added): the list by month and then operator day, newest first
+ * (the dashboard's flight list), the date presets and choices of the filter (core's filters),
  * one flight's detail and track, and the assignment edit's choices and request. Times are
  * in the operator's timezone (tz), with its abbreviation, through core's time.
  */
@@ -17,7 +17,9 @@ import {
 } from '@wingbeat/core/flight-edits';
 import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbeat/core/map-features';
 import type { FilterState } from '@wingbeat/core/filters';
-import { fmtTzTime, tzAddDays, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
+import { isDayOpen, isMonthOpen, monthKeyOf, monthSummary, monthTitle, type ListOpenState } from '@wingbeat/core/flight-list';
+import { aircraftLabel } from '@wingbeat/core/format';
+import { fmtTimeAtOffset, fmtTzTime, tzAbbrev, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */
 export type Flight = EffectiveFlight & {
@@ -37,12 +39,14 @@ export interface FlightRow {
   time: string;
   /** The departure or arrival was corrected (the web's †). */
   timesEdited: boolean;
-  /** "(1.2 hr)"; null while the flight is in progress. */
+  /** "1.2 hr"; null while the flight is in progress. */
   duration: string | null;
   /** "Kodiak → Larsen Bay"; null when the flight has neither label and isn't manual. */
   route: string | null;
   routeEdited: boolean;
   manual: boolean;
+  /** Removed from the log (listed only with Show Removed Flights). */
+  removed: boolean;
   /** "N123AB · Jane Pilot", with "Unknown Aircraft"/"Unknown Pilot" when the instance has any. */
   assignment: string | null;
   remarks: string[];
@@ -52,9 +56,62 @@ export interface FlightDay {
   dayKey: string;
   /** "Mon, Oct 3, 2026" */
   title: string;
-  data: FlightRow[];
+  /** The day's flights, newest first. */
+  flights: Flight[];
+  /** Their rows, built when first asked for: only an open day's are (see flightDays). */
+  rows: () => FlightRow[];
   /** A flight has a track, so the day has a map ("Map all"). */
   mappable: boolean;
+}
+
+/** A month of days, newest first, for its heading: "November 2026" and "42 flights · 63.4 hr". */
+export interface FlightMonth {
+  monthKey: string;
+  title: string;
+  summary: string;
+  days: FlightDay[];
+}
+
+/** days (newest first) grouped by month, as core's flight-list names and sums them. */
+export function flightMonths(days: FlightDay[]): FlightMonth[] {
+  const months: FlightMonth[] = [];
+  for (const day of days) {
+    const monthKey = monthKeyOf(day.dayKey);
+    const month = months[months.length - 1];
+    if (month?.monthKey === monthKey) month.days.push(day);
+    else months.push({ monthKey, title: monthTitle(monthKey), summary: '', days: [day] });
+  }
+  for (const m of months) m.summary = monthSummary(m.days.flatMap((d) => d.flights));
+  return months;
+}
+
+/** One entry under a month's heading: a day's heading, or one of its flights (last: the day's last). */
+export type FlightListItem =
+  | { kind: 'day'; key: string; day: FlightDay; open: boolean }
+  | { kind: 'flight'; key: string; row: FlightRow; last: boolean };
+
+/** A month as the list shows it: closed, it has no entries; open, its days, and the open days' flights. */
+export interface FlightSection extends FlightMonth {
+  open: boolean;
+  data: FlightListItem[];
+}
+
+/** months as the list shows them, which are open from core's flight-list (filtered: everything). */
+export function flightSections(months: FlightMonth[], state: ListOpenState, filtered: boolean): FlightSection[] {
+  return months.map((m) => {
+    const open = isMonthOpen(state, m.monthKey, filtered);
+    const data: FlightListItem[] = [];
+    if (open) {
+      for (const day of m.days) {
+        const dayOpen = isDayOpen(state, day.dayKey, filtered);
+        data.push({ kind: 'day', key: 'day:' + day.dayKey, day, open: dayOpen });
+        if (!dayOpen) continue;
+        const rows = day.rows();
+        rows.forEach((row, i) => data.push({ kind: 'flight', key: String(row.id), row, last: i === rows.length - 1 }));
+      }
+    }
+    return { ...m, open, data };
+  });
 }
 
 /** Whether the instance has aircraft and pilots, which decides whether a missing one reads "Unknown". */
@@ -82,33 +139,102 @@ function assignment(f: Flight, { hasAircraft, hasPilots }: Roster): string | nul
 /** A flight's length ("1.5 hr"); null while it's in progress. */
 const flightHours = (f: Flight) => (f.end_time ? ((f.end_time - f.start_time) / 3600).toFixed(1) + ' hr' : null);
 
-/** One flight in the list, as the dashboard's buildFlightItem() shows it. */
-export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
+/**
+ * One flight in the list, as the dashboard's buildFlightItem() shows it. time is its "14:05
+ * AKDT" (flightDays passes one worked out without Intl).
+ */
+export function flightRow(tz: string, f: Flight, roster: Roster, time = fmtTzTime(tz, f.start_time)): FlightRow {
   return {
     id: f.id,
-    time: fmtTzTime(tz, f.start_time),
+    time,
     timesEdited: flightFieldEdited(f, 'start_time') || flightFieldEdited(f, 'end_time'),
-    duration: f.end_time ? '(' + flightHours(f) + ')' : null,
+    duration: flightHours(f),
     route: route(f),
     routeEdited: flightFieldEdited(f, 'origin_label') || flightFieldEdited(f, 'destination_label'),
     manual: !!f.edit?.manual,
+    removed: !!f.edit?.excluded,
     assignment: assignment(f, roster),
     remarks: flightRemarks(f),
   };
 }
 
-/** flights (sorted by start time, as getAll() returns them) as operator days, newest first. */
+/**
+ * What VoiceOver reads for a row, which is one button: its text in order, with the web's †
+ * marks said as "corrected", and "in progress" for a flight with no end yet.
+ */
+export function flightRowLabel(row: FlightRow): string {
+  return [
+    row.time, row.timesEdited && 'corrected time', row.route, row.routeEdited && 'corrected route',
+    row.manual && 'manual', row.removed && 'removed', row.assignment, ...row.remarks, row.duration ?? 'in progress',
+  ].filter(Boolean).join(', ');
+}
+
+/**
+ * flights (sorted by start time, as getAll() returns them; sorted here if not) as operator
+ * days, newest first. It runs over every cached flight on the Flights tab's first render, and
+ * an Intl call is slow on Hermes (formatting each flight's day and time took seconds with a
+ * few thousand), so each day's bounds are worked out once (operatorDay), a flight inside them
+ * joins it without formatting, and a day's rows wait until it's open (most days are closed).
+ */
 export function flightDays(tz: string, flights: Flight[], roster: Roster): FlightDay[] {
+  const sorted = flights.every((f, i) => i === 0 || flights[i - 1].start_time <= f.start_time)
+    ? flights : [...flights].sort((a, b) => a.start_time - b.start_time);
   const days: FlightDay[] = [];
-  for (let i = flights.length - 1; i >= 0; i--) {
-    const f = flights[i];
-    const dayKey = unixToTzDateStr(tz, f.start_time);
-    let day = days.at(-1);
-    if (day?.dayKey !== dayKey) days.push(day = { dayKey, title: tzLongDateLabel(dayKey), data: [], mappable: false });
-    day.data.push(flightRow(tz, f, roster));
+  let day: FlightDay | null = null;
+  // The current day's first second: going back in time, a flight before it starts a new day.
+  let dayStart = Infinity;
+  for (let i = sorted.length - 1; i >= 0; i--) {
+    const f = sorted[i];
+    if (!day || f.start_time < dayStart) {
+      const od = operatorDay(tz, f.start_time);
+      dayStart = od.start;
+      days.push(day = newDay(tz, roster, od));
+    }
+    day.flights.push(f);
     if (f.points?.length) day.mappable = true;
   }
   return days;
+}
+
+/** An operator day's key, its first second, and its UTC offset when no DST change falls in it. */
+interface OperatorDay {
+  dayKey: string;
+  start: number;
+  offset: number | null;
+}
+
+/**
+ * The operator day of an instant (its day's newest flight, as flightDays asks), in two Intl
+ * calls: the instant's offset gives its local midnight, which is the day's start when the
+ * offset there is the same (no DST change between). On a change day, core's tzDayStartUnix
+ * works it out, and offset is null.
+ */
+function operatorDay(tz: string, unix: number): OperatorDay {
+  const offset = tzOffsetAt(tz, unix);
+  const local = unix + offset;
+  const dayKey = new Date(local * 1000).toISOString().slice(0, 10);
+  const midnight = unix - (((local % 86400) + 86400) % 86400);
+  if (tzOffsetAt(tz, midnight) === offset) return { dayKey, start: midnight, offset };
+  const [y, m, d] = dayKey.split('-').map(Number);
+  return { dayKey, start: tzDayStartUnix(tz, y, m, d), offset: null };
+}
+
+/**
+ * A day whose rows are built when first asked for. With the day's offset, a row's time is
+ * worked out from it and the zone abbreviation found once, rather than two Intl calls a
+ * flight: a filtered list opens every day it shows.
+ */
+function newDay(tz: string, roster: Roster, { dayKey, offset }: OperatorDay): FlightDay {
+  let rows: FlightRow[] | null = null;
+  const row = (f: Flight) => flightRow(tz, f, roster);
+  const rowAt = (offset: number, abbrev: string) => (f: Flight) => flightRow(tz, f, roster, fmtTimeAtOffset(f.start_time, offset, abbrev));
+  const day: FlightDay = {
+    dayKey, title: tzLongDateLabel(dayKey), flights: [], mappable: false,
+    rows: () => (rows ??= day.flights.map(
+      offset == null || !day.flights.length ? row : rowAt(offset, tzAbbrev(tz, day.flights[0].start_time)),
+    )),
+  };
+  return day;
 }
 
 // ── The filter ──
@@ -141,11 +267,6 @@ export function presetDateRange(tz: string, now: number, id: DatePresetId): Part
 export function customDateRange(tz: string, now: number, from: DatePresetId): Pick<FilterState, 'dateFrom' | 'dateTo'> {
   const today = unixToTzDateStr(tz, now);
   return { dateFrom: presetDateRange(tz, now, from).dateFrom ?? tzAddDays(today, -29), dateTo: today };
-}
-
-/** Whether any filter is set. */
-export function isFiltered(s: FilterState): boolean {
-  return !!(s.dateFrom || s.dateTo || s.trackerIds.length || s.pilotIds.length || s.aircraftTails.length);
 }
 
 export interface FilterChoice<V> {
@@ -274,7 +395,7 @@ export function assignmentChoices(
     aircraft: [
       { value: null, label: 'Unknown Aircraft' },
       ...aircraft.filter((a) => a.active || a.tail_number === f.aircraft_tail)
-        .map((a) => ({ value: a.tail_number, label: a.tail_number + (a.name ? ' – ' + a.name : '') })),
+        .map((a) => ({ value: a.tail_number, label: aircraftLabel(a) })),
     ],
     pilots: [
       ...(f.edit?.manual ? [] : [{ value: null, label: 'Unknown Pilot' }]),

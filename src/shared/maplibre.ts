@@ -87,7 +87,7 @@ export function maplibreRuntimeScript(): string {
         origin: location.origin,
         pixelRatio: window.devicePixelRatio || 1,
         background: getMapBackgroundColor(),
-        color: basemap && basemap.kind === 'raster' ? _ftLayerColor(basemap.id) : undefined,
+        color: basemap && isColorCorrected(basemap) ? _ftLayerColor(basemap.id) : undefined,
       });
     }
 

@@ -5,7 +5,7 @@
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { importCore, plain } from './core.mjs';
+import { importCore } from './core.mjs';
 import { loadEngine } from './harness.mjs';
 import { REGIONS, KODIAK, SPINE, KATMAI, AWAY, box } from './regions-fixture.mjs';
 
@@ -79,8 +79,7 @@ describe('findRegion', () => {
   });
 });
 
-test('the page’s globals are core’s, over the regions passed in', () => {
+test('the page’s globals are core’s', () => {
   const engine = loadEngine();
   assert.equal(engine.haversineKm(...KODIAK, ...KATMAI), regions.haversineKm(...KODIAK, ...KATMAI));
-  assert.deepEqual(plain(engine.homeBaseNamesIn(REGIONS)), ['Homer', 'Kodiak']);
 });

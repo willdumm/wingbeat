@@ -50,14 +50,8 @@ interface NotificationTarget {
   events: string;
 }
 
-/**
- * How a tracker is identified in a notification: the assigned aircraft's tail number when
- * one is set, otherwise the tracker's own name — same precedence as the dashboard's status
- * card (`updateAircraftStatusCards` in dashboard/scripts/live.ts: `tail || tracker.name`).
- */
-export function trackerLabel(tracker: { name: string; assigned_aircraft: string | null }): string {
-  return tracker.assigned_aircraft || tracker.name;
-}
+/** How a tracker is identified in a notification (core's, as the status cards name it). */
+export { trackerLabel } from '@wingbeat/core/live';
 
 /**
  * Converts a stored InReach MapShare feed URL (the "Raw KML Data" link, e.g.

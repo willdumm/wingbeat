@@ -73,9 +73,7 @@ export function dashboardScriptsHover(): string {
       const nearestTracker = nearest.tracker_id != null
         ? trackerList.find(t => t.id === nearest.tracker_id)
         : null;
-      const displayName = nearestTracker
-        ? (nearestTracker.assigned_aircraft || nearestTracker.name)
-        : null;
+      const displayName = nearestTracker ? trackerLabel(nearestTracker) : null;
 
       hoverTip.show(snapLatLng,
         '<div style="line-height:1.6;white-space:nowrap">' +

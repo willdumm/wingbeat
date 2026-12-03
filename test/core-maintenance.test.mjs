@@ -34,6 +34,56 @@ describe('flightHours and estimatedMeter', () => {
   });
 });
 
+describe('the aircraft page’s meter forms', () => {
+  test('a reading is a number of 0 or more; a correction factor is 0.1–3.0', () => {
+    assert.equal(m.meterReadingInput('1234.7'), 1234.7);
+    assert.equal(m.meterReadingInput('0'), 0);
+    assert.equal(m.meterReadingInput('-1'), null);
+    assert.equal(m.meterReadingInput(''), null);
+    assert.equal(m.meterReadingInput('abc'), null);
+    assert.equal(m.meterReadingInput('1e999'), null, 'not finite');
+    assert.equal(m.correctionFactorInput('1.05'), 1.05);
+    assert.equal(m.correctionFactorInput('0.1'), 0.1);
+    assert.equal(m.correctionFactorInput('3'), 3);
+    assert.equal(m.correctionFactorInput('0.09'), null);
+    assert.equal(m.correctionFactorInput('3.01'), null);
+    assert.equal(m.correctionFactorInput(''), null);
+  });
+
+  test('a reading’s body: the meter’s time and when it was taken, and a correction factor if given', () => {
+    assert.deepEqual(m.meterReadingRequest('hobbs', 1000, NOW), { hobbs_time: 1000, hobbs_recorded_at: NOW });
+    assert.deepEqual(m.meterReadingRequest('tach', 900, NOW, 0.9), { tach_time: 900, tach_recorded_at: NOW, tach_correction: 0.9 });
+    assert.deepEqual(m.correctionFactorRequest('hobbs', 1.05), { hobbs_correction: 1.05 });
+    assert.equal(m.isMeter('tach'), true);
+    assert.equal(m.isMeter('calendar'), false);
+  });
+
+  test('a new reading proposes the change over the hours flown since the last, from 2 hours on', () => {
+    const recordedAt = at('2026-10-01 00:00');
+    const flight = (hours, tail = 'N1') => ({ aircraft_tail: tail, start_time: recordedAt + 3600, end_time: recordedAt + 3600 + hours * 3600 });
+    assert.deepEqual(m.correctionProposal(1000, recordedAt, 1005, 'N1', [flight(4), flight(9, 'N2')]),
+      { factor: 1.25, flightHours: 4, unusual: false });
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(1.9)]), null, 'under 2 flight hours');
+    assert.equal(m.correctionProposal(null, null, 1003, 'N1', [flight(4)]), null, 'no reading yet');
+    // Unusual outside 0.5–1.5, its ends included in the usual range.
+    assert.equal(m.correctionProposal(1000, recordedAt, 1001, 'N1', [flight(2)]).unusual, false);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003, 'N1', [flight(2)]).unusual, false);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1000.9, 'N1', [flight(2)]).unusual, true);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1003.2, 'N1', [flight(2)]).unusual, true);
+    assert.equal(m.correctionProposalText('tach', { factor: 1.25, flightHours: 4, unusual: false }, 1),
+      'Based on your meter readings over the past 4.0 flight hours, the estimated correction factor for tach is 1.250 ' +
+      '(currently 1.000). Update the correction factor?');
+    assert.equal(m.CORRECTION_FACTOR_RANGE, 'Enter a value between 0.1 and 3.0');
+    assert.equal(m.meterNotRecorded('hobbs'), 'Hobbs not recorded');
+    assert.equal(m.meterHours(1234.66), '1234.7 hr');
+    assert.equal(m.meterEstimateText(12), '~12.0 hr');
+    assert.equal(m.meterEstimateText(null), 'N/A');
+    // None outside what can be set: a reading below the last (a new meter), or one far above it.
+    assert.equal(m.correctionProposal(1000, recordedAt, 990, 'N1', [flight(2)]), null);
+    assert.equal(m.correctionProposal(1000, recordedAt, 1007, 'N1', [flight(2)]), null);
+  });
+});
+
 describe('calendarDueDate', () => {
   test('the end of the last day of the month interval months after the operator month it was done in', () => {
     const due = m.calendarDueDate(TZ, at('2026-01-15 10:00'), 12);
@@ -108,4 +158,59 @@ test('the page’s globals bind the operator timezone and the clock', () => {
   assert.deepEqual(plain(engine._maintenanceStatus(item, null, null)), m.maintenanceStatus(TZ, NOW, item, null, null));
   const flights = [{ aircraft_tail: 'N1', start_time: NOW - 7200, end_time: NOW - 3600 }];
   assert.equal(engine._estimatedMeter(10, NOW - 86400, 2, 'N1', flights), 12);
+});
+
+describe('the schedule item form', () => {
+  const OIL = { id: 'a', name: 'Oil', schedule_type: 'hobbs', interval_hours: 50, last_done_value: 1200.5 };
+  const ANNUAL = { id: 'b', name: 'Annual', schedule_type: 'calendar', interval_months: 12, last_done_at: at('2026-03-15 00:00') };
+
+  test('fields: a new item’s, a meter item’s, a calendar item’s', () => {
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ)), { name: '', schedule_type: 'hobbs', interval: '', last_done: '' });
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ, OIL)), { name: 'Oil', schedule_type: 'hobbs', interval: '50', last_done: '1200.5' });
+    assert.deepEqual(plain(m.maintenanceItemFields(TZ, ANNUAL)), { name: 'Annual', schedule_type: 'calendar', interval: '12', last_done: '2026-03-15' });
+    assert.equal(m.maintenanceItemFields(TZ, { ...ANNUAL, last_done_at: null }).last_done, '');
+  });
+
+  test('problem: a name, an interval, a last reading that’s a number or blank', () => {
+    const f = { name: 'Oil', schedule_type: 'tach', interval: '50', last_done: '' };
+    assert.equal(m.maintenanceItemProblem(f), null);
+    assert.equal(m.maintenanceItemProblem({ ...f, name: ' ' }), 'Enter a name for the maintenance item.');
+    assert.equal(m.maintenanceItemProblem({ ...f, interval: '0' }), 'Enter a valid interval in hours.');
+    assert.equal(m.maintenanceItemProblem({ ...f, interval: '' }), 'Enter a valid interval in hours.');
+    assert.match(m.maintenanceItemProblem({ ...f, last_done: 'x' }), /as a number, or leave it blank/);
+    assert.match(m.maintenanceItemProblem({ ...f, last_done: '-5' }), /as a number, or leave it blank/);
+    assert.equal(m.maintenanceItemProblem({ ...f, last_done: '0' }), null);
+    const cal = { name: 'Annual', schedule_type: 'calendar', interval: '0', last_done: '' };
+    assert.equal(m.maintenanceItemProblem(cal), 'Enter a valid interval in months.');
+    assert.equal(m.maintenanceItemProblem({ ...cal, interval: '12' }), null);
+    assert.equal(m.maintenanceItemProblem({ ...cal, interval: '1.5' }), 'Enter a valid interval in months.');
+  });
+
+  test('the item keeps the base’s other fields, and a blank last done clears it', () => {
+    const edited = m.maintenanceItem(TZ, { name: ' Oil change ', schedule_type: 'hobbs', interval: '25', last_done: '' }, { ...OIL, extra: 1 });
+    assert.deepEqual(plain(edited), { id: 'a', name: 'Oil change', schedule_type: 'hobbs', interval_hours: 25, extra: 1 }, 'no last reading');
+    const annual = m.maintenanceItem(TZ, { name: 'Annual', schedule_type: 'calendar', interval: '12', last_done: '2026-03-15' }, { id: 'b' });
+    assert.equal(annual.last_done_at, ANNUAL.last_done_at);
+    assert.equal(annual.interval_months, 12);
+  });
+
+  test('requests: an edit in place, an add at the end, a delete; the question', () => {
+    const renamed = { ...OIL, name: 'Oil change' };
+    assert.deepEqual(plain(m.maintenanceItemRequest([OIL, ANNUAL], renamed)).maintenance_schedule.map((it) => it.name), ['Oil change', 'Annual']);
+    assert.deepEqual(plain(m.maintenanceItemRequest(null, OIL)).maintenance_schedule.map((it) => it.id), ['a']);
+    assert.deepEqual(plain(m.maintenanceItemRequest([OIL], ANNUAL)).maintenance_schedule.map((it) => it.id), ['a', 'b']);
+    assert.deepEqual(plain(m.maintenanceItemDeleteRequest([OIL, ANNUAL], 'a')).maintenance_schedule.map((it) => it.id), ['b']);
+    assert.equal(m.maintenanceItemDeleteQuestion(OIL), 'Delete “Oil”?');
+    assert.notEqual(m.maintenanceItemId(), m.maintenanceItemId());
+    assert.deepEqual(m.MAINTENANCE_SCHEDULE_TYPES.map((t) => m.maintenanceBadge(t.value)), ['HOBBS', 'TACH', 'CAL']);
+    assert.equal(m.maintenanceBadge('engine'), 'engine');
+    assert.deepEqual(['ok', 'due_soon', 'overdue', 'timer_not_recorded'].map(m.maintenanceStatusTone),
+      ['success-fg', 'warning-fg', 'danger-fg', 'text-muted']);
+  });
+
+  test('the page’s globals are core’s, in the operator’s timezone', () => {
+    const engine = loadEngine({ settings: { timezone: TZ } });
+    assert.equal(engine.maintenanceItemFields(ANNUAL).last_done, '2026-03-15');
+    assert.equal(engine.maintenanceItemProblem({ name: '', schedule_type: 'hobbs', interval: '1', last_done: '' }), 'Enter a name for the maintenance item.');
+  });
 });

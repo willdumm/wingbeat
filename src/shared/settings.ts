@@ -6,6 +6,18 @@ import { icon } from './icons';
 import { escapeHtml } from './html';
 import { logoLockupMarkup } from './brand';
 import { darkTokens } from '@wingbeat/core/tokens';
+import { MAP_EDITOR_ADDING, MAP_EDITOR_SELECTED } from '@wingbeat/core/map-layers';
+import { SETTING_NUMBER_RANGES } from '@wingbeat/core/api/settings-requests';
+import { FLIGHT_EXPORT_ABOUT, FLIGHT_EXPORT_FORM_HINT } from '@wingbeat/core/flight-export';
+import { mapColorsAbout } from '@wingbeat/core/map-style';
+import { DELETE_ACCOUNT_KEEPS } from '@wingbeat/core/settings/account';
+import { DUTY_LIMITS_ABOUT, DUTY_METHOD_CHOICES } from '@wingbeat/core/settings/duty-limits';
+import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings/groups';
+import { BASEMAPS_ABOUT, MAX_NATIVE_ZOOM_RANGE, NAMED_POINTS_ABOUT, OVERLAYS_ABOUT, REGIONS_ABOUT, tileUrlHint } from '@wingbeat/core/settings/map-content';
+import {
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT, WEBHOOK_EVENT_CHOICES, WEBHOOK_TYPE_CHOICES,
+} from '@wingbeat/core/settings/notifications';
+import { TRACKER_TYPES } from '@wingbeat/core/settings/trackers';
 import { docsLinkMarkup } from './help';
 import { pilotDutyMarkup, typstLoadOverlayMarkup } from './pilot-duty';
 import { flightEditorMarkup } from './flight-editor';
@@ -40,18 +52,22 @@ import { setupGuideMarkup, setupGuideAdminRowMarkup, setupGuideStyles, setupGuid
 // script's matchMedia).
 const SETTINGS_PHONE_MAX_PX = 719;
 
-// What "Delete my account" leaves behind, in its row and its confirm.
-const DELETE_ACCOUNT_KEEPS = 'Flights, duty days and edit history stay with the operator.';
+// The tracker type picker's options, and each type's "How to get this URL" panel.
+const TRACKER_TYPE_OPTIONS = Object.entries(TRACKER_TYPES)
+  .map(([type, t]) => `<option value="${escapeHtml(type)}">${escapeHtml(t.name)}</option>`).join('');
+const TRACKER_URL_HELP: Record<string, string> = Object.fromEntries(Object.entries(TRACKER_TYPES).map(([type, t]) => [type,
+  '<strong>Getting your MapShare URL</strong><ol>' + t.urlSteps.map((s) => `<li>${escapeHtml(s)}</li>`).join('') +
+  `</ol><p>${escapeHtml(t.urlNote)}</p>`]));
 
 // Who a settings page's changes reach: the sidebar groups its pages by this, and each
 // page repeats it as a tag under its title, so it's clear on a page opened from a link too.
-type SettingsScope = 'browser' | 'account' | 'instance';
+type SettingsScope = keyof typeof SETTINGS_SCOPE_CAPTIONS;
 
 const SCOPES: Record<SettingsScope, { label?: string; caption: string; icon: string }> = {
-  browser: { label: 'This browser', caption: 'Saved on this device only', icon: 'monitor' },
-  account: { label: 'Your account', caption: 'Follows you to every device', icon: 'circle-user-round' },
+  browser: { label: 'This browser', caption: SETTINGS_SCOPE_CAPTIONS.browser, icon: 'monitor' },
+  account: { label: 'Your account', caption: SETTINGS_SCOPE_CAPTIONS.account, icon: 'circle-user-round' },
   // The instance's is labelled with its name (scopeLabel).
-  instance: { caption: 'Shared by everyone here; admins make changes', icon: 'building-2' },
+  instance: { caption: SETTINGS_SCOPE_CAPTIONS.instance, icon: 'building-2' },
 };
 
 /** A scope's label as HTML. The instance's is its name, in a span the script renames after a
@@ -109,7 +125,7 @@ function settingsPages(): SettingsPage[] {
                 </div>`)}
               ${settingsGroup('Map colors', `
                 <div class="settings-card">${mapLayersSettingsRowsMarkup()}</div>`, {
-                desc: '<p class="settings-section-desc">Adjust the colors of each basemap. Changes apply immediately, on every map. Admins choose which basemaps there are under Map content.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(mapColorsAbout('Map content'))}</p>`,
               })}`,
     },
     {
@@ -175,7 +191,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-zoom">Zoom</label>
-                      <input type="number" id="settings-tenant-zoom" min="1" max="20" step="any" autocomplete="off" />
+                      <input type="number" id="settings-tenant-zoom" min="${SETTING_NUMBER_RANGES.map_default_zoom[0]}" max="${SETTING_NUMBER_RANGES.map_default_zoom[1]}" step="any" autocomplete="off" />
                     </div>
                   </div>
                   <div class="settings-add-actions">
@@ -245,7 +261,7 @@ function settingsPages(): SettingsPage[] {
                         <div class="settings-form-label">Tracker type</div>
                         <div class="settings-tracker-type-row">
                           <select id="settings-add-type">
-                            <option value="inreach">InReach</option>
+                            ${TRACKER_TYPE_OPTIONS}
                           </select>
                           <button type="button" id="settings-add-type-help" class="settings-type-help-btn" aria-label="How to get this URL">?</button>
                         </div>
@@ -303,8 +319,7 @@ function settingsPages(): SettingsPage[] {
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-duty-method">Method</label>
                       <select id="settings-tenant-duty-method">
-                        <option value="b">(b) Flight time in any 24 hours</option>
-                        <option value="c">(c) Regularly assigned duty period</option>
+                        ${DUTY_METHOD_CHOICES.map((c) => `<option value="${c.value}">${escapeHtml(c.label)}</option>`).join('')}
                       </select>
                     </div>
                     <div class="settings-form-row">
@@ -319,8 +334,7 @@ function settingsPages(): SettingsPage[] {
                   <p id="settings-duty-method-error" class="settings-msg" role="alert"></p>
                   <p id="settings-duty-method-last-edit" class="settings-section-desc"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">Which method the pilot duty log checks. A change applies from its date
-                on: past months keep the method that was in force then. To correct a mistake, edit the entry.
+                desc: `<p class="settings-section-desc">${escapeHtml(DUTY_LIMITS_ABOUT)}
                 ${docsLinkMarkup('features/pilot-duty-log/#limits-b-or-c', 'How the two methods differ')}</p>`,
               })}`,
     },
@@ -336,7 +350,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                     <div class="settings-form-row">
                       <label class="settings-form-label" for="settings-tenant-gap-stop-minutes">Stop alerts after (minutes)</label>
-                      <input type="number" id="settings-tenant-gap-stop-minutes" min="1" step="1" placeholder="60" autocomplete="off" />
+                      <input type="number" id="settings-tenant-gap-stop-minutes" min="1" step="1" placeholder="${GAP_ALERT_STOP_DEFAULT}" autocomplete="off" />
                     </div>
                   </div>
                   <div class="settings-add-actions">
@@ -344,7 +358,7 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-gap-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">A flight in the air whose tracker goes quiet this long raises a signal-gap alert, repeated about once a minute until updates resume (a final &ldquo;signal restored&rdquo;). If the silence outlasts the stop time, the flight is treated as ended and a final &ldquo;gap alerts stopped&rdquo; ends the repeats.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(GAP_ALERTS_ABOUT)}</p>`,
               })}
               ${settingsGroup('Pushover', `
                 <div class="settings-card settings-card-form">
@@ -357,7 +371,7 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-pushover-token-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">Pushover setup is two steps. <strong>First</strong>, register one free application at <code>pushover.net/apps/build</code> and paste its token here: every Pushover target on this instance shares it. <strong>Then</strong>, add a target below for each person who should get alerts, using <em>their own</em> Pushover user key (from their pushover.net dashboard), not the token.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(PUSHOVER_ABOUT)}</p>`,
               })}
               ${settingsGroup('Targets', `
                 <div class="settings-card">
@@ -366,16 +380,13 @@ function settingsPages(): SettingsPage[] {
                     <summary>${icon('plus', { size: 16 })}Add notification target</summary>
                     <div class="settings-add-inner">
                       <div class="settings-webhook-events" id="settings-add-webhook-type">
-                        <label><input type="radio" name="settings-add-webhook-type-radio" value="webhook" checked /> Webhook</label>
-                        <label><input type="radio" name="settings-add-webhook-type-radio" value="pushover" /> Pushover</label>
+                        ${WEBHOOK_TYPE_CHOICES.map((c, i) => `<label><input type="radio" name="settings-add-webhook-type-radio" value="${c.value}"${i === 0 ? ' checked' : ''} /> ${c.label}</label>`).join('')}
                       </div>
                       <input type="text" id="settings-add-webhook-url" placeholder="https://example.com/hook" autocomplete="off" />
                       <input type="text" id="settings-add-webhook-pushover-key" placeholder="Recipient's Pushover user key (not the app token)" autocomplete="off" style="display:none" />
                       <input type="text" id="settings-add-webhook-label" placeholder="Label (optional)" autocomplete="off" />
                       <div class="settings-webhook-events" id="settings-add-webhook-events">
-                        <label><input type="checkbox" value="takeoff" checked /> Takeoff</label>
-                        <label><input type="checkbox" value="landing" checked /> Landing</label>
-                        <label><input type="checkbox" value="gap" checked /> Signal gap</label>
+                        ${WEBHOOK_EVENT_CHOICES.map((c) => `<label><input type="checkbox" value="${c.value}" checked /> ${c.label}</label>`).join('')}
                       </div>
                       <div class="settings-add-actions">
                         <button id="settings-add-webhook-submit" class="btn-primary">Add</button>
@@ -385,14 +396,14 @@ function settingsPages(): SettingsPage[] {
                   </details>
                 </div>
                 <p id="settings-webhooks-status" class="settings-msg" style="display:none"></p>`, {
-                desc: '<p class="settings-section-desc">Each target gets takeoff, landing and signal-gap events, as a JSON webhook POST or a Pushover notification.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(NOTIFICATION_TARGETS_ABOUT)}</p>`,
               })}`,
     },
     {
       id: 'map-content', title: 'Map content', icon: 'map', scope: 'instance', admin: true,
       body: `
               ${settingsGroup('Basemaps', `<div class="settings-card">${basemapSettingsMarkup()}</div>`, {
-                desc: '<p class="settings-section-desc">The base layers in the map&rsquo;s style switcher. Hidden basemaps stay configured. A vector basemap is a Protomaps basemap PMTiles archive, with Protomaps&rsquo; basemaps-assets (fonts and sprites) copied to <code>basemaps-assets/</code> beside it.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(BASEMAPS_ABOUT).replace('basemaps-assets/', '<code>basemaps-assets/</code>')}</p>`,
               })}
               ${settingsGroup('Overlays', `
                 <div class="settings-card">
@@ -401,9 +412,9 @@ function settingsPages(): SettingsPage[] {
                     <summary>${icon('plus', { size: 16 })}Add overlay</summary>
                     <div class="settings-add-inner">
                       <input type="text" id="settings-add-overlay-label" placeholder="Label (e.g. Sectional chart)" autocomplete="off" />
-                      <input type="text" id="settings-add-overlay-url" placeholder="Tile URL, e.g. https://example.com/{z}/{x}/{y}.png" autocomplete="off" />
+                      <input type="text" id="settings-add-overlay-url" placeholder="${escapeHtml(tileUrlHint('raster'))}" autocomplete="off" />
                       <input type="text" id="settings-add-overlay-attribution" placeholder="Attribution (optional)" autocomplete="off" />
-                      <input type="number" id="settings-add-overlay-maxzoom" placeholder="Max native zoom (optional)" min="1" max="22" step="1" autocomplete="off" />
+                      <input type="number" id="settings-add-overlay-maxzoom" placeholder="Max native zoom (optional)" min="${MAX_NATIVE_ZOOM_RANGE[0]}" max="${MAX_NATIVE_ZOOM_RANGE[1]}" step="1" autocomplete="off" />
                       <label class="settings-check"><input type="checkbox" id="settings-add-overlay-default" /> On by default (fallback for basemaps not set below)</label>
                       <div class="settings-form-label">Default per basemap (optional)</div>
                       <div id="settings-add-overlay-basemap-defaults" class="settings-basemap-defaults"></div>
@@ -416,7 +427,7 @@ function settingsPages(): SettingsPage[] {
                     </div>
                   </details>
                 </div>`, {
-                desc: '<p class="settings-section-desc">Extra tile layers (e.g. a sectional chart or custom imagery) shown on top of the basemap. Listed for everyone in the map&rsquo;s overlay legend; each has a default on/off state a viewer can override there.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(OVERLAYS_ABOUT)}</p>`,
               })}
               ${settingsGroup('Regions', `
                 <div class="settings-card settings-card-form">
@@ -430,8 +441,8 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-regions-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: `<p class="settings-section-desc">GeoJSON FeatureCollection with Polygon or MultiPolygon features. Each feature requires a <code>Name</code> property. Import replaces all existing regions.</p>
-                <p class="settings-section-desc">End a region&rsquo;s name with <code>(Base)</code>, e.g. <code>Kodiak (Base)</code>, to make it a home base: analytics leaves out time spent flying to and from it, and lists its stops separately.</p>`,
+                desc: `<p class="settings-section-desc">${escapeHtml(REGIONS_ABOUT)}</p>` +
+                  '<p class="settings-section-desc">GeoJSON FeatureCollection with Polygon or MultiPolygon features. Each feature requires a <code>Name</code> property. Import replaces all existing regions.</p>',
               })}
               ${settingsGroup('Named points', `
                 <div class="settings-card settings-card-form">
@@ -445,7 +456,8 @@ function settingsPages(): SettingsPage[] {
                   </div>
                   <p id="settings-named-points-status" class="settings-msg" style="display:none"></p>
                 </div>`, {
-                desc: '<p class="settings-section-desc">GeoJSON FeatureCollection with Point features. Each feature requires a <code>name</code> property and optionally a <code>maxKm</code> radius in kilometers. Import replaces all existing named points.</p>',
+                desc: `<p class="settings-section-desc">${escapeHtml(NAMED_POINTS_ABOUT)}</p>` +
+                  '<p class="settings-section-desc">GeoJSON FeatureCollection with Point features. Each feature requires a <code>name</code> property and optionally a <code>maxKm</code> radius in kilometers. Import replaces all existing named points.</p>',
               })}`,
     },
     {
@@ -456,7 +468,7 @@ function settingsPages(): SettingsPage[] {
                   <div class="settings-row">
                     <div class="settings-row-info">
                       <div class="settings-row-title">Export flights</div>
-                      <div class="settings-row-desc">Times, pilot, aircraft and start and end places, as CSV or JSON. No tracks.</div>
+                      <div class="settings-row-desc">${escapeHtml(FLIGHT_EXPORT_ABOUT)}</div>
                     </div>
                     <button id="settings-export-flights" class="btn-secondary">Export</button>
                   </div>
@@ -2109,13 +2121,7 @@ export function settingsModalScript(): string {
       }
 
       for (const t of trackerList.filter(t => !t.deleted)) {
-        const subParts = [t.type];
-        if (t.assigned_aircraft) subParts.push(t.assigned_aircraft);
-        if (t.assigned_pilot != null) {
-          const pilot = pilotList.find(p => p.id === t.assigned_pilot);
-          if (pilot) subParts.push(pilot.name);
-        }
-        const row = _settingsRow(t.name, subParts.join(' · '), { inactive: !t.active });
+        const row = _settingsRow(t.name, trackerDetail(t, pilotList), { inactive: !t.active });
         const admin = _settingsUser?.role === 'admin';
         _settingsFinishRow(row, {
           chip: t.active ? null : 'paused',
@@ -2152,14 +2158,13 @@ export function settingsModalScript(): string {
         span.textContent = p.label;
         const select = document.createElement('select');
         select.dataset.basemapId = p.id;
-        for (const [v, text] of [['', 'Default'], ['on', 'On'], ['off', 'Off']]) {
+        for (const c of OVERLAY_BASEMAP_CHOICES) {
           const opt = document.createElement('option');
-          opt.value = v;
-          opt.textContent = text;
+          opt.value = c.value;
+          opt.textContent = c.label;
           select.appendChild(opt);
         }
-        select.value = existingDefaults && Object.prototype.hasOwnProperty.call(existingDefaults, p.id)
-          ? (existingDefaults[p.id] ? 'on' : 'off') : '';
+        select.value = overlayBasemapChoice(existingDefaults, p.id);
         row.appendChild(span);
         row.appendChild(select);
         container.appendChild(row);
@@ -2169,24 +2174,13 @@ export function settingsModalScript(): string {
     // Reads the selects built above back into a default_enabled_by_basemap object, keeping
     // the overrides of basemaps that had no select (or null if there are no overrides).
     function _readBasemapDefaultsFields(container) {
-      const result = {};
-      let has = false;
-      const selects = container.querySelectorAll('select');
-      const shown = new Set([...selects].map((sel) => sel.dataset.basemapId));
-      for (const [id, on] of Object.entries(container._ftExistingDefaults || {})) {
-        if (!shown.has(id)) { result[id] = on; has = true; }
-      }
-      selects.forEach((sel) => {
-        if (sel.value === 'on') { result[sel.dataset.basemapId] = true; has = true; }
-        else if (sel.value === 'off') { result[sel.dataset.basemapId] = false; has = true; }
-      });
-      return has ? result : null;
+      const choices = {};
+      container.querySelectorAll('select').forEach((sel) => { choices[sel.dataset.basemapId] = sel.value; });
+      return overlayBasemapDefaults(container._ftExistingDefaults, choices);
     }
 
     function _buildOverlayRow(ov) {
-      const overrideCount = ov.default_enabled_by_basemap ? Object.keys(ov.default_enabled_by_basemap).length : 0;
-      const row = _settingsRow(ov.label, (ov.default_enabled ? 'On by default' : 'Off by default') +
-        (overrideCount > 0 ? ' · ' + overrideCount + ' basemap override' + (overrideCount > 1 ? 's' : '') : ''));
+      const row = _settingsRow(ov.label, overlayDetail(ov));
       const admin = _settingsUser?.role === 'admin';
       _settingsFinishRow(row, {
         label: ov.label,
@@ -2227,28 +2221,7 @@ export function settingsModalScript(): string {
       const form = document.createElement('div');
       form.className = 'settings-edit-form';
 
-      const labelInput = document.createElement('input');
-      labelInput.type = 'text';
-      labelInput.value = ov.label;
-      form.appendChild(_lbl('Label', labelInput));
-
-      const urlInput = document.createElement('input');
-      urlInput.type = 'text';
-      urlInput.value = ov.url;
-      form.appendChild(_lbl('Tile URL', urlInput));
-
-      const attrInput = document.createElement('input');
-      attrInput.type = 'text';
-      attrInput.value = ov.attribution || '';
-      form.appendChild(_lbl('Attribution', attrInput));
-
-      const maxZoomInput = document.createElement('input');
-      maxZoomInput.type = 'number';
-      maxZoomInput.min = '1';
-      maxZoomInput.max = '22';
-      maxZoomInput.step = '1';
-      maxZoomInput.value = ov.max_zoom != null ? String(ov.max_zoom) : '';
-      form.appendChild(_lbl('Max native zoom', maxZoomInput));
+      const { labelInput, urlInput, attrInput, maxZoomInput } = _tileLayerInputs(form, tileLayerFields(ov), 'Tile URL');
 
       const defaultLabel = document.createElement('label');
       const defaultInput = document.createElement('input');
@@ -2291,16 +2264,9 @@ export function settingsModalScript(): string {
       });
 
       saveBtn.addEventListener('click', async () => {
-        const label = labelInput.value.trim();
-        const url = urlInput.value.trim();
-        if (!label || !url) return;
-        const body = {
-          label, url,
-          attribution: attrInput.value.trim() || null,
-          max_zoom: maxZoomInput.value.trim() ? parseInt(maxZoomInput.value, 10) : null,
-          default_enabled: defaultInput.checked,
-          default_enabled_by_basemap: _readBasemapDefaultsFields(basemapDefaultsEl),
-        };
+        const body = overlayRequest(_tileLayerFieldsOf({ label: labelInput, url: urlInput, attribution: attrInput, maxZoom: maxZoomInput }),
+          defaultInput.checked, _readBasemapDefaultsFields(basemapDefaultsEl));
+        if (typeof body === 'string') { alert(body); return; }
         try {
           await updateOverlay(ov.id, body);
           Object.assign(ov, body);
@@ -2318,7 +2284,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsDeleteOverlay(ov) {
-      if (!confirm('Delete "' + ov.label + '"? This removes it from every viewer\\'s map.')) return;
+      if (!confirm(tileLayerDeleteQuestion(ov))) return;
       try {
         await deleteOverlay(ov.id);
         overlayList = overlayList.filter(o => o.id !== ov.id);
@@ -2339,20 +2305,10 @@ export function settingsModalScript(): string {
     const _addOverlaySubmit = document.getElementById('settings-add-overlay-submit');
     if (_addOverlaySubmit) {
       _addOverlaySubmit.addEventListener('click', async () => {
-        const label = document.getElementById('settings-add-overlay-label').value.trim();
-        const url = document.getElementById('settings-add-overlay-url').value.trim();
-        const attribution = document.getElementById('settings-add-overlay-attribution').value.trim();
-        const maxZoomRaw = document.getElementById('settings-add-overlay-maxzoom').value.trim();
-        const defaultEnabled = document.getElementById('settings-add-overlay-default').checked;
-        if (!label || !url) return;
-
-        const body = {
-          label, url,
-          attribution: attribution || null,
-          max_zoom: maxZoomRaw ? parseInt(maxZoomRaw, 10) : null,
-          default_enabled: defaultEnabled,
-          default_enabled_by_basemap: _addOverlayBasemapDefaults ? _readBasemapDefaultsFields(_addOverlayBasemapDefaults) : null,
-        };
+        const body = overlayRequest(_tileLayerFieldsOf(_addOverlayInputs()),
+          document.getElementById('settings-add-overlay-default').checked,
+          _addOverlayBasemapDefaults ? _readBasemapDefaultsFields(_addOverlayBasemapDefaults) : null);
+        if (typeof body === 'string') { alert(body); return; }
         try {
           const data = await createOverlay(body);
           overlayList.push({ id: data.id, ...body });
@@ -2371,15 +2327,18 @@ export function settingsModalScript(): string {
         }
       });
     }
+    function _addOverlayInputs() {
+      return {
+        url: document.getElementById('settings-add-overlay-url'),
+        label: document.getElementById('settings-add-overlay-label'),
+        attribution: document.getElementById('settings-add-overlay-attribution'),
+        maxZoom: document.getElementById('settings-add-overlay-maxzoom'),
+      };
+    }
     const _addOverlayLookup = document.getElementById('settings-add-overlay-lookup');
     if (_addOverlayLookup) {
       _addOverlayLookup.addEventListener('click', () => {
-        _ftLookupTileMetadata(_addOverlayLookup, document.getElementById('settings-add-overlay-lookup-status'), {
-          url: document.getElementById('settings-add-overlay-url'),
-          label: document.getElementById('settings-add-overlay-label'),
-          attribution: document.getElementById('settings-add-overlay-attribution'),
-          maxZoom: document.getElementById('settings-add-overlay-maxzoom'),
-        });
+        _ftLookupTileMetadata(_addOverlayLookup, document.getElementById('settings-add-overlay-lookup-status'), _addOverlayInputs());
       });
     }
     const _addOverlayCancel = document.getElementById('settings-add-overlay-cancel');
@@ -2389,7 +2348,7 @@ export function settingsModalScript(): string {
       });
     }
 
-    let _addCredState = { getValue: () => '', isClear: () => false };
+    let _addCredState = { getValue: () => '' };
 
     function _lbl(text, el) {
       const wrap = document.createElement('div');
@@ -2401,27 +2360,16 @@ export function settingsModalScript(): string {
       return wrap;
     }
 
+    const _TRACKER_URL_HELP = ${JSON.stringify(TRACKER_URL_HELP)};
     function _renderInstructionsContent(panel, type) {
-      panel.innerHTML = '';
-      if (type === 'inreach') {
-        panel.innerHTML =
-          '<strong>Getting your MapShare URL</strong>' +
-          '<ol>' +
-          '<li>Log in to explore.garmin.com and click <strong>MAPSHARE</strong>.</li>' +
-          '<li>Make sure MapShare is toggled on.</li>' +
-          '<li>Click <strong>MapShare Settings</strong> to find or set your Access Code (it can be left blank).</li>' +
-          '<li>Click <strong>Feeds</strong> → copy the <strong>Raw KML Data</strong> link. It looks like <code>https://share.garmin.com/Feed/Share/yourname</code>.</li>' +
-          '<li>Enter this as the MapShare URL, and enter the access code if one is set.</li>' +
-          '</ol>' +
-          '<p>If you have a professional account or LiveTrack, see the Garmin documentation or contact the site admin.</p>';
-      }
+      panel.innerHTML = _TRACKER_URL_HELP[type] || '';
     }
 
     function _buildCredentialFields(container, type, mode) {
       container.innerHTML = '';
       let _realValue = '';
 
-      if (type === 'inreach') {
+      if (trackerHasAccessCode(type)) {
         const label = document.createElement('div');
         label.className = 'settings-form-label';
         label.textContent = 'Access code';
@@ -2461,7 +2409,16 @@ export function settingsModalScript(): string {
         container.appendChild(input);
       }
 
-      return { getValue: () => _realValue, isClear: () => false };
+      return { getValue: () => _realValue };
+    }
+
+    // A tracker form's Aircraft and Pilot selects as TrackerFields' aircraft and pilot (core
+    // settings), each left out when the form has no such select.
+    function _settingsAssignmentFields(aircraftSel, pilotSel) {
+      const fields = {};
+      if (aircraftSel) fields.aircraft = aircraftSel.value || null;
+      if (pilotSel) fields.pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
+      return fields;
     }
 
     function settingsToggleEditForm(row, tracker) {
@@ -2486,10 +2443,7 @@ export function settingsModalScript(): string {
       const typeRow = document.createElement('div');
       typeRow.className = 'settings-tracker-type-row';
       const typeSelect = document.createElement('select');
-      const inreachOpt = document.createElement('option');
-      inreachOpt.value = 'inreach';
-      inreachOpt.textContent = 'InReach';
-      typeSelect.appendChild(inreachOpt);
+      typeSelect.innerHTML = ${JSON.stringify(TRACKER_TYPE_OPTIONS)};
       typeSelect.value = tracker.type;
       typeSelect.disabled = true;
       const helpBtn = document.createElement('button');
@@ -2516,33 +2470,33 @@ export function settingsModalScript(): string {
 
       const credContainer = document.createElement('div');
       form.appendChild(credContainer);
-      let credState = _buildCredentialFields(credContainer, tracker.type, 'edit');
+      const credState = _buildCredentialFields(credContainer, tracker.type, 'edit');
 
-      const activePilots = pilotList.filter(p => p.active || p.id === tracker.assigned_pilot);
-      if (aircraftList.length > 0) {
+      const assignable = trackerAssignable(aircraftList, pilotList, tracker);
+      if (assignable.aircraft.length > 0) {
         const aircraftSel = document.createElement('select');
         aircraftSel.className = 'edit-aircraft';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No aircraft';
         aircraftSel.appendChild(noOpt);
-        for (const a of aircraftList) {
+        for (const a of assignable.aircraft) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
-          opt.textContent = a.tail_number + (a.name ? ' – ' + a.name : '');
+          opt.textContent = aircraftLabel(a);
           if (a.tail_number === tracker.assigned_aircraft) opt.selected = true;
           aircraftSel.appendChild(opt);
         }
         form.appendChild(_lbl('Aircraft', aircraftSel));
       }
-      if (activePilots.length > 0) {
+      if (assignable.pilots.length > 0) {
         const pilotSel = document.createElement('select');
         pilotSel.className = 'edit-pilot';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No pilot';
         pilotSel.appendChild(noOpt);
-        for (const p of activePilots) {
+        for (const p of assignable.pilots) {
           const opt = document.createElement('option');
           opt.value = p.id;
           opt.textContent = p.name;
@@ -2565,32 +2519,23 @@ export function settingsModalScript(): string {
       form.appendChild(actionsDiv);
 
       saveBtn.addEventListener('click', async () => {
-        const name = nameInput.value.trim();
-        const source_url = urlInput.value.trim();
-        if (!name || !source_url) return;
-        const aircraftSel = form.querySelector('.edit-aircraft');
-        const pilotSel = form.querySelector('.edit-pilot');
-        const body = { name, source_url };
-        if (aircraftSel) body.assigned_aircraft = aircraftSel.value || null;
-        if (pilotSel) body.assigned_pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
-        if (credState.isClear()) {
-          body.credentials = null;
-        } else if (credState.getValue()) {
-          body.credentials = { password: credState.getValue() };
-        }
+        const body = trackerUpdateRequest({
+          name: nameInput.value,
+          sourceUrl: urlInput.value,
+          accessCode: credState.getValue(),
+          ..._settingsAssignmentFields(form.querySelector('.edit-aircraft'), form.querySelector('.edit-pilot')),
+        });
+        if (!body) return;
         try {
           const saved = await updateTracker(tracker.id, body);
-          const aircraftAdded = aircraftSel && body.assigned_aircraft && body.assigned_aircraft !== tracker.assigned_aircraft;
-          const pilotAdded = pilotSel && body.assigned_pilot != null && body.assigned_pilot !== tracker.assigned_pilot;
-          tracker.name = name;
-          tracker.source_url = source_url;
+          const added = trackerAssignmentsAdded(tracker, body);
+          Object.assign(tracker, trackerAfterUpdate(tracker, body));
+          tracker.source_url = body.source_url;
           tracker.mapshare_url = saved.mapshare_url ?? null;
-          if (saved.credentials_cleared) alert('The feed moved to a different site, so its saved access code was removed. Edit the tracker again and re-enter the access code if it needs one.');
-          if (aircraftSel) tracker.assigned_aircraft = body.assigned_aircraft;
-          if (pilotSel) tracker.assigned_pilot = body.assigned_pilot;
+          if (saved.credentials_cleared) alert(TRACKER_CREDENTIALS_CLEARED);
           renderSettingsTrackerList();
           settingsAfterTrackerChange();
-          if (aircraftAdded || pilotAdded) await settingsOfferApplyAssignment(tracker, !!aircraftAdded, !!pilotAdded);
+          if (added.aircraft || added.pilot) await settingsOfferApplyAssignment(tracker, added);
         } catch (err) {
           alert(apiErrorMessage(err, 'Failed to save tracker.'));
         }
@@ -2607,7 +2552,8 @@ export function settingsModalScript(): string {
     // in one-month windows (oldest first; the feed returns everything after d1 otherwise),
     // then labels flight origins/destinations a dozen boundary points at a time, paced for
     // the public Overpass API. Both loops run in this tab and stop if the form is closed.
-    // The dates are operator days (trackerImportWindows, core settings).
+    // The dates are operator days (trackerImportWindows), and the run and its status lines are
+    // core's (runTrackerImport, core settings).
 
     function settingsToggleImportForm(row, tracker) {
       const close = (el) => _settingsCloseInlineForm(row, el);
@@ -2621,16 +2567,14 @@ export function settingsModalScript(): string {
 
       const desc = document.createElement('p');
       desc.className = 'settings-section-desc';
-      desc.textContent = 'Fetches older positions from this tracker\\'s feed and builds flights from them. Positions already stored are skipped, and no notifications are sent.';
+      desc.textContent = TRACKER_IMPORT_ABOUT;
       form.appendChild(desc);
 
-      const unassigned = [];
-      if (aircraftList.length > 0 && !tracker.assigned_aircraft) unassigned.push('aircraft');
-      if (pilotList.length > 0 && tracker.assigned_pilot == null) unassigned.push('pilot');
-      if (unassigned.length > 0) {
+      const warning = trackerImportWarning(tracker, { aircraft: aircraftList, pilots: pilotList });
+      if (warning) {
         const warn = document.createElement('p');
         warn.className = 'settings-section-desc settings-import-warning';
-        warn.textContent = 'This tracker has no ' + unassigned.join(' or ') + ' assigned, so imported flights will be saved without one. Assign it with Edit first.';
+        warn.textContent = warning;
         form.appendChild(warn);
       }
 
@@ -2664,25 +2608,15 @@ export function settingsModalScript(): string {
         if (!fromInput.value) return;
         startBtn.disabled = true;
         fromInput.disabled = true;
-        let total = 0;
-        for (const w of trackerImportWindows(fromInput.value)) {
-          if (cancelled || !form.isConnected) return;
-          status.textContent = 'Importing ' + w.label + '… ' + total.toLocaleString() + ' positions so far';
-          try {
-            const data = await importTrackerHistory(tracker.id, w.d1, w.d2);
-            total += data.inserted || 0;
-          } catch (err) {
-            status.textContent = 'Import stopped at ' + w.label + ': ' + err.message + '. ' + total.toLocaleString() + ' positions imported; run it again from that month to continue.';
-            startBtn.disabled = false;
-            fromInput.disabled = false;
-            fromInput.value = w.d1;
-            return;
-          }
-        }
-        if (total > 0) {
-          try { await settingsOnClearCache(); } catch (_) {}
-        }
-        await _importDrainGeocoding(tracker, status, total, () => cancelled || !form.isConnected);
+        const resumeFrom = await runTrackerImport(trackerImportWindows(fromInput.value), {
+          importWindow: (w) => importTrackerHistory(tracker.id, w.d1, w.d2),
+          clearCache: () => settingsOnClearCache(),
+          geocode: () => geocodeTracker(tracker.id),
+          wait: (ms) => new Promise((r) => setTimeout(r, ms)),
+          cancelled: () => cancelled || !form.isConnected,
+          status: (text) => { status.textContent = text; },
+        });
+        if (resumeFrom) fromInput.value = resumeFrom;
         startBtn.disabled = false;
         fromInput.disabled = false;
       });
@@ -2690,50 +2624,16 @@ export function settingsModalScript(): string {
       row.appendChild(form);
     }
 
-    async function _importDrainGeocoding(tracker, status, imported, isCancelled) {
-      const done = imported.toLocaleString() + ' positions imported. ';
-      const PAUSE_MS = 20000;
-      let last = null;
-      let stalled = 0;
-      while (!isCancelled()) {
-        let remaining;
-        try {
-          remaining = (await geocodeTracker(tracker.id)).remaining;
-        } catch (_) { break; }
-        if (remaining === 0) { status.textContent = done + 'All flights are labeled.'; return; }
-        stalled = last !== null && remaining >= last ? stalled + 1 : 0;
-        last = remaining;
-        if (stalled >= 3) break;
-        status.textContent = done + 'Labeling flight origins and destinations: ' + remaining.toLocaleString() + ' flights left. This is paced for the public place-lookup service, so keep this open; closing it pauses labeling.';
-        await new Promise((r) => setTimeout(r, PAUSE_MS));
-      }
-      if (!isCancelled()) {
-        status.textContent = done + (last ? last.toLocaleString() + ' flights are still unlabeled (the place lookup found nothing nearby or is rate-limited). You can run the import again later to retry.' : '');
-      }
-    }
-
     // Points and flights are stamped with the tracker's assignment when they're ingested,
     // so after assigning an aircraft/pilot, offer to fill it in on the tracker's existing
     // flights that have none (deliberate per-flight assignments are left alone).
-    async function settingsOfferApplyAssignment(tracker, aircraft, pilot) {
+    async function settingsOfferApplyAssignment(tracker, added) {
       let counts;
       try { counts = await fetchTrackerUnassigned(tracker.id); } catch (_) { return; }
       try {
-        const n = Math.max(aircraft ? counts.without_aircraft : 0, pilot ? counts.without_pilot : 0);
-        if (n === 0) return;
-        const parts = [];
-        if (aircraft && counts.without_aircraft > 0) parts.push(tracker.assigned_aircraft);
-        if (pilot && counts.without_pilot > 0) {
-          const p = pilotList.find(p => p.id === tracker.assigned_pilot);
-          parts.push(p ? p.name : 'the pilot');
-        }
-        const msg = n + ' existing flight' + (n === 1 ? '' : 's') + ' from ' + tracker.name
-          + ' have no aircraft or pilot. Assign them to ' + parts.join(' / ') + ' too?';
-        if (!confirm(msg)) return;
-        await applyTrackerAssignment(tracker.id, {
-          aircraft: aircraft && counts.without_aircraft > 0,
-          pilot: pilot && counts.without_pilot > 0,
-        });
+        const offer = applyAssignmentOffer(tracker, added, counts, pilotList);
+        if (!offer || !confirm(offer.message)) return;
+        await applyTrackerAssignment(tracker.id, offer.request);
       } catch (err) {
         alert(apiErrorMessage(err, 'Failed to update existing flights.'));
       }
@@ -2751,7 +2651,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsDeleteTracker(tracker) {
-      if (!confirm('Delete ' + tracker.name + '? Historical data is preserved but the tracker will be hidden.')) return;
+      if (!confirm(trackerDeleteQuestion(tracker))) return;
       try {
         await deleteTracker(tracker.id);
         const idx = trackerList.findIndex(t => t.id === tracker.id);
@@ -2780,26 +2680,20 @@ export function settingsModalScript(): string {
     });
 
     document.getElementById('settings-add-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-add-name').value.trim();
-      const type = document.getElementById('settings-add-type').value.trim().toLowerCase();
-      const sourceUrl = document.getElementById('settings-add-source-url').value.trim();
-      if (!name || !type || !sourceUrl) return;
-      const body = { name, type, source_url: sourceUrl };
-      const credVal = _addCredState.getValue();
-      if (credVal) body.credentials = { password: credVal };
-      const aircraftSel = document.getElementById('settings-add-tracker-aircraft');
-      const pilotSel = document.getElementById('settings-add-tracker-pilot');
-      if (aircraftSel) body.assigned_aircraft = aircraftSel.value || null;
-      if (pilotSel) body.assigned_pilot = pilotSel.value ? parseInt(pilotSel.value, 10) : null;
+      const body = trackerCreateRequest(document.getElementById('settings-add-type').value, {
+        name: document.getElementById('settings-add-name').value,
+        sourceUrl: document.getElementById('settings-add-source-url').value,
+        accessCode: _addCredState.getValue(),
+        ..._settingsAssignmentFields(document.getElementById('settings-add-tracker-aircraft'), document.getElementById('settings-add-tracker-pilot')),
+      });
+      if (!body) return;
       // Polling starts right away and stamps points with the assignment at ingest (#3).
-      const missing = [];
-      if (aircraftSel && !body.assigned_aircraft) missing.push('aircraft');
-      if (pilotSel && body.assigned_pilot == null) missing.push('pilot');
-      if (missing.length > 0 && !confirm('No ' + missing.join(' or ') + ' selected. Flights from this tracker will be saved without one until you assign it. Add anyway?')) return;
+      const question = trackerCreateQuestion(body, trackerAssignable(aircraftList, pilotList, null));
+      if (question && !confirm(question)) return;
       try {
         const data = await createTracker(body);
         trackerList.push({
-          id: data.id, name, type, source_url: sourceUrl, mapshare_url: data.mapshare_url ?? null, active: true, deleted: false,
+          id: data.id, name: body.name, type: body.type, source_url: body.source_url, mapshare_url: data.mapshare_url ?? null, active: true, deleted: false,
           assigned_aircraft: body.assigned_aircraft ?? null,
           assigned_pilot: body.assigned_pilot ?? null,
         });
@@ -2821,7 +2715,7 @@ export function settingsModalScript(): string {
       } catch (_) {}
     });
 
-    // Export flights: the completed effective flights (flightExportRows, @wingbeat/core/
+    // Export flights: the completed effective flights (flightExportFile, @wingbeat/core/
     // flight-export) between two optional operator dates, downloaded as CSV or JSON.
     document.getElementById('settings-export-flights').addEventListener('click', () => {
       if (!flightStore) return;
@@ -2829,8 +2723,7 @@ export function settingsModalScript(): string {
         id: 'flight-export-modal',
         title: 'Export flights',
         bodyHtml:
-          '<p class="form-modal-hint">One row per flight, in the flight list’s corrected form. Leave a date ' +
-            'empty to export from the first flight or through the last.</p>' +
+          '<p class="form-modal-hint">${escapeHtml(FLIGHT_EXPORT_FORM_HINT)}</p>' +
           '<div class="form-field">' + segmentedHtml('format', [['csv', 'CSV'], ['json', 'JSON']], 'csv',
             { label: 'Format' }) + '</div>' +
           '<div class="form-field-row">' +
@@ -2849,16 +2742,11 @@ export function settingsModalScript(): string {
       modal.querySelector('[data-act="export"]').addEventListener('click', () => {
         const from = modal.querySelector('#flight-x-from').value || null;
         const to = modal.querySelector('#flight-x-to').value || null;
-        if (from && to && from > to) { errorEl.textContent = 'From must be on or before To.'; return; }
-        const opts = { from, to, trackers: trackerList || [], aircraft: aircraftList || [] };
-        const rows = flightExportRows(flightStore.getCompleted(), opts);
-        if (!rows.length) { errorEl.textContent = 'No flights in that range.'; return; }
-        const fmt = format();
-        const blob = fmt === 'csv'
-          // A byte-order mark, or Excel reads the UTF-8 (names, remarks) as the system's code page.
-          ? new Blob(['\\uFEFF' + flightsCsv(rows)], { type: 'text/csv;charset=utf-8' })
-          : new Blob([flightsJson(rows, opts)], { type: 'application/json' });
-        downloadBlob(blob, flightExportFileName(fmt, from, to));
+        const result = flightExportFile(flightStore.getCompleted(), format(),
+          { from, to, trackers: trackerList || [], aircraft: aircraftList || [] });
+        if (result.error) { errorEl.textContent = result.error; return; }
+        const { file } = result;
+        downloadBlob(new Blob([file.text], { type: file.type }), file.name);
         close();
       });
     });
@@ -2884,34 +2772,34 @@ export function settingsModalScript(): string {
       document.getElementById('settings-add-tracker-instructions').classList.remove('visible');
 
       const credDiv = document.getElementById('settings-add-tracker-credentials');
-      _addCredState = _buildCredentialFields(credDiv, 'inreach', 'add');
+      _addCredState = _buildCredentialFields(credDiv, NEW_TRACKER_TYPE, 'add');
 
       const assignDiv = document.getElementById('settings-add-tracker-assignments');
       assignDiv.innerHTML = '';
-      const activePilots = pilotList.filter(p => p.active);
-      if (aircraftList.length > 0) {
+      const assignable = trackerAssignable(aircraftList, pilotList, null);
+      if (assignable.aircraft.length > 0) {
         const sel = document.createElement('select');
         sel.id = 'settings-add-tracker-aircraft';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No aircraft';
         sel.appendChild(noOpt);
-        for (const a of aircraftList) {
+        for (const a of assignable.aircraft) {
           const opt = document.createElement('option');
           opt.value = a.tail_number;
-          opt.textContent = a.tail_number + (a.name ? ' – ' + a.name : '');
+          opt.textContent = aircraftLabel(a);
           sel.appendChild(opt);
         }
         assignDiv.appendChild(_lbl('Aircraft', sel));
       }
-      if (activePilots.length > 0) {
+      if (assignable.pilots.length > 0) {
         const sel = document.createElement('select');
         sel.id = 'settings-add-tracker-pilot';
         const noOpt = document.createElement('option');
         noOpt.value = '';
         noOpt.textContent = 'No pilot';
         sel.appendChild(noOpt);
-        for (const p of activePilots) {
+        for (const p of assignable.pilots) {
           const opt = document.createElement('option');
           opt.value = p.id;
           opt.textContent = p.name;
@@ -2926,29 +2814,19 @@ export function settingsModalScript(): string {
     });
 
     document.getElementById('settings-add-test').addEventListener('click', async () => {
-      const sourceUrl = document.getElementById('settings-add-source-url').value.trim();
       const status = document.getElementById('settings-add-test-status');
-      if (!sourceUrl) { status.textContent = 'Enter the MapShare URL first.'; return; }
+      const body = testFeedRequest({
+        sourceUrl: document.getElementById('settings-add-source-url').value,
+        accessCode: _addCredState.getValue(),
+      });
+      if (!body) { status.textContent = TEST_FEED_NO_URL; return; }
       const btn = document.getElementById('settings-add-test');
       btn.disabled = true;
-      status.textContent = 'Checking the feed…';
-      const body = { source_url: sourceUrl };
-      const credVal = _addCredState.getValue();
-      if (credVal) body.credentials = { password: credVal };
-      // A feed that fails is a 200 with ok false; a refused request (no URL, …) is an error.
-      const didntWork = (why) => 'The feed didn\\'t work: ' + why + '. Check the URL and, if the MapShare page has one, the password.';
+      status.textContent = TEST_FEED_CHECKING;
       try {
-        const data = await testTrackerFeed(body);
-        if (!data.ok) {
-          status.textContent = didntWork(data.error);
-        } else if (data.points === 0) {
-          status.textContent = 'The feed works, but it has no positions from the last 30 days.';
-        } else {
-          status.textContent = 'The feed works: ' + data.points.toLocaleString() + ' positions in the last 30 days, latest '
-            + fmtTzDateTime(data.latest) + '.';
-        }
+        status.textContent = testFeedResult(await testTrackerFeed(body));
       } catch (err) {
-        status.textContent = err.status ? didntWork(err.message) : 'Couldn\\'t reach the server.';
+        status.textContent = testFeedError(err);
       }
       btn.disabled = false;
     });
@@ -2972,19 +2850,19 @@ export function settingsModalScript(): string {
         return;
       }
       for (const a of aircraftList) {
-        const row = _settingsRow(a.tail_number + (a.name ? ' – ' + a.name : ''), '', { inactive: !a.active });
+        const row = _settingsRow(aircraftLabel(a), '', { inactive: !a.active });
         _settingsFinishRow(row, { chip: a.active ? null : 'inactive', label: a.tail_number, open: () => openAircraftInfo(a) });
         container.appendChild(row);
       }
     }
 
     document.getElementById('settings-add-aircraft-submit').addEventListener('click', async () => {
-      const tail = document.getElementById('settings-add-aircraft-tail').value.trim().toUpperCase();
-      const name = document.getElementById('settings-add-aircraft-name').value.trim() || null;
-      if (!tail) return;
+      const body = aircraftAddRequest(document.getElementById('settings-add-aircraft-tail').value,
+        document.getElementById('settings-add-aircraft-name').value);
+      if (!body) return;
       try {
-        await createAircraft({ tail_number: tail, name });
-        aircraftList.push({ tail_number: tail, name, active: true });
+        await createAircraft(body);
+        aircraftList.push({ ...body, active: true });
         document.getElementById('settings-add-aircraft-tail').value = '';
         document.getElementById('settings-add-aircraft-name').value = '';
         document.getElementById('settings-add-aircraft').open = false;
@@ -3014,10 +2892,7 @@ export function settingsModalScript(): string {
         return;
       }
       for (const p of pilotList) {
-        // The default in force today (dutyDefaultOn, pilot-duty.ts); its dated list is
-        // edited from the duty log.
-        const def = dutyDefaultOn(p.default_duties, unixToTzDateStr(Math.floor(Date.now() / 1000)));
-        const row = _settingsRow(p.name, def ? 'Default duty ' + def.duty_start + '–' + def.duty_end : '', { inactive: !p.active });
+        const row = _settingsRow(p.name, pilotDetail(p), { inactive: !p.active });
         const openDuty = () => openPilotDuty(p.id, p.name);
         _settingsFinishRow(row, {
           chip: p.active ? null : 'hidden',
@@ -3060,12 +2935,12 @@ export function settingsModalScript(): string {
           '<button class="settings-action-btn settings-cancel-btn">Cancel</button>' +
         '</div>';
       form.querySelector('.save-edit-btn').addEventListener('click', async () => {
-        const name = form.querySelector('.edit-pilot-name').value.trim();
-        if (!name) return;
+        const body = pilotNameRequest(form.querySelector('.edit-pilot-name').value);
+        if (!body) return;
         const errorEl = form.querySelector('.edit-pilot-error');
         try {
-          await updatePilot(pilot.id, { name });
-          pilot.name = name;
+          await updatePilot(pilot.id, body);
+          pilot.name = body.name;
           // Manual flights show the pilot by name.
           flightStore.setPilots(pilotList);
           renderSettingsPilotList();
@@ -3080,11 +2955,11 @@ export function settingsModalScript(): string {
     }
 
     document.getElementById('settings-add-pilot-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-add-pilot-name').value.trim();
-      if (!name) return;
+      const body = pilotNameRequest(document.getElementById('settings-add-pilot-name').value);
+      if (!body) return;
       try {
-        const d = await createPilot({ name });
-        pilotList.push({ id: d.id, name, active: true, default_duties: [] });
+        const d = await createPilot(body);
+        pilotList.push({ id: d.id, name: body.name, active: true, default_duties: [] });
         flightStore.setPilots(pilotList);
         document.getElementById('settings-add-pilot-name').value = '';
         document.getElementById('settings-add-pilot').open = false;
@@ -3102,7 +2977,7 @@ export function settingsModalScript(): string {
     function settingsAircraftOptionHtml(a, selectedTail) {
       return '<option value="' + escHtml(a.tail_number) + '"' +
         (a.tail_number === selectedTail ? ' selected' : '') + '>' +
-        escHtml(a.tail_number + (a.name ? ' – ' + a.name : '')) + '</option>';
+        escHtml(aircraftLabel(a)) + '</option>';
     }
 
     function settingsPilotOptionHtml(p, selectedId) {
@@ -3204,11 +3079,11 @@ export function settingsModalScript(): string {
         container.appendChild(acctHeader);
 
         for (const session of data.sessions) {
-          const row = _settingsRow(session.device_name ?? 'Unnamed device', 'Last seen ' + fmtTzDate(session.last_seen_at));
+          const row = _settingsRow(deviceLabel(session), deviceDetail(session));
           const current = session.id === _settingsUser?.session_id;
           _settingsFinishRow(row, {
             chip: current ? 'thisDevice' : null,
-            label: session.device_name ?? 'Unnamed device',
+            label: deviceLabel(session),
             open: () => settingsToggleDeviceRename(row, session),
             items: [
               { label: 'Rename', onSelect: () => settingsToggleDeviceRename(row, session) },
@@ -3255,10 +3130,8 @@ export function settingsModalScript(): string {
           '<button class="settings-action-btn settings-cancel-btn">Cancel</button>' +
         '</div>';
       form.querySelector('.save-edit-btn').addEventListener('click', async () => {
-        const name = form.querySelector('.edit-device-name').value.trim();
         try {
-          await renameSession(session.id, { device_name: name });
-          session.device_name = name || null;
+          await renameSession(session.id, deviceRenameRequest(form.querySelector('.edit-device-name').value));
           renderSettingsDevicesList();
         } catch (_) {}
       });
@@ -3269,7 +3142,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsRevokeDevice(session, btn) {
-      if (!confirm('Revoke access for "' + (session.device_name ?? 'this device') + '"? It will be signed out.')) return;
+      if (!confirm('Revoke access for "' + deviceLabel(session) + '"? It will be signed out.')) return;
       btn.disabled = true;
       try {
         await deleteSession(session.id);
@@ -3285,7 +3158,7 @@ export function settingsModalScript(): string {
         const url = window.location.origin + data.url;
         const row = btn.closest('.settings-aircraft-row');
         _settingsOpenInlineForm(row);
-        const card = settingsCreateLinkPanel(url, 'Sign-in link — valid for 15 minutes', () => {
+        const card = settingsCreateLinkPanel(url, DEVICE_LINK_TITLE, () => {
           _settingsCloseInlineForm(row, card);
           btn.textContent = 'Get link';
           btn.disabled = false;
@@ -3300,8 +3173,8 @@ export function settingsModalScript(): string {
     // ── Email addresses (the user's own; an admin's editing of anyone's) ────────
 
     // Fills container with a user's addresses (any of them signs in at /login), those sent a
-    // link that hasn't been opened yet, and a field that sends a new one its link. ops: add(email)
-    // and remove(emailId), each followed by reload().
+    // link that hasn't been opened yet, and a field that sends a new one its link. ops:
+    // add(body), with emailAddRequest's body, and remove(emailId), each followed by reload().
     function settingsRenderEmails(container, data, ops) {
       container.innerHTML = '';
       const addRow = (text, sub, inactive, items, chip) => {
@@ -3324,7 +3197,7 @@ export function settingsModalScript(): string {
         addRow(e.email, 'Verified', false, [{ label: 'Remove', danger: true, onSelect: remove }], null);
       }
       for (const pending of data.pending_emails) {
-        addRow(pending.email, 'Verification link sent · Expires ' + fmtTzDate(pending.expires_at), true, [], 'unverified');
+        addRow(pending.email, pendingEmailDetail(pending), true, [], 'unverified');
       }
       if (data.emails.length === 0 && data.pending_emails.length === 0) {
         const none = document.createElement('p');
@@ -3353,11 +3226,11 @@ export function settingsModalScript(): string {
       actionsDiv.appendChild(sendBtn);
       form.appendChild(actionsDiv);
       sendBtn.addEventListener('click', async () => {
-        const email = input.value.trim();
-        if (!email) return;
+        const body = emailAddRequest(input.value);
+        if (!body) return;
         sendBtn.disabled = true;
         try {
-          await ops.add(email);
+          await ops.add(body);
           ops.reload();
         } catch (err) {
           alert(apiErrorMessage(err, 'Failed to send the verification email.'));
@@ -3376,7 +3249,7 @@ export function settingsModalScript(): string {
       container.innerHTML = '<p class="settings-msg">Loading&hellip;</p>';
       try {
         settingsRenderEmails(container, await fetchMyEmails(), {
-          add: (email) => addMyEmail({ email }),
+          add: (body) => addMyEmail(body),
           remove: (id) => removeMyEmail(id),
           reload: renderSettingsEmails,
         });
@@ -3402,21 +3275,14 @@ export function settingsModalScript(): string {
         if (usersRes.status === 'fulfilled') {
           const userList = usersRes.value.users;
           for (const user of userList) {
-            const pilot = user.pilot_id != null ? pilotList.find(p => p.id === user.pilot_id) : null;
-            const subParts = [user.role === 'admin' ? 'Admin' : 'Viewer'];
-            if (user.is_env_admin) subParts.push('Shared account');
-            subParts.push(user.device_count + ' device' + (user.device_count !== 1 ? 's' : ''));
-            if (pilot) subParts.push('Pilot ' + pilot.name);
-            for (const e of user.emails ?? []) subParts.push(e.email);
-            for (const e of user.pending_emails ?? []) subParts.push(e.email + ' (not verified)');
-            const row = _settingsRow(user.name, subParts.join(' · '));
-            const editable = !user.is_env_admin;
+            const row = _settingsRow(user.name, userDetail(user, pilotList));
+            const editable = userEditable(user);
             _settingsFinishRow(row, {
               label: user.name,
               items: [
                 editable && pilotList.length > 0 && { label: 'Designate pilot', onSelect: () => settingsToggleUserPilot(row, user, userList) },
                 editable && window.APP_SETTINGS.email && { label: 'Email addresses', onSelect: () => settingsToggleUserEmails(row, user) },
-                editable && user.id !== _settingsUser?.id && { label: 'Delete', danger: true, onSelect: (btn) => settingsRevokeUser(user, btn) },
+                userDeletable(user, _settingsUser?.id) && { label: 'Delete', danger: true, onSelect: (btn) => settingsRevokeUser(user, btn) },
               ],
             });
             container.appendChild(row);
@@ -3424,12 +3290,11 @@ export function settingsModalScript(): string {
         }
         if (invitesRes.status === 'fulfilled') {
           for (const invite of invitesRes.value.invites) {
-            const row = _settingsRow(invite.invited_name, (invite.invited_role === 'admin' ? 'Admin' : 'Viewer') +
-              (invite.email ? ' · Emailed to ' + invite.email : '') + ' · Expires ' + fmtTzDate(invite.expires_at), { inactive: true });
+            const row = _settingsRow(invite.invited_name, inviteDetail(invite), { inactive: true });
             const showLink = () => {
-              const url = window.location.origin + '/join/' + invite.token;
+              const url = window.location.origin + invitePath(invite);
               _settingsOpenInlineForm(row);
-              const panel = settingsCreateLinkPanel(url, 'Invite link for ' + invite.invited_name, () => {
+              const panel = settingsCreateLinkPanel(url, inviteLinkTitle({ name: invite.invited_name }, false), () => {
                 _settingsCloseInlineForm(row, panel);
               });
               row.appendChild(panel);
@@ -3468,9 +3333,7 @@ export function settingsModalScript(): string {
       noOpt.value = '';
       noOpt.textContent = 'Not a pilot';
       pilotSel.appendChild(noOpt);
-      const taken = new Set(userList.filter(u => u.id !== user.id && u.pilot_id != null).map(u => u.pilot_id));
-      for (const p of pilotList) {
-        if (p.id !== user.pilot_id && (!p.active || taken.has(p.id))) continue;
+      for (const p of userPilotChoices(user, userList, pilotList)) {
         const opt = document.createElement('option');
         opt.value = p.id;
         opt.textContent = p.name;
@@ -3518,7 +3381,7 @@ export function settingsModalScript(): string {
       const list = document.createElement('div');
       panel.appendChild(list);
       settingsRenderEmails(list, { emails: user.emails ?? [], pending_emails: user.pending_emails ?? [] }, {
-        add: (email) => addUserEmail(user.id, { email }),
+        add: (body) => addUserEmail(user.id, body),
         remove: (id) => removeUserEmail(user.id, id),
         reload: renderSettingsUsersList,
       });
@@ -3531,7 +3394,7 @@ export function settingsModalScript(): string {
     }
 
     async function settingsRevokeUser(user, btn) {
-      if (!confirm('Remove ' + user.name + '? All their sessions will be deleted.')) return;
+      if (!confirm(userDeleteQuestion(user))) return;
       btn.disabled = true;
       try {
         await deleteUser(user.id);
@@ -3551,15 +3414,17 @@ export function settingsModalScript(): string {
     }
 
     document.getElementById('settings-invite-submit').addEventListener('click', async () => {
-      const name = document.getElementById('settings-invite-name').value.trim();
-      const role = document.getElementById('settings-invite-role').value;
       const emailInput = document.getElementById('settings-invite-email');
-      const email = window.APP_SETTINGS.email ? emailInput.value.trim() : '';
-      if (!name) return;
+      const body = inviteRequest({
+        name: document.getElementById('settings-invite-name').value,
+        role: document.getElementById('settings-invite-role').value,
+        email: emailInput.value,
+      }, !!window.APP_SETTINGS.email);
+      if (!body) return;
       const submitBtn = document.getElementById('settings-invite-submit');
       submitBtn.disabled = true;
       try {
-        const data = await createInvite(email ? { name, role, email } : { name, role });
+        const data = await createInvite(body);
         const url = window.location.origin + data.url;
         const inner = document.getElementById('settings-invite-form').querySelector('.settings-add-inner');
         const nameInput = document.getElementById('settings-invite-name');
@@ -3567,7 +3432,7 @@ export function settingsModalScript(): string {
         const actionsDiv = inner.querySelector('.settings-add-actions');
         const fields = [nameInput, emailInput, roleSelect, actionsDiv];
         fields.forEach(el => { el.style.display = 'none'; });
-        const title = data.emailed ? 'Invite emailed to ' + email + '. Its link, to share another way:' : 'Invite link for ' + name;
+        const title = inviteLinkTitle(body, data.emailed);
         const card = settingsCreateLinkPanel(url, title, () => {
           nameInput.value = '';
           emailInput.value = '';
@@ -3600,7 +3465,7 @@ export function settingsModalScript(): string {
     function _populateTenantTimezoneSelect() {
       if (_tenantTzPopulated) return;
       const sel = document.getElementById('settings-tenant-timezone');
-      for (const tz of Intl.supportedValuesOf('timeZone')) {
+      for (const tz of timezoneChoices(Intl.supportedValuesOf('timeZone'), '')) {
         const opt = document.createElement('option');
         opt.value = tz;
         opt.textContent = tz;
@@ -3638,19 +3503,24 @@ export function settingsModalScript(): string {
     // The General page: name, timezone and the default map view.
     document.getElementById('settings-tenant-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-tenant-status');
-      const body = {
-        app_name: document.getElementById('settings-tenant-name').value.trim(),
-        timezone: document.getElementById('settings-tenant-timezone').value,
-        map_default_lat: parseFloat(document.getElementById('settings-tenant-lat').value),
-        map_default_lng: parseFloat(document.getElementById('settings-tenant-lng').value),
-        map_default_zoom: parseFloat(document.getElementById('settings-tenant-zoom').value),
-      };
-      if (!body.app_name || !body.timezone) return;
       const showStatus = (text) => _settingsFlashStatus(statusEl, text);
       // Without the timezone as loaded, a save can't tell whether it changes it, so it can't
       // warn about the duty log below: refuse rather than save unwarned.
       if (!_tenantTimezone) {
         showStatus('Couldn\\'t load the current settings. Reload the page and try again.');
+        return;
+      }
+      // Core's checks, the server's (generalSettingsRequest, core settings).
+      const fields = {
+        name: document.getElementById('settings-tenant-name').value,
+        timezone: document.getElementById('settings-tenant-timezone').value,
+        lat: document.getElementById('settings-tenant-lat').value,
+        lng: document.getElementById('settings-tenant-lng').value,
+        zoom: document.getElementById('settings-tenant-zoom').value,
+      };
+      const body = generalSettingsRequest(fields);
+      if (!body) {
+        showStatus(generalSettingsProblem(fields).message);
         return;
       }
       try {
@@ -3681,14 +3551,11 @@ export function settingsModalScript(): string {
     // The Notifications page's signal-gap thresholds.
     document.getElementById('settings-gap-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-gap-status');
-      const body = {
-        gap_alert_minutes: parseInt(document.getElementById('settings-tenant-gap-minutes').value, 10),
-        gap_alert_stop_minutes: parseInt(document.getElementById('settings-tenant-gap-stop-minutes').value, 10),
-      };
-      if (Number.isNaN(body.gap_alert_minutes)) return;
-      // Not seeded by the initial migration, so it's blank until first saved — leave the
-      // server default (shown as the placeholder) in place rather than sending null.
-      if (Number.isNaN(body.gap_alert_stop_minutes)) delete body.gap_alert_stop_minutes;
+      const body = gapAlertRequest({
+        after: document.getElementById('settings-tenant-gap-minutes').value,
+        stopAfter: document.getElementById('settings-tenant-gap-stop-minutes').value,
+      });
+      if (typeof body === 'string') { _settingsFlashStatus(statusEl, body); return; }
       try {
         await patchSettings(body);
         _settingsFlashStatus(statusEl, 'Saved.');
@@ -3708,8 +3575,6 @@ export function settingsModalScript(): string {
     let _dutyMethods = { methods: [], last_history_id: 0 };
     let _dutyMethodEditing = null;
 
-    const _DUTY_METHOD_NAMES = { b: '(b) Flight time in any 24 hours', c: '(c) Regularly assigned duty period' };
-
     async function _loadDutyMethods() {
       const errorEl = document.getElementById('settings-duty-method-error');
       try {
@@ -3724,10 +3589,9 @@ export function settingsModalScript(): string {
     // Shows the list and fills the form: for entry (Edit) or for a new entry from today.
     function _editDutyMethod(entry) {
       _dutyMethodEditing = entry;
-      const entries = [..._dutyMethods.methods].sort((a, b) => a.effective_date < b.effective_date ? 1 : -1);
-      const today = unixToTzDateStr(Math.floor(Date.now() / 1000));
+      const entries = dutyDatedNewestFirst(_dutyMethods.methods);
       const listEl = document.getElementById('settings-duty-methods');
-      listEl.innerHTML = entries.length ? _dutyDatedListHtml(entries, e => _DUTY_METHOD_NAMES[e.method] || e.method, entry) : '';
+      listEl.innerHTML = entries.length ? _dutyDatedListHtml(entries, e => dutyMethodName(e.method), entry) : '';
       listEl.onclick = e => {
         const btn = e.target.closest('[data-edit], [data-remove]');
         if (!btn) return;
@@ -3735,14 +3599,14 @@ export function settingsModalScript(): string {
         if (btn.dataset.edit != null) _editDutyMethod(picked);
         else _removeDutyMethod(entries, picked);
       };
-      const current = dutyMethodOn(_dutyMethods.methods, today);
-      document.getElementById('settings-tenant-duty-method').value = entry ? entry.method : current;
-      document.getElementById('settings-duty-method-from').value = entry ? entry.effective_date : today;
+      const fields = dutyMethodFields(_dutyMethods.methods, entry);
+      document.getElementById('settings-tenant-duty-method').value = fields.method;
+      document.getElementById('settings-duty-method-from').value = fields.from;
       document.getElementById('settings-duty-method-save').textContent = entry ? 'Save entry' : 'Save method';
       document.getElementById('settings-duty-method-cancel').hidden = !entry;
       const errorEl = document.getElementById('settings-duty-method-error');
       const base = _dutyMethods.last_history_id;
-      showLastEdit(document.getElementById('settings-duty-method-last-edit'), 'duty_method', 'tenant')
+      showLastEdit(document.getElementById('settings-duty-method-last-edit'), DUTY_METHOD_HISTORY_REF)
         .then(h => { if (h && h.id > base && !errorEl.textContent) _dutyMethodConflict(h); });
     }
 
@@ -3762,37 +3626,33 @@ export function settingsModalScript(): string {
     }
 
     function _removeDutyMethod(entries, entry) {
-      if (!confirm('Remove the duty method entry “' + _dutyDatedWhen(entries, entry) + ': ' + _DUTY_METHOD_NAMES[entry.method] +
-        '”? The days it covered then follow the other entries.')) return;
+      if (!confirm(dutyMethodRemoveQuestion(entries, entry))) return;
       _writeDutyMethods(() => deleteDutyMethod(entry.effective_date, _dutyMethods.last_history_id));
     }
 
     document.getElementById('settings-duty-method-cancel').addEventListener('click', () => _editDutyMethod(null));
     document.getElementById('settings-duty-method-save').addEventListener('click', () => {
       const errorEl = document.getElementById('settings-duty-method-error');
-      const from = document.getElementById('settings-duty-method-from').value;
-      const method = document.getElementById('settings-tenant-duty-method').value;
-      if (!from) { errorEl.textContent = 'Enter the date it applies from.'; return; }
-      const edit = _dutyMethodEditing;
-      const other = _dutyMethods.methods.find(x => x.effective_date === from && x !== edit);
-      if (other && !confirm('There’s already an entry dated ' + tzShortDate(from, null) + ' (' +
-        _DUTY_METHOD_NAMES[other.method] + '). Replace it?')) return;
-      const body = { effective_date: from, method, base_history_id: _dutyMethods.last_history_id };
-      if (edit) body.replaces = edit.effective_date;
+      const fields = {
+        from: document.getElementById('settings-duty-method-from').value,
+        method: document.getElementById('settings-tenant-duty-method').value,
+      };
+      const body = dutyMethodRequest(fields, _dutyMethodEditing, _dutyMethods.last_history_id);
+      if (typeof body === 'string') { errorEl.textContent = body; return; }
+      const replace = dutyMethodReplaceQuestion(_dutyMethods.methods, _dutyMethodEditing, fields.from);
+      if (replace && !confirm(replace)) return;
       _writeDutyMethods(() => putDutyMethod(body));
     });
 
     document.getElementById('settings-pushover-token-save').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-pushover-token-status');
-      const value = document.getElementById('settings-tenant-pushover-token').value.trim();
+      const body = pushoverTokenRequest(document.getElementById('settings-tenant-pushover-token').value);
       let saved = true;
-      try { await patchSettings({ pushover_api_token: value }); } catch (_) { saved = false; }
+      try { await patchSettings(body); } catch (_) { saved = false; }
       _settingsFlashStatus(statusEl, saved ? 'Saved.' : 'Failed to save.');
     });
 
     // ── Webhooks (admin only) ─────────────────────────────────────────────────
-
-    const WEBHOOK_EVENT_LABELS = { takeoff: 'Takeoff', landing: 'Landing', gap: 'Gap' };
 
     document.querySelectorAll('#settings-add-webhook-type input[type="radio"]').forEach((radio) => {
       radio.addEventListener('change', () => {
@@ -3814,15 +3674,8 @@ export function settingsModalScript(): string {
           return;
         }
         for (const hook of data.webhooks) {
-          let events = [];
-          try { events = JSON.parse(hook.events); } catch (_) {}
-          const eventsText = events.map((e) => WEBHOOK_EVENT_LABELS[e] || e).join(', ');
-          const typeText = hook.type === 'pushover' ? 'Pushover' : 'Webhook';
-          let statusText = hook.last_triggered_at
-            ? 'Last: ' + (hook.last_status != null ? 'HTTP ' + hook.last_status : 'failed') + ' at ' + fmtTzDateTime(hook.last_triggered_at)
-            : 'Never triggered';
-          const name = hook.label || (hook.type === 'pushover' ? 'Pushover' : hook.url);
-          const row = _settingsRow(name, typeText + ' · ' + eventsText + ' · ' + statusText, { inactive: !hook.active });
+          const name = webhookTitle(hook);
+          const row = _settingsRow(name, webhookDetail(hook), { inactive: !hook.active });
           if (hook.last_error) row.querySelector('.settings-aircraft-sub').title = hook.last_error;
           _settingsFinishRow(row, {
             chip: hook.active ? null : 'disabled',
@@ -3842,13 +3695,13 @@ export function settingsModalScript(): string {
     async function settingsToggleWebhook(hook, btn) {
       btn.disabled = true;
       try {
-        await updateWebhook(hook.id, { active: !hook.active });
+        await updateWebhook(hook.id, webhookToggleRequest(hook));
         await renderSettingsWebhooksList();
       } catch (_) { btn.disabled = false; }
     }
 
     async function settingsDeleteWebhook(hook, btn) {
-      if (!confirm('Delete this webhook?')) return;
+      if (!confirm(webhookDeleteQuestion(hook))) return;
       btn.disabled = true;
       try {
         await deleteWebhook(hook.id);
@@ -3859,19 +3712,14 @@ export function settingsModalScript(): string {
     document.getElementById('settings-add-webhook-submit').addEventListener('click', async () => {
       const statusEl = document.getElementById('settings-webhooks-status');
       const type = document.querySelector('#settings-add-webhook-type input:checked').value;
-      const url = document.getElementById('settings-add-webhook-url').value.trim();
-      const pushoverUserKey = document.getElementById('settings-add-webhook-pushover-key').value.trim();
-      const label = document.getElementById('settings-add-webhook-label').value.trim();
-      const events = Array.from(
-        document.querySelectorAll('#settings-add-webhook-events input:checked')
-      ).map((el) => el.value);
-      if (events.length === 0) return;
-      if (type === 'webhook' && !url) return;
-      if (type === 'pushover' && !pushoverUserKey) return;
-
-      const body = type === 'pushover'
-        ? { type, pushover_user_key: pushoverUserKey, label: label || null, events }
-        : { type, url, label: label || null, events };
+      const body = webhookCreateRequest({
+        type,
+        url: document.getElementById('settings-add-webhook-url').value,
+        pushoverUserKey: document.getElementById('settings-add-webhook-pushover-key').value,
+        label: document.getElementById('settings-add-webhook-label').value,
+        events: Array.from(document.querySelectorAll('#settings-add-webhook-events input:checked')).map((el) => el.value),
+      });
+      if (!body) return;
 
       try {
         await createWebhook(body);
@@ -3904,10 +3752,9 @@ export function settingsModalScript(): string {
 
     // ── Shared map-editor helpers (used by both editor scripts below) ─────────
 
-    // What's selected (or shared) and what's being added, on the map: the dark theme's, in
-    // both themes, since the light theme's are too dark to see over imagery.
-    const MAP_EDITOR_SELECTED = '${darkTokens['warning-fg']}';
-    const MAP_EDITOR_ADDING = '${darkTokens['success-fg']}';
+    // What's selected (or shared) and what's being added, on the map (core's).
+    const MAP_EDITOR_SELECTED = '${MAP_EDITOR_SELECTED}';
+    const MAP_EDITOR_ADDING = '${MAP_EDITOR_ADDING}';
 
     function _setEditorStatus(elId, msg, isError) {
       const el = document.getElementById(elId);

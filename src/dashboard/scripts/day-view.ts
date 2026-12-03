@@ -16,7 +16,7 @@ export function dashboardScriptsDayView(): string {
     function _trackerLegendLabel(trackerId) {
       const tracker = trackerList.find(t => t.id === trackerId);
       if (!tracker) return 'Tracker ' + trackerId;
-      return tracker.assigned_aircraft || tracker.name;
+      return trackerLabel(tracker);
     }
 
     function _removeDayViewLegend() {

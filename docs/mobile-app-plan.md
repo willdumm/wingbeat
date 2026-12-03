@@ -399,7 +399,8 @@ the API client.
   (`geo.ts`, `geocoding.ts`, `segmentation.ts`) and the analytics page then use one
   implementation, so a flight's region can't differ between server and client.
 - `accounting`: `computeWeightedEndpoints`, `computeRegionHours`, `computeRegionStops` and
-  `computeMonthlyAccounting` (`accounting.ts`).
+  `computeMonthlyAccounting` (`accounting.ts`); since phase 11 also the page's tables
+  (`accountingOverall`, `accountingMonths`, `accountingRegionRows` and their labels).
 - `analytics`: the data half of the stream graph (`sgResolveInterval`, `sgGenerateBuckets`,
   `sgComputeData`) and of the map layers (`interpolateRoutePoints`, the endpoint weighting
   in `buildEndpointHeatLayer`). The SVG paths and Leaflet layers stay on the web side.
@@ -646,12 +647,12 @@ How it's built, for the steps that follow:
   unknown key still reaches "Unknown setting key". `ApiHttpError` has `serverError` (the
   server's `{ error }`, now read for failed reads too); the page's writes `alert()`
   `err.serverError ?? <the old fallback>` on an HTTP error and stay silent on a network
-  error, as before. `packages/core/src/settings.ts` has `importWindows` and
-  `importDefaultFrom` (the tracker history import, in operator days) and
-  `timezoneChangeWarning`; `time.ts` has `fmtTzDate` ("Nov 3, 2026") and
+  error, as before. `packages/core/src/settings/` has `importWindows` and
+  `importDefaultFrom` (the tracker history import, in operator days; `tracker-import.ts`) and
+  `timezoneChangeWarning` (`general.ts`); `time.ts` has `fmtTzDate` ("Nov 3, 2026") and
   `fmtTzDateTime` ("Nov 3, 2026, 14:05 AKST"), which Settings now uses for last seen,
-  invite expiry, webhook last triggered and the feed test, so `settings.ts` is off the
-  device-time scan's `KNOWN`. **The timezone warning:** a new admin route,
+  invite expiry, webhook last triggered and the feed test, so core's Settings logic is off
+  the device-time scan's `KNOWN`. **The timezone warning:** a new admin route,
   `GET /api/settings/duty-records`, counts duty days and default duties; Global Settings'
   Save, when the timezone differs from the loaded one, fetches the counts and `confirm()`s
   the warning (dismiss: nothing is saved). Tests: `core-settings`, a
@@ -826,7 +827,7 @@ production. No migrations. Left over from phase 1:
 | `dashboard/scripts/hover.ts`, `point-picker.ts` | Track point time tooltips | Device time |
 | `shared/aircraft-info.ts` (`_calendarDueDate`, `_acFormatDate`, `_acLocalDatetimeNow`, `_acDateToTs`, `_acTsToDateInput`) | Maintenance due dates and the Hobbs/tach "recorded at" inputs | **A recorded-at time typed in is stored as the device's local time**, and a calendar inspection's due date depends on who's looking |
 | `analytics/scripts/streamgraph.ts` (`sgGenerateBuckets`) | Day, week and month buckets | UTC, so an evening flight counts toward the next day |
-| `analytics/scripts/accounting.ts` (`monthLabel`) | Month label | Device locale only. The bucketing already uses operator months |
+| `analytics/scripts/accounting.ts` (`monthLabel`, now core's `accountingMonthLabel`) | Month label | Device locale only. The bucketing already uses operator months |
 | `shared/settings.ts` | Device last seen, invite expiry, webhook last triggered, feed test's latest point | Device time, no zone shown |
 
 **Keep it fixed:** a test (in `npm test`, `test/device-time.test.mjs`) scans the client
@@ -1060,7 +1061,7 @@ access token. Without it, anyone holding a device's push token can send to it.
   default). JavaScript only, so it shipped with build 7's fingerprint.
 - **iOS Time Sensitive** interruption level (entitlement, build 6), so they get through Focus
   modes. Which tracker events (takeoff, landing, gap) are Time Sensitive is the phone's
-  choice, in Settings → Notifications ("Time Sensitive"), gap alone by default (decided
+  choice, in Settings → Push Notifications ("Time Sensitive"), gap alone by default (decided
   2026-11-15). The sender sets the level, so the Worker has to know: the app keeps the choice
   locally and sends it as `time_sensitive` with each account's push registration
   (`POST /api/me/push-devices`, stored on `push_devices`, migration 0007; left out, the
@@ -1669,13 +1670,13 @@ The app uses the web's sync protocol unchanged, through `@wingbeat/core/flight-s
 ### Screens (v1)
 
 Pilots and dispatchers/owners are both first-class. Everyone gets the same tabs, except that
-the Duty tab shows by default only to an admin or a user linked to a pilot. Settings → Show
-Duty in Tab Bar changes that per account (`duty-tab` in `prefs.ts`, `duty-tab.ts`), and
-Settings → Duty Log opens the same log in Settings' stack (`settings/duty/`), since a hidden
-tab can't be navigated to. Which tab opens first, and what Live emphasizes, depends on the
-user. A user linked to a pilot (`users.pilot_id`, Decision 5) opens on **Duty log** with their
-own month and "my flights" first, unless they've hidden the Duty tab. Everyone else opens on
-**Live**.
+the Duty tab shows by default only to an admin or a user linked to a pilot. Settings →
+Appearance → Show Duty changes that per account (`duty-tab` in `prefs.ts`, `duty-tab.ts`), and
+while the tab is hidden, Settings → Duty Log (under Your Account) opens the same log in
+Settings' stack (`settings/duty/`), since a hidden tab can't be navigated to. Which tab opens
+first, and what Live emphasizes, depends on the user. A user linked to a pilot
+(`users.pilot_id`, Decision 5) opens on **Duty log** with their own month and "my flights"
+first, unless they've hidden the Duty tab. Everyone else opens on **Live**.
 
 Times follow the same rule as the web: the operator's timezone with its abbreviation, from
 core's `time`, whatever the phone's zone (see "Times and the operator's timezone"). For an
@@ -2483,27 +2484,27 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| List grouped by operator day | Done | RN `SectionList` with sticky headers (kept: virtualized, dense custom rows) | same | `time`, `flights.ts` |
+| List grouped by month and operator day | Done | RN `SectionList` with sticky month headings over day headings (kept: virtualized, dense custom rows) | same | `time`, `flights.ts` |
 | Filters: aircraft, pilots, trackers | Done | a `Form` of `Toggle` rows (`ToggleSection`) | `Checkbox` `ListItem`s | `filters` |
 | Filters: from and to dates | Done (the presets, and Custom with From and To `DatePicker`s) | the presets in a `Picker`, plus two compact `DatePicker`s | `SingleChoiceSegmentedButtonRow` or radio rows, the Material date-range picker | `filters`, `time` |
-| Collapse a day; "Show recent" | Phase 11 | tap the day header (or `Section(isExpanded:)`, if the list moves to SwiftUI) | same | — |
+| Months; collapse a month or a day; "Show recent" | Done (2026-12-01): flights are grouped by month (sticky headings with the flights and hours), then by day, on the web's sidebar too. A tap on a month's or a day's heading opens or closes it; the newest three days and their months open the first time the list shows them ("I need only the most recent three days expanded by default", the user), the rest start closed, and everything is open while filtered (core's `flight-list`), starting over for another account. The web's "Show recent" ("Map Current Flights") is the Live tab's default view | tap the heading, an SVG chevron (RN `SectionList`, drawn as a plain iOS list: design principles, 1) | same | `flight-list` (`withDaysShown`, `withMonthOpen`, `withDayOpen`, `isMonthOpen`, `isDayOpen`, `monthTitle`, `monthSummary`), `filters` (`isFilterSet`) |
 | Map a day from the list | Done (see "Map all" under Live) | a "Map all" button on the day header | same | `dayMap` |
 | Flight detail (track, times, labels, assignment, remarks) | Done | the map + `MapSheet` (`BottomSheet` with detents, a `Form`) | persistent sheet: open (design principles, section 3) | `flight-edits` |
 | Assignment edit (admins) | Done | a `Form` with `Picker`s (`menu` style: `navigationLink` needs a SwiftUI navigation stack) | `ExposedDropdownMenuBox` | `corrections` (`flightAssignmentRequest`) |
 | Edit times, origin and destination, Part 91 ("Operated under"), pay, remark | Done (admins: Edit in a flight's detail opens the flight form, `duty/flight.tsx` with `id`, filled by `flightFormFieldsOf`, the target from `flightFormTarget`; a tracked flight's corrected fields say the tracker's values under them, `trackerNotes`; a 409 offers Reload). A flight in progress opens the assignment edit instead | a `Form`: compact `DatePicker`s (date, hour and minute) read in the operator's zone, a `TextField` for origin and destination that takes any text, with the named points matching it as `Button` rows under it (`placeSuggestions`; there are too many named points for a `Picker`), `TextField`s | `ListItem`s that open the Material date and time pickers, `ExposedDropdownMenuBox`, `TextField` (with the matches in its dropdown) | `flight-edits` (`flightFormTimes`, …), `corrections` |
-| Remove and restore, revert to tracker, delete a manual flight | Done, except Restore (the app doesn't list removed flights; the web's Show removed does): Remove from Log, Revert to Tracker and Delete Flight under the flight form, each confirmed by an `Alert`; the flight's screen closes when it leaves the list | destructive `Button`s, `ConfirmationDialog` | `AlertDialog` | `corrections` |
+| Remove and restore, revert to tracker, delete a manual flight | Done (Restore 2026-11-29: an admin's Show Removed Flights in the Flights filter, the web flight editor's Show removed, lists them with a Removed chip, and tapping one opens its form with Restore to Log): Remove from Log, Revert to Tracker and Delete Flight under the flight form, each confirmed by an `Alert`; the flight's screen closes when it leaves the list | destructive `Button`s, `ConfirmationDialog` | `AlertDialog` | `corrections` |
 | Add a manual flight | Done, from the Duty tab, where the web's duty log reaches it through Edit flights (admins: the header's + menu, or Add Flight on This Day in the day form; `duty/flight.tsx`, fields in `flight-form-fields.tsx`, choices in `flight-form.ts`), on the day for the duty log's pilot; origin and destination any text, suggesting the named points that match what's typed, as the web's field with its suggestions | the flight `Form` in a modal sheet, from a toolbar `+` `Menu` | `FloatingActionButton` | `flight-edits`, `corrections` (`readFlightForm`, `flightSaveRequest`) |
-| Bulk edit ("Edit flights") | Phase 11 | the list's edit mode, multi-select and a bottom toolbar | long-press to select, a contextual top bar | `corrections` |
-| Edit history | Phase 11 | a `List` in the detail's sheet | `LazyColumn` | `edit-history` |
-| Edit conflict (409) | Phase 11 | an `Alert` with Reload and Overwrite | the same (`AlertDialog`) | `corrections` (`base_history_id`) |
+| Bulk edit ("Edit flights") | Done (admins: Select in the Flights header; `flight-selection.tsx`): rows get check circles, a bar above the days counts them and selects or deselects every listed flight, and the header's Edit Flights menu sets the aircraft or pilot (Unknown or an active one), Part 91 or 135, Remove from Log (asked first) or Restore to Log, as the web editor's selection bar. It selects among the Flights filter's flights (Show Removed Flights lists the removed ones); a flight in progress can't be selected, as the web's editor lists completed flights only. The web editor's corrections that apply to no flight aren't listed in the app | the list's Select mode, check circles, the actions in a header `Menu` with submenus (the tab bar stays, so no bottom toolbar) | long-press to select, a contextual top bar | `corrections` (`bulkAssignChoices`, `bulkFlagActions`, `BULK_FLAGS`, `bulkRemoveQuestion`) |
+| Edit history | Done, as the web: its forms' "Last changed by …" line (see Edit conflict; the flight form, the day form, the default duty and the duty methods). The web lists no record's whole history, so the app doesn't either | the line under the form's remark or note | same | `edit-history` (`lastEditText`) |
+| Edit conflict (409) | Done (the flight form and the day form; 2026-11-29): a save sends `base_history_id`, and a 409, or a newer change in the record's history when the form opens, shows an `Alert` whose only way on is Reload, as the web's has no "save anyway" (decided 2026-11-29). Under the remark or note, "Last changed by …" | an `Alert` with Reload | the same (`AlertDialog`) | `corrections` (`base_history_id`), `edit-history` (`flightHistoryRef`, `dutyDayHistoryRef`, `lastEditText`) |
 
 **Duty log** (phase 6)
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| Month view, totals and limits | Done (the Duty tab, or Settings → Duty Log: the pilot from the header's menu, else the user's own `users.pilot_id`) | dense RN rows like the flight list (days newest first as sticky headings, a flight opens its map), a bar per limit, Upcoming in the current month | the same RN views | `duty` (`computeDutyData`), app `duty.ts` |
+| Month view, totals and limits | Done (the Duty tab, or Settings → Duty Log while the tab is hidden: the pilot from the header's menu, else the user's own `users.pilot_id`) | dense RN rows like the flight list (days newest first as sticky headings, a flight opens its map), a bar per limit, Upcoming in the current month | the same RN views | `duty` (`computeDutyData`), app `duty.ts` |
 | Plan or edit a day (duty or rest, start and end, through, note, use the default) | Done (admins: a day's heading, an Upcoming row or the header's +; `duty/day.tsx`, fields in `duty-day-form.tsx`; a 409 offers Reload) | a `Form` with a segmented `Picker`, `DatePicker`s (`hourAndMinute`), `Toggle`s for Through and Duty Times (on: the default's times) | `SingleChoiceSegmentedButtonRow`, the Material time picker, `Switch` | `duty`, the duty request schemas |
-| Default duty, duty methods history | Phase 11 | `Form` | `ListItem`s | `duty` |
+| Default duty, duty methods history | Done (the methods: Settings → Duty Limits, `settings/duty-method.tsx`; the pilot's default duty: the line under the month, Change or Set for admins, opens `duty/default.tsx`, the dated entries with Edit and Remove and a form for one; a 409 offers Reload) | a `Form`: rows with a `ContextMenu` and `SwipeActions`, a `DatePicker`, a Duty Times `Toggle` with `hourAndMinute` `DatePicker`s | `ListItem`s | `duty` (`defaultDutyFields`, `defaultDutyRequest`, `defaultDutyLine`, the questions), the web's form uses them |
 | PDF export | Done (the header's Export PDF menu: the web's presets, and Custom… for any From and To months, `duty/export.tsx`; a hidden WebView compiles it, see "Decided 2026-11-13") | `ShareLink` (share sheet) for the file | `Share.share` | the Typst template |
 | Role-based first tab | Done (no Settings override yet) | `/` redirects to Duty for a user linked to a pilot, else Live | same | `users.pilot_id`, kept on the stored account from bootstrap's `me` |
 
@@ -2511,39 +2512,55 @@ layers need no Android counterpart; only the chrome around the map does.
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
-| Items and their due status, by hours or months | Phase 11 | a `List` with a status chip (the meanings of the web's `status.ts`), a `Gauge` for hours left | `ListItem`, `LinearProgressIndicator` | `maintenance` |
-| Meter readings (hobbs, tach) | Phase 11 | a `Form`: decimal `TextField`, `DatePicker` | `TextField`, the date picker | `maintenance` (`estimatedMeter`) |
-| Add, edit and delete an item | Phase 11 | a `Form` in a sheet; `SwipeActions` to delete | a long-press menu | `maintenance` |
+| Items and their due status, by hours or months | Done (the aircraft page's Maintenance Schedule section: a status dot in the web's colours, the badge and the due label; no `Gauge` yet) | a `List` with a status chip (the meanings of the web's `status.ts`), a `Gauge` for hours left | `ListItem`, `LinearProgressIndicator` | `maintenance` |
+| Meter readings (hobbs, tach) | Done (`settings/meter-reading.tsx`) | a `Form`: decimal `TextField`, `DatePicker` | `TextField`, the date picker | `maintenance` (`estimatedMeter`) |
+| Add, edit and delete an item | Done (admins: a tap opens `settings/maintenance-item.tsx`, a modal; touch and hold or swipe to delete; Add Maintenance Item at the section's end) | a `Form` in a sheet; `SwipeActions` to delete | a long-press menu | `maintenance` |
 
-**Analytics** (phase 11)
-
-| Feature | App | iOS | Android | Core / notes |
-|---|---|---|---|---|
-| Heatmaps (time, stops; weighting) | Phase 11 | MapLibre `HeatmapLayer`, a Layers-style menu for the mode | the same, `DropdownMenu` | `analytics` (`endpointHeatPoints`, `interpolateRoutePoints`) |
-| Stream graph (interval, scale, home base) | Phase 11 | Swift Charts. `@expo/ui`'s `Chart` takes one series of points and may not stack areas: check, and otherwise draw it in RN (SVG or Skia) on both | no `@expo/ui` chart: the RN drawing | `analytics` (`sgComputeData`, …) |
-| Accounting (monthly hours and stops by region), overall totals | Phase 11 | `List` / `Grid` | `LazyColumn` | `accounting` |
-| Region info popup | Phase 11 | the location sheet's pattern | same | `regions` |
-| The shared filter section | Phase 11 | the Flights filter `Form` | same | `filters` |
-
-**Settings**
+**Analytics** (phase 11; decided 2026-11-30: a page under Settings, not a tab)
 
 | Feature | App | iOS | Android | Core / notes |
 |---|---|---|---|---|
+| Heatmaps (time, stops; weighting) | Done (`settings/analytics-map.tsx`, the Analytics page's Heatmaps row: LiveMap with the four layers in its `layers` slot and `regions`; a Heatmaps tool toggles them and picks Time or Stops, the endpoint heat on to start; the toolbar's filter button) | MapLibre `HeatmapLayer`, a Layers-style menu for the mode | the same, `DropdownMenu` | `map-features` (`endpointHeatFeatures`, `routeHeatFeature`, `flightLineFeatures`, `regionBoundFeatures`; the web's layers use them too) |
+| Stream graph (interval, scale, home base) | Done (`settings/analytics-stream.tsx`, the Analytics page's Stream Graph row: Mode, Scale and Interval pickers and a Toggle named for the home base, hidden without one; `lib/stream-chart.tsx` draws core's bands, ticks and legend, and a tap shows that bucket's values, as the web's hover tooltip; the toolbar's filter button) | `react-native-svg` (`@expo/ui`'s `Chart` takes one series and can't stack areas) | the same drawing | `streamgraph` (`streamGraph`, `streamColors`, `streamHomeBaseLabel`, `streamBandPaths`, `streamYTicks`, `streamXTicks`, `streamBucketAt`, `streamBucketValues`; over `analytics`' buckets; the web's SVG uses them too) |
+| Accounting (monthly hours and stops by region), overall totals | Done (`settings/analytics.tsx`: an Overall section, then a Months section, each month a `DisclosureGroup` opening to its regions, one at a time as the web's selected month) | `List` / `Grid` | `LazyColumn` | `accounting` |
+| Region info popup | Done (the heatmap map: a tap inside a region, while the outlines are shown, shows its name in a pill at the top, `MapPill`, which the elevation readout uses too; core's `findRegion`, so a home base wins where regions overlap) | the location sheet's pattern | same | `regions` |
+| The shared filter section | Done (Analytics reads the Flights tab's filter, as the web's two pages share theirs; its toolbar button opens the same sheet, `settings/filters.tsx`) | the Flights filter `Form` | same | `filters` |
+
+**Settings** (phase 11's layout, in "Phases" item 11: the web's groups, pages and order; a
+page the app hasn't built is hidden)
+
+| Feature | App | iOS | Android | Core / notes |
+|---|---|---|---|---|
+| *Accounts (app only, at the top)* | | | | |
 | Accounts: switch, add, sign out | Done | a `Form`; a context menu instead of touch-and-hold | `ListItem`s, a long-press `DropdownMenu` | `api/me` |
-| Delete my account | Done | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
-| Theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
+| *This Device* | | | | |
+| Appearance: theme | Done | a segmented `Picker` | `SingleChoiceSegmentedButtonRow` | — |
+| Appearance: Show Duty (in the tab bar, per account on this phone) | Done (was "Show Duty in Tab Bar" in the account's section; under Appearance since step 2, as a setting kept on the phone) | `Toggle` | `Switch` `ListItem` | `duty-tab.ts` |
+| Appearance: map colors (per basemap) | Done (step 7: a Map Colors section on Appearance for the active account, one `DisclosureGroup` per raster basemap with Saturation, Contrast and Brightness sliders (0–200%, step 5) and Reset to Default; kept on the phone per account (prefs' `map-colors`) and drawn by every `LiveMap` as a slider moves; core's map-style decides the channels, range, parsing and changes (`MAP_COLOR_CHANNELS`, `parseMapColors`, `mapColorOf`, `withMapColor`, `isColorCorrected`, `colorCorrectedBasemaps`, `basemapColor`, `mapColorsAbout`), and the web's localStorage storage uses them) | `Form`, `Slider` | `ListItem`s | `map-style` |
+| Storage: clear the flight cache | Done ("Clear Flight Cache", with a confirmation, then a full download; on the Storage page since step 2) | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
+| Push Notifications (this device's subscriptions) | Done (per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17; was Settings → Notifications, renamed and moved under This Device in step 2, route `settings/push`) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
+| *Your Account* | | | | |
+| Account → Devices (rename, sign out) | Done (step 3: tap or swipe right to rename in an `Alert.prompt`, which is iOS only (Android: the `AlertDialog` here); touch and hold, or swipe left, to sign out; this phone's own row signs the account out of the phone; rows from core's `deviceLabel` / `deviceDetail` / `deviceRenameRequest`, which the web uses too) | a `List` with `SwipeActions` and a context menu; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
+| Account → Email addresses | Done (step 3, when the instance sends email: remove by context menu or swipe, pending links with their expiry, a field and Verify Email; core's `emailAddRequest` / `pendingEmailDetail`, shared with the web) | `Form` | same | `api/me` |
+| Account → Sign out, Delete account | Done (on the Account page since step 2, with the web's wording of what stays; Sign Out is also the Accounts list's context menu) | a destructive `Button`, `Alert` | `AlertDialog` | `DELETE /api/me` |
+| Duty log | Done (Settings → Duty Log under Your Account, shown only while the Duty tab is hidden: the tab is its home otherwise) | a row pushing the Duty tab's screens | same | — |
+| *The instance (under its name)* | | | | |
+| Get Started\* (setup checklist; shown until it has nothing left) | Done (step 4: listed first under the instance, for an admin, while a required step is left and it isn't hidden; each step tagged Done, To Do or Optional, a tap opening its page or add form (regions and named points: Map Content, since step 5); Hide Checklist, and General's Show Setup Checklist. The steps are core's `setupSteps`, which the web uses too) | a `List` with tags | same | `settings/get-started` |
+| General\* (name, timezone with its warning, default map view) | Done (step 4: the name, the timezone as a region menu then a city menu from a committed IANA list (`lib/timezones.ts`, since Hermes may lack `Intl.supportedValuesOf`), and the default map's latitude, longitude and zoom as text; Save asks first when a new timezone moves duty records, and the footer says why it can't save; core's `generalSettingsRequest` / `generalSettingsProblem`, with the server's ranges (`SETTING_NUMBER_RANGES`, now in core), which the web uses too. Step 7 added Set from Map: a button under the map view's fields opens `settings/map-view.tsx`, a map with a crosshair and the view read out, whose Use This View fills the fields for Save (core's `mapViewPickerStart`, `mapViewFields`, `mapViewReadout`, `MAP_VIEW_PICKER_ZOOM`, `MAP_VIEW_PICKER_ABOUT`, `MAP_VIEW_PICKED`, which the web's picker uses too) | `Form`, `Picker`; the map view from a map | `ListItem`s, `ExposedDropdownMenuBox` | `settings/general` |
+| Aircraft (add, edit, hobbs and tach) | Done (step 3: bootstrap’s aircraft as tail – name with a Hidden tag, reloaded after each change; a tap opens the aircraft’s page for everyone (name, Shown, each meter’s reading, estimate and correction factor), where an admin renames it, switches Shown, edits a correction factor (`Alert.prompt`, iOS only) and sets or updates a reading in a modal (taken at, in the operator’s timezone), which proposes a correction factor after 2 flight hours as the web does; + adds one; touch and hold or swipe to Hide/Show; core’s `aircraftLabel` / `aircraftAddRequest` / `aircraftNameInput` and maintenance’s `meterReadingInput` / `correctionFactorInput` / `meterReadingRequest` / `correctionProposal`, which the web uses too. The maintenance schedule is on the same page, from step 6: see Maintenance) | a `List` of rows, each pushing a `Form` | `ListItem` screens | the settings request schemas |
+| Pilots | Done (step 3: bootstrap’s pilots with today’s default duty and a Hidden tag, reloaded after each change; an admin’s tap opens the pilot’s page (name, Shown, a Duty Log link) and + adds one; touch and hold or swipe for the duty log or Hide/Show; everyone else’s tap opens the duty log; core’s `pilotDetail` / `pilotNameRequest`, which the web uses too) | a `List` of rows, each pushing a `Form` | `ListItem` screens | the settings request schemas |
+| Trackers (add, edit, test a feed) | Done (step 3: bootstrap’s trackers with type · aircraft · pilot and a Paused tag, reloaded after each change; an admin’s tap opens the tracker’s page (name, feed URL, access code, assignments, Active, Delete), whose Save offers a new assignment to the tracker’s flights without one, and + adds one (with Test Feed, asking first when an assignment is left at none); touch and hold or swipe to Pause/Resume or Delete, and touch and hold (or the tracker’s page) for Import History, a modal that imports a month at a time and then labels the flights, with a live status line, clearing the flight cache when it added positions and stopping when it’s closed; core’s `trackerDetail` / `trackerAssignable` / `trackerUpdateRequest` / `trackerAssignmentsAdded` / `applyAssignmentOffer`, the add form’s and Test Feed’s, and the import’s `trackerImportWarning` / `runTrackerImport`, which the web uses too) | same | same | the settings request schemas |
+| Users\* and invites (with the "Add phone" QR code) | Done (step 4: the users and the open invites, each list loaded on its own and again when the page is shown; a user's page designates their pilot (saved as it's picked), edits their email addresses (`lib/email-section.tsx`, shared with the Account page) and removes them; + is the invite form (a modal: name, email when the instance sends email, role), which becomes the link; an invite's tap shows its link, and touch and hold or swipe revokes it. A link (`settings/link`) is its QR code (`lib/qr-code.tsx`: `toqr` and react-native-svg in an `RNHostView`), Copy and Share. Account → Devices has Add Phone, the web's Get link, on the same page. Core's `userDetail` / `userPilotChoices` / `userDeletable` / `inviteDetail` / `inviteRequest` / `inviteLinkTitle`, which the web uses too) | a `Form`; the QR code in a sheet, `ShareLink` | same | — |
+| Duty Limits\* (the §135.267 method, from a date) | Done (step 4: the dated entries newest first, each as when it applies and its method, reloaded when the page is shown; a tap edits one and + adds one in a modal (the method and Effective From), which asks before replacing another entry with that date; touch and hold or swipe removes one; writes send the list's history id, and a conflict, from a 409 or the history on opening, offers Reload. Core's `dutyMethodFields` / `dutyMethodRequest` / `dutyMethodReplaceQuestion` / `dutyMethodRemoveQuestion` and duty's dated-list `dutyDatedWhen` / `dutyDatedReplaceQuestion` / `dutyDatedRemoveQuestion`, which the web's Duty limits page and default-duty form use too) | `Form`, `Picker`, `DatePicker` | `ListItem`s | `duty` |
+| Notifications\* (signal-gap alerts, Pushover, webhook targets) | Done (step 4: the alert and stop times as whole minutes, whose Save says why it can't save; Pushover's application token; the targets with their kind, events and last delivery (and its error), reloaded when the page is shown; touch and hold to disable, enable or delete one, or swipe to delete; + is the add form (a modal: type, URL or user key, label, events). Core's `gapAlertRequest` / `pushoverTokenRequest` / `webhookTitle` / `webhookDetail` / `webhookCreateRequest` / `webhookToggleRequest` / `webhookDeleteQuestion`, which the web uses too) | `Form`, number `TextField`s | same | `api/webhooks` |
+| Map Content\*: basemaps, overlays | Done (step 5: the basemaps, hidden ones too, in display order, as label and Vector or Raster with a Hidden tag, and the overlays with whether they start on and their basemap overrides, each list reloaded when the page is shown; a tap edits a row and Add Basemap or Add Overlay adds one, in a modal (the label, URL, attribution and max native zoom, `lib/tile-layer-form.tsx`, with Look Up Details for a raster layer; a basemap's kind when adding; an overlay's On by Default and Default, On or Off per basemap); touch and hold a basemap to move it up or down, hide, show or delete it, an overlay to delete it, or swipe to delete either; every change reloads the bootstrap, so the maps redraw. Core's `basemapRequest` / `basemapMoveRequest` / `basemapKindName` / `tileLayerFields` / `tileLayerDeleteQuestion` / `overlayDetail` / `overlayBasemapChoice` / `overlayBasemapDefaults` / `overlayRequest` / `tileLookupResult`, which the web uses too) | `Form` | same | `basemaps` |
+| Map Content\*: named points | Done (step 5: Map Content's Places section opens Named Points, a full-screen map of the points (GET /api/named-points) as dots, the selected one's radius dotted around it (Show Every Radius, a map tool, draws each one's), under a `MapSheet` that lists them by name with their radius; a tap on a row or a dot selects one, and the sheet edits its name and radius (Save in its header) or deletes it; from the list, a tap elsewhere on the map places a new point there, which the sheet names and adds (another tap moves it, keeping what's typed), and from a saved point it goes back to the list. Import and export GeoJSON stay on the web. Core's `namedPointsList` / `namedPointDetail` / `namedPointsCount` / `namedPointFields` / `namedPointRequest` / `namedPointCreateRequest` / `namedPointDeleteQuestion` / `NAMED_POINTS_ABOUT`, regions' `NAMED_POINT_DEFAULT_KM` (the Worker's geocoding too) and map-layers' `MAP_EDITOR_SELECTED` / `MAP_EDITOR_ADDING`; the web uses the list, the fields, the requests, the delete question, the About text and the colors) | a list, and the map with `MapSheet` (pick a point on the map) | the same, with the Android sheet | `regions` |
+| Map Content\*: regions (the map editor) | Done (step 5: Map Content's Places section opens Regions, a full-screen map of the regions (GET /api/regions) under a `MapSheet` that lists them by name (a home base tagged, and its corners; a MultiPolygon or a Polygon with holes can't be changed here); a tap on a row or inside a region selects it, and the sheet renames or deletes it while the map shows its corners (shared ones orange) and each edge's middle. Taps where the web drags: a tap on a corner picks it and the next tap moves it there, or onto another corner to join them; a tap on an edge's middle adds a corner there; a picked corner is deleted from its region, or from every region that shares it. Draw Region places a new region's corners a tap at a time, reusing a corner tapped near, until the first one again or Done. Changes stay on the phone until Save, which writes every changed region, and leaving the page saves them too (asking to discard them when they can't be). Import and export GeoJSON stay on the web. Core's `RegionTopology` (`@wingbeat/core/region-editor`: shared corners, insert, move, join, delete, draw, and Save's writes), `regionDetail` / `regionsCount` / `regionDeleteQuestion` / `REGION_DRAW_HINT` / `REGION_SHARED_HINT` / `REGION_NOT_EDITABLE` and settings' `REGIONS_ABOUT`, which the web's editor and Map content page use too) | a list, and the map with `MapSheet`; taps, not drags | the same, with the Android sheet | `regions`, `region-editor` |
+| Export Flights | Done (step 7: the instance's last settings row, for everyone as on the web; a modal with Format (CSV or JSON) and optional From and To dates, whose Export writes the file to the cache and opens the share sheet; core's `flightExportFile` (the web's checks, the CSV's byte-order mark, the file's name and type) and `FLIGHT_EXPORT_ABOUT` / `FLIGHT_EXPORT_FORM_HINT`, which the web uses too) | a `Form`; the file to the share sheet (`expo-sharing`) | same | `flight-export` |
 | Documentation link | Removed (v0.6.1): every docs page's logo leads to the home page and its pricing, which the app mustn't link to (guideline 3.1.1, see above). Return it with docs pages that can't reach pricing | — | — | `docs` (`docsHref`, the web's) |
-| Clear local cache | Done: "Clear Flight Cache" in the active account's section, with a confirmation, then a full download | a destructive `Button`, `Alert` | same | `flight-cache.ts`, the flight store's `clearCache` |
-| My Devices (rename, sign out) | Phase 11 (first in Settings) | a `List` with `SwipeActions`; an `Alert` with a text field to rename | a long-press menu, an `AlertDialog` with a `TextField` | `api/me` |
-| Notification subscriptions | Done (Settings → Notifications: per tracker and event, Alerts, and which events are Time Sensitive; Android channels and the tracker events' actions, 2026-11-17) | a `Form` of `Toggle`s | `Switch` `ListItem`s | phase 7's routes |
-| Aircraft, pilots, trackers (add, edit, test a feed) | Phase 11 | `Form`s pushed on the Settings stack | `ListItem` screens | the settings request schemas |
-| Users and invites (with the "Add phone" QR code) | Phase 11 | a `Form`; the QR code in a sheet, `ShareLink` | same | — |
-| General, duty limits, timezone (with its warning) | Phase 11 | `Form`, `Picker`, `Stepper` | `ListItem`s, `ExposedDropdownMenuBox` | `settings` |
-| Webhooks (notification targets) | Phase 11 | `Form` | same | — |
-| Named points | Phase 11 | a list, and the map with `MapSheet` (pick a point on the map) | the same, with the Android sheet | `regions` |
-| Regions (the map editor) | Phase 11, last | drawing polygons on MapLibre with RN gestures: the hardest settings page | same | `regions` |
-| Overlays, tile layers | Phase 11 | `Form` | same | `basemaps` |
-| Setup checklist | Phase 11 | a `List` with checkmarks | same | — |
+
+\* admin only. Rows push a page on the Settings stack; the web's ⋯ row menus are a context
+menu on touch-and-hold plus swipe actions, and a tap opens the row's edit page.
 
 **Decided 2026-11-13:**
 
@@ -2730,25 +2747,64 @@ phases 8–10 as needed):**
     (validation, defaults, conflict handling, what a form sends) moves to core first if it's
     still in a script string, the web switches to it in the same change, and the app's
     native UI calls the same functions and the same `api/<group>-requests.ts` schemas. Only
-    the UI is written twice. Proposed order:
-    - **Flight editing, full parity** (first): start and end times, origin and destination
-      labels (named points), Part 91, removing and restoring a flight, adding a manual
-      flight, the bulk edits the web's flight editor does, the edit history, and the 409
-      edit-conflict flow. Core already has `flight-edits` (`flightFormTimes`,
-      `flightTrackedTimes`, `applyFlightEdits`, …), `corrections` and `edit-history`; the
-      app needs native date and time pickers (`@expo/ui`) read in the operator's zone.
-    - **The Flights tab's remaining web features:** from/to dates (step 7's presets stay as
-      shortcuts), collapsing a day, and "Map all".
-    - **Settings, phone-first:** the user's own Devices list (rename, sign out), then users
-      and invites, aircraft (with hobbs and tach), pilots, and trackers.
-    - **Settings, the rest:** named points, regions, overlays and tile layers, webhooks, duty
-      methods, and the instance's settings (with the timezone-change warning).
-    - **The other pages:** maintenance, accounting, and analytics (heatmaps, the stream graph),
-      on core's `maintenance`, `accounting` and `analytics`.
+    the UI is written twice. The times, labels, Part 91, removal, a manual flight, from/to
+    dates and "Map all" landed during phase 5 (see the parity table). The order for the rest
+    (accepted 2026-11-29; all of it on one branch, `app-parity`):
+    1. **Flight edit conflicts** (done 2026-11-29): the 409 flow (the edit sends
+       `base_history_id`; a 409, or a newer change when the form opens, opens an `Alert`
+       with Reload only, as the web has no "save anyway": decided 2026-11-29). Then
+       restoring removed flights (Show Removed Flights in the Flights filter).
+    2. **The settings layout** (below): every section in the web's order, unbuilt pages
+       hidden, and push notifications moved under This device.
+    3. **Account** (Devices: rename and sign out; emails; delete), then **Aircraft**,
+       **Pilots** and **Trackers**.
+    4. **Users** and invites (with the "Add phone" QR code), **General** (with the
+       timezone-change warning), **Duty limits**, **Notifications** (webhooks) and **Get
+       started**.
+    5. **Map content:** basemaps, overlays and named points first, regions (drawing polygons)
+       last.
+    6. **The other pages** (done 2026-11-30): maintenance, then accounting and analytics
+       (heatmaps, the stream graph), on core's `maintenance`, `accounting` and `analytics`;
+       then edit history (the forms' "Last changed by" line, as the web), bulk edit,
+       collapsing a day, and default duty with the duty methods history.
+    7. **What's left of the parity table** (added 2026-11-30, after step 6; done 2026-11-30):
+       Export Flights (the file to the share sheet), then Appearance's map colors (per
+       basemap), then General's "Set from map".
+
+    **The settings layout.** The app's Settings tab mirrors the web's v0.10.0 settings
+    (`settingsPages()` in `src/shared/settings.ts`): the same groups, pages, names and order.
+    It's an iOS grouped `Form` whose rows push each page on the Settings stack, and a page is
+    a `Form` too.
+
+    | Section | Pages (web order) |
+    |---|---|
+    | Accounts (app only, at the top) | the account switcher and Add Account, as today |
+    | This Device (the web's "This browser") | Appearance, Storage (clear the flight cache), Push Notifications |
+    | Your Account | Account (Devices: rename and sign out; emails; delete the account) |
+    | The instance, under its name | Get Started\*, General\*, Aircraft, Pilots, Trackers, Users\*, Duty Limits\*, Notifications\* (webhooks), Map Content\*, Export Flights |
+
+    \* admin only, mixed into the order as on the web (no Admin subheading).
+
+    Where it differs from the web:
+    - Push settings are per device since #23, so they're under This Device as "Push
+      Notifications". The web's admin Notifications page (webhooks) stays under the instance.
+    - The web's ⋯ row menus become a context menu on touch-and-hold, plus swipe actions.
+      Tapping a row opens its edit page.
+    - The duty log is a tab already. Decided in step 2: its Settings row is under Your Account
+      and shows only while the tab is hidden, and the toggle is Appearance → Show Duty, since
+      it's kept on the phone (per account) like the theme.
+    - Map content builds regions last; named points, overlays and basemaps come first.
+    - Export Flights hands the file to the share sheet.
+    - Analytics (the web's own page: accounting, heatmaps, the stream graph) is a page under
+      Settings, the user's call (2026-11-30), not a fifth tab or a Flights page.
+    - A page the app hasn't built yet is hidden, not a link to the web: each phone that opens
+      the web adds a browser session to Devices. Decided in step 2: the instance's section
+      keeps one "Open on the Web" row (a device link) until its pages are built, since an
+      admin otherwise can't reach them from the phone. It went when step 5 was done, with the
+      section's "Its other settings are on the web for now."
     The inventory, with each feature's native element on iOS and Android, is "Feature parity
-    with the web" (taken 2026-11-13). Check it against the web again at the start of the
-    phase, since the web keeps growing; anything new on the web after that is planned with its
-    app version.
+    with the web" (taken 2026-11-13, its Settings rows rewritten for this layout 2026-11-29).
+    Anything new on the web after that is planned with its app version.
 
 ## Open questions
 

@@ -10,6 +10,9 @@
 /** Speed threshold (km/h) that distinguishes flight from ground movement. ≈ 20 knots. */
 export const SPEED_THRESHOLD_KMH = 37;
 
+/** The radius (km) within which a flight's end takes a named point's name, for a point without its own. */
+export const NAMED_POINT_DEFAULT_KM = 10;
+
 const EARTH_RADIUS_KM = 6371;
 
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
@@ -46,7 +49,8 @@ export type Ring = [number, number][];
 /** One region of `/api/regions`: a polygon, its outer ring first. */
 export interface RegionFeature {
   properties: { Name?: string | null; id?: number };
-  geometry: { coordinates: Ring[] };
+  /** /api/regions sends Polygons; an imported MultiPolygon is drawn, not looked up (its rings are a level deeper). */
+  geometry: { type?: string; coordinates: Ring[] };
 }
 
 /** The `/api/regions` FeatureCollection, or null before it's loaded. */
@@ -81,8 +85,13 @@ export function computeCentroid(coords: Ring): { lat: number; lon: number } {
 // name is shown (except the regions editor, which edits the stored name).
 const HOME_BASE_MARKER = /\s*\(base\)\s*$/i;
 
+/** Whether a region's name (as stored) makes it a home base. */
+export function isHomeBaseName(name: string | null | undefined): boolean {
+  return HOME_BASE_MARKER.test(name || '');
+}
+
 export function isHomeBaseRegion(feature: RegionFeature): boolean {
-  return HOME_BASE_MARKER.test(feature.properties.Name || '');
+  return isHomeBaseName(feature.properties.Name);
 }
 
 export function regionDisplayName(name: string | null | undefined): string {

@@ -92,6 +92,16 @@ describe('cardinalDir', () => {
   });
 });
 
+describe('nearestWithin', () => {
+  test('the nearest within reach (inclusive), the first of equally near ones, else -1', () => {
+    const d = [5, 3, 3, 9];
+    assert.equal(live.nearestWithin(d, (x) => x, 4), 1);
+    assert.equal(live.nearestWithin(d, (x) => x, 3), 1);
+    assert.equal(live.nearestWithin(d, (x) => x, 2.9), -1);
+    assert.equal(live.nearestWithin([], (x) => x, 10), -1);
+  });
+});
+
 describe('nearestPointIdx', () => {
   const pts = [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 40, y: 0 }];
   test('the nearest point within 30 px, else -1', () => {

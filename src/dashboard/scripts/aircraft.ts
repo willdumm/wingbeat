@@ -25,7 +25,7 @@ export function dashboardScriptsAircraft(): string {
     settingsOnClearCache = async () => {
       const allTrackerIds = trackerList.filter(t => t.active && !t.deleted).map(t => t.id);
       flightStore.clearCache(allTrackerIds);
-      expandedDays = null;
+      listOpenState = NOTHING_OPEN;
       activeFlightId = null;
       const result = await flightStore.refresh(allTrackerIds);
       applyStoreResult(result);

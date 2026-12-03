@@ -12,3 +12,15 @@ import * as z from 'zod/mini';
 export const SettingsRequest = z.record(z.string(), z.union([z.string(), z.number()]));
 
 export type SettingsRequest = z.input<typeof SettingsRequest>;
+
+/** The longest instance name PATCH /api/settings takes (app_name, trimmed; at least 1 character). */
+export const APP_NAME_MAX_LENGTH = 60;
+
+/** The numeric settings' ranges, inclusive, as PATCH /api/settings checks them. */
+export const SETTING_NUMBER_RANGES: Record<string, [number, number]> = {
+  map_default_lat: [-90, 90],
+  map_default_lng: [-180, 180],
+  map_default_zoom: [0, 22],
+  gap_alert_minutes: [1, 1_000_000],
+  gap_alert_stop_minutes: [1, 1_000_000],
+};

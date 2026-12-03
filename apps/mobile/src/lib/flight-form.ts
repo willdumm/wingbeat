@@ -11,6 +11,7 @@ import type { NamedPointsResponse } from '@wingbeat/core/api/named-points';
 import type { Pilot } from '@wingbeat/core/api/pilots';
 import type { FlightFormFields, TrackerOriginal } from '@wingbeat/core/corrections';
 import { FLIGHT_EDIT_FIELD_NAMES, flightFieldEdited, flightOriginalText, type FlightEdit, type FlightEditField } from '@wingbeat/core/flight-edits';
+import { aircraftLabel } from '@wingbeat/core/format';
 import { tzDateLabel, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
 import type { FilterChoice } from './flights';
 
@@ -83,7 +84,7 @@ export function flightFormChoices(
     aircraft: [
       { value: '', label: 'Unknown Aircraft' },
       ...aircraft.filter((a) => a.active || a.tail_number === fields.aircraft)
-        .map((a) => ({ value: a.tail_number, label: a.tail_number + (a.name ? ' – ' + a.name : '') })),
+        .map((a) => ({ value: a.tail_number, label: aircraftLabel(a) })),
     ],
     pilots: [
       ...(tracked ? [{ value: '', label: 'Unknown Pilot' }] : fields.pilot === '' ? [{ value: '', label: 'Choose…' }] : []),

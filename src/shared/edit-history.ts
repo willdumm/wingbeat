@@ -12,12 +12,12 @@ export function editHistoryScript(): string {
     // ── Edit history ──────────────────────────────────────────────────────────
 
     // "Last changed by <user>, <date> <time>" for a duty record into el, from its edit
-    // history (entities and key as in migration 0002); el stays empty when it
-    // has none. entities: one entity, or several sharing the key (a tracked flight's
-    // corrections and its aircraft/pilot), whose newest change is shown. Resolves to that
+    // history (ref: core's HistoryRef, e.g. flightHistoryRef(f)); el stays empty when it
+    // has none. Of several entities sharing the key (a tracked flight's corrections and
+    // its aircraft/pilot), the newest change is shown. Resolves to that
     // history row (null when there's none, the fetch failed or el has moved on to another
     // key), so a form can tell its data is older than the record (h.id > its base).
-    async function showLastEdit(el, entities, key) {
+    async function showLastEdit(el, { entities, key }) {
       el.textContent = '';
       el.dataset.editKey = key;   // the day form asks again when its date changes
       try {

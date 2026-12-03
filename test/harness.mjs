@@ -38,6 +38,7 @@ const bundle = await build({
       export { editHistoryScript } from './src/shared/edit-history';
       export { filterScript } from './src/shared/filters';
       export { maplibreRuntimeScript } from './src/shared/maplibre';
+      export { mapLayerColorRuntimeScript } from './src/shared/map-controls';
       export { settingsModalScript } from './src/shared/settings';
     `,
     resolveDir: ROOT,
@@ -77,13 +78,32 @@ const EXPORTS = [
   'filterStore',
   // the core bundle (@wingbeat/core/live, maintenance, alerts)
   'isInFlight', 'isGpsFresh', 'nextLivePoll', 'nearestPointIdx', 'pickedPointDetails', '_maintenanceStatus', '_estimatedMeter', 'computeAlertsFor',
-  // the core bundle (@wingbeat/core/regions, accounting, analytics)
-  'haversineKm', 'homeBaseNamesIn', 'computeRegionHoursIn', 'computeMonthlyAccountingIn', 'tzLongMonthLabel',
-  'sgGenerateBuckets', 'sgComputeDataIn', 'interpolateRoutePoints', 'endpointHeatPointsIn',
+  'meterReadingInput', 'correctionFactorInput', 'meterReadingRequest', 'correctionFactorRequest', 'correctionProposal',
+  // the core bundle (@wingbeat/core/regions, accounting, streamgraph, map-features)
+  'haversineKm', 'accountingOverallIn', 'accountingMonthsIn', 'accountingRegionRowsIn', 'accountingHoursLabel', 'accountingMonthLabel',
+  'streamGraphIn', 'streamHomeBaseLabel', 'streamBandPaths', 'streamYTicks', 'streamXTicks', 'streamBucketAt', 'streamBucketValues',
+  'endpointHeatFeatures', 'routeHeatFeature', 'flightLineFeatures', 'regionBoundFeatures',
   // the core bundle (@wingbeat/core/elevation)
   'latLngToTilePixel', 'decodeTerrarium',
-  // the core bundle (@wingbeat/core/settings, time's date formats)
-  'trackerImportWindows', 'trackerImportDefaultFrom', 'timezoneChangeWarning', 'fmtTzDate', 'fmtTzDateTime',
+  // the core bundle (@wingbeat/core/settings/*, time's date formats)
+  'trackerImportWindows', 'trackerImportDefaultFrom', 'trackerImportWarning', 'runTrackerImport', 'timezoneChangeWarning', 'generalSettingsRequest', 'generalSettingsProblem', 'timezoneChoices',
+  'userDetail', 'userEditable', 'userDeletable', 'userDeleteQuestion', 'userPilotChoices', 'inviteDetail', 'invitePath', 'inviteRequest', 'inviteLinkTitle', 'fmtTzDate', 'fmtTzDateTime',
+  'defaultDutyFields', 'defaultDutyLine',
+  'dutyDatedWhen', 'dutyMethodFields', 'dutyMethodRequest', 'dutyMethodReplaceQuestion', 'dutyMethodRemoveQuestion',
+  'DEVICE_LINK_TITLE', 'deviceLabel', 'deviceDetail', 'deviceRenameRequest', 'pendingEmailDetail', 'emailAddRequest',
+  'pilotDetail', 'pilotNameRequest', 'aircraftLabel', 'aircraftNameInput', 'aircraftAddRequest',
+  'trackerDetail', 'trackerAssignable', 'trackerUpdateRequest', 'trackerCreateRequest', 'trackerCreateQuestion',
+  'trackerAssignmentsAdded', 'applyAssignmentOffer', 'trackerDeleteQuestion', 'testFeedRequest', 'testFeedResult', 'testFeedError',
+  'gapAlertRequest', 'pushoverTokenRequest', 'webhookTitle', 'webhookDetail', 'webhookCreateRequest', 'webhookToggleRequest', 'webhookDeleteQuestion',
+  'setupSteps', 'setupCounts', 'setupDismissRequest',
+  'basemapKindName', 'basemapUrlLabel', 'basemapRequest', 'basemapMoveRequest', 'tileLayerFields', 'tileLayerDeleteQuestion',
+  'overlayDetail', 'OVERLAY_BASEMAP_CHOICES', 'overlayBasemapChoice', 'overlayBasemapDefaults', 'overlayRequest',
+  'TILE_LOOKUP_NO_URL', 'TILE_LOOKUP_BUSY', 'tileLookupResult', 'tileLookupError',
+  'namedPointsList', 'namedPointFields', 'namedPointRequest', 'namedPointCreateRequest', 'namedPointDeleteQuestion',
+  'RegionTopology', 'regionDeleteQuestion',
+  // map-controls.ts (the map colors' storage)
+  '_ftLayerColor', '_ftSetLayerColor',
+  'maintenanceBadge', 'maintenanceStatusTone', 'maintenanceItemFields', 'maintenanceItemProblem', 'maintenanceItem', 'maintenanceItemRequest', 'maintenanceItemDeleteRequest', 'maintenanceItemDeleteQuestion',
 ];
 
 /**
@@ -117,6 +137,7 @@ export function loadEngine({ settings = {}, now = '2026-10-15 12:00' } = {}) {
     scripts.pilotDutyRenderScript(),
     scripts.editHistoryScript(),
     scripts.filterScript(),
+    scripts.mapLayerColorRuntimeScript(),
   ].join('\n');
   vm.runInContext(source, context, { filename: 'engine.js' });
   const api = vm.runInContext(`({ ${EXPORTS.join(', ')} })`, context);

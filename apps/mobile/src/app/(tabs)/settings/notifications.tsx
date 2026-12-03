@@ -1,103 +1,169 @@
 /**
- * Settings → Notifications: the active account's push subscriptions on this phone. Turning the first one on
- * asks for permission and registers this phone (push.ts); each change saves the whole set.
- * The Time Sensitive events are this phone's: a change is stored here and registered again
- * with every signed-in account.
+ * Settings → Notifications (admin only), the web's Notifications page: the signal-gap alerts'
+ * times (Save sends core's gapAlertRequest, whose reason it can't is the section's footer),
+ * Pushover's shared application token (pushoverTokenRequest), and the notification targets
+ * (GET /api/webhooks; core's webhookTitle and webhookDetail), loaded again when the page is
+ * shown after the add form (notification-target.tsx, from +). Touch and hold a target to
+ * disable, enable or delete it; a swipe deletes it.
  */
-import { useEffect, useMemo, useState } from 'react';
-import * as Notifications from 'expo-notifications';
-import { Alert } from 'react-native';
-import { ApiHttpError } from '@wingbeat/core/api/client';
-import { getPushSubscriptions, setPushSubscriptions, type TrackerPushEvent } from '@wingbeat/core/api/push';
-import { activeTrackers } from '@wingbeat/core/live';
+import { useState } from 'react';
+import { Stack, useRouter } from 'expo-router';
+import { Button, Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
+import type { ApiClient } from '@wingbeat/core/api/client';
+import { getSettings, patchSettings, type SettingsResponse } from '@wingbeat/core/api/settings';
+import { deleteWebhook, getWebhooks, updateWebhook, type Webhook } from '@wingbeat/core/api/webhooks';
+import {
+  GAP_ALERT_STOP_DEFAULT, GAP_ALERTS_ABOUT, gapAlertChanged, gapAlertRequest, NOTIFICATION_TARGETS_ABOUT, PUSHOVER_ABOUT,
+  pushoverTokenRequest, webhookDeleteQuestion, webhookDetail, webhookTitle, webhookToggleRequest, type GapAlertFields,
+} from '@wingbeat/core/settings/notifications';
 import { useAccounts } from '@/lib/accounts-context';
-import { openAppSettings } from '@/lib/app-settings';
-import { errorText } from '@/lib/api';
-import { useBootstrap } from '@/lib/bootstrap-context';
-import { EmptyState } from '@/lib/empty-state';
-import { NotificationSettings } from '@/lib/notification-settings';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
+import { DetailRow, RowTag } from '@/lib/detail-row';
+import { LoadedRows } from '@/lib/loaded-rows';
+import { DeleteItem, MenuRow } from '@/lib/menu-row';
 import { Placeholder } from '@/lib/placeholder';
-import { parseTimeSensitive, TIME_SENSITIVE_KEY } from '@/lib/prefs';
-import { askPushPermission, registerThisDevice } from '@/lib/push';
-import { setSubscribed, type Subscription } from '@/lib/push-route';
-import { useStoredState } from '@/lib/stored-state';
+import { NO_CAPS } from '@/lib/text-fields';
+import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
+import { useLoaded, useReloadOnFocus } from '@/lib/use-loaded';
 
 export default function NotificationsScreen() {
-  const { client, signedInClients } = useAccounts();
-  const [timeSensitive, setTimeSensitive] = useStoredState(TIME_SENSITIVE_KEY, parseTimeSensitive);
+  const router = useRouter();
+  const { client } = useAccounts();
   const { bootstrap } = useBootstrap();
-  const [subs, setSubs] = useState<Subscription[] | null>(null);
-  const [unsupported, setUnsupported] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, run] = useBusy();
+  const admin = isAdmin(bootstrap);
+  const settings = useLoaded(admin ? getSettings : null);
+  const webhooks = useLoaded(admin ? getWebhooks : null);
 
-  useEffect(() => {
-    setSubs(null);
-    setUnsupported(false);
-    if (!client) return;
-    let current = true;
-    getPushSubscriptions(client).then(
-      (r) => { if (current) setSubs(r.subscriptions); },
-      (err) => {
-        if (!current) return;
-        // A server from before app push.
-        if (err instanceof ApiHttpError && err.status === 404) setUnsupported(true);
-        else Alert.alert('Couldn’t load notifications', errorText(err));
-      },
+  useReloadOnFocus(webhooks);
+
+  if (!bootstrap?.instance || !client) return <Placeholder />;
+  if (!admin) return <Placeholder text="Only an admin can change the notifications." />;
+  const tz = bootstrap.instance.timezone;
+
+  const toggle = (hook: Webhook) => run(hook.active ? 'Couldn’t disable the target' : 'Couldn’t enable the target', async () => {
+    await updateWebhook(client, hook.id, webhookToggleRequest(hook));
+    await webhooks.reload();
+  });
+  const remove = (hook: Webhook) => confirmDestructive(run, 'Delete Target?', webhookDeleteQuestion(hook), 'Delete',
+    'Couldn’t delete the target', async () => {
+      await deleteWebhook(client, hook.id);
+      await webhooks.reload();
+    });
+
+  const targetRow = (hook: Webhook) => {
+    const deleteButton = <DeleteItem onPress={() => remove(hook)} />;
+    // The web shows the last delivery's error as the detail's tooltip.
+    const detail = webhookDetail(tz, hook) + (hook.last_error ? '\n' + hook.last_error : '');
+    return (
+      <MenuRow key={hook.id} trailing={deleteButton}
+        menu={(
+          <>
+            <Button label={hook.active ? 'Disable' : 'Enable'} systemImage={hook.active ? 'pause.circle' : 'play.circle'}
+              onPress={() => toggle(hook)} />
+            {deleteButton}
+          </>
+        )}>
+        <DetailRow title={webhookTitle(hook)} detail={detail} trailing={hook.active ? undefined : <RowTag text="Disabled" />} />
+      </MenuRow>
     );
-    return () => { current = false; };
-  }, [client]);
-
-  const trackers = useMemo(
-    () => activeTrackers(bootstrap?.trackers ?? []).map((tr) => ({ id: tr.id, label: tr.assigned_aircraft || tr.name })),
-    [bootstrap],
-  );
-
-  if (unsupported) {
-    return <EmptyState title="Not on This Server" systemImage="bell.slash" description="This server doesn’t send app notifications yet." />;
-  }
-  if (!client || !subs) return <Placeholder />;
-
-  const change = async (sub: Subscription, on: boolean) => {
-    setBusy(true);
-    try {
-      if (on) {
-        if (await askPushPermission() === 'denied') {
-          Alert.alert('Notifications are off', 'Turn on notifications for Wingbeat in the Settings app.', [
-            { text: 'Cancel', style: 'cancel' },
-            { text: 'Open Settings', onPress: openAppSettings },
-          ]);
-          return;
-        }
-        await registerThisDevice(client);
-      }
-      setSubs((await setPushSubscriptions(client, { subscriptions: setSubscribed(subs, sub, on) })).subscriptions);
-    } catch (err) {
-      Alert.alert('Couldn’t save notifications', errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  const changeTimeSensitive = async (event: TrackerPushEvent, on: boolean) => {
-    if (busy) return;
-    const before = timeSensitive;
-    const next = parseTimeSensitive(on ? [...timeSensitive, event] : timeSensitive.filter((e) => e !== event));
-    setTimeSensitive(next);
-    setBusy(true);
-    try {
-      // Without permission there's no registration to update; the first one sends it.
-      if (!(await Notifications.getPermissionsAsync()).granted) return;
-      await Promise.all((await signedInClients()).map((c) => registerThisDevice(c, next)));
-    } catch (err) {
-      setTimeSensitive(before);
-      Alert.alert('Couldn’t save notifications', errorText(err));
-    } finally {
-      setBusy(false);
-    }
   };
 
   return (
-    <NotificationSettings trackers={trackers} subscriptions={subs} timeSensitive={timeSensitive} busy={busy}
-      onChange={change} onTimeSensitiveChange={changeTimeSensitive} />
+    <>
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button icon="plus" accessibilityLabel="Add Notification Target" disabled={busy}
+          onPress={() => router.push('/settings/notification-target')} />
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          {settings.data
+            ? <SettingsSections client={client} saved={settings.data} reload={settings.reload} busy={busy} run={run} />
+            : (
+              <Section title="Signal-Gap Alerts">
+                <LoadedRows loaded={settings} what="the settings">{() => null}</LoadedRows>
+              </Section>
+            )}
+          <Section title="Targets"
+            footer={<Text>{NOTIFICATION_TARGETS_ABOUT + ' Touch and hold one to disable or delete it, or swipe to delete it.'}</Text>}>
+            <LoadedRows loaded={webhooks} what="the targets">
+              {(d) => d.webhooks.length ? d.webhooks.map(targetRow) : <DetailRow title="No targets yet" detail="Tap + to add one." />}
+            </LoadedRows>
+          </Section>
+        </Form>
+      </Host>
+    </>
+  );
+}
+
+interface SectionProps {
+  client: ApiClient;
+  saved: SettingsResponse;
+  reload: () => Promise<void>;
+  busy: boolean;
+  run: RunAction;
+}
+
+/**
+ * The signal-gap and Pushover sections, each keyed by its saved values: a save reloads the
+ * settings, and the section starts again from what's saved now, while the other keeps its edits.
+ */
+function SettingsSections(props: SectionProps) {
+  const { gap_alert_minutes: after, gap_alert_stop_minutes: stopAfter, pushover_api_token: token } = props.saved;
+  return (
+    <>
+      <GapAlertSection key={`${after}:${stopAfter}`} {...props} />
+      <PushoverSection key={token ?? ''} {...props} />
+    </>
+  );
+}
+
+function GapAlertSection({ client, saved, reload, busy, run }: SectionProps) {
+  const savedGap: GapAlertFields = { after: saved.gap_alert_minutes ?? '', stopAfter: saved.gap_alert_stop_minutes ?? '' };
+  const afterField = useNativeState(savedGap.after);
+  const stopField = useNativeState(savedGap.stopAfter);
+  const [gap, setGap] = useState(savedGap);
+
+  const gapBody = gapAlertRequest(gap);
+  const gapChanged = gapAlertChanged(savedGap, gap);
+  const saveGap = () => typeof gapBody !== 'string' && run('Couldn’t save the alert times', async () => {
+    await patchSettings(client, gapBody);
+    await reload();
+  });
+
+  return (
+    <Section title="Signal-Gap Alerts" footer={<Text>{gapChanged && typeof gapBody === 'string' ? gapBody : GAP_ALERTS_ABOUT}</Text>}>
+      <LabeledContent label="Alert After (Minutes)">
+        <TextField text={afterField} placeholder="Minutes" onTextChange={(after) => setGap((g) => ({ ...g, after }))}
+          modifiers={[keyboardType('ascii-capable-number-pad')]} />
+      </LabeledContent>
+      <LabeledContent label="Stop Alerts After (Minutes)">
+        <TextField text={stopField} placeholder={String(GAP_ALERT_STOP_DEFAULT)} onTextChange={(stopAfter) => setGap((g) => ({ ...g, stopAfter }))}
+          modifiers={[keyboardType('ascii-capable-number-pad')]} />
+      </LabeledContent>
+      <Button label="Save" modifiers={[disabled(busy || !gapChanged || typeof gapBody === 'string')]} onPress={saveGap} />
+    </Section>
+  );
+}
+
+function PushoverSection({ client, saved, reload, busy, run }: SectionProps) {
+  const savedToken = saved.pushover_api_token ?? '';
+  const tokenField = useNativeState(savedToken);
+  const [token, setToken] = useState(savedToken);
+  const tokenBody = pushoverTokenRequest(token);
+  const saveToken = () => run('Couldn’t save the token', async () => {
+    await patchSettings(client, tokenBody);
+    await reload();
+  });
+
+  return (
+    <Section title="Pushover" footer={<Text>{PUSHOVER_ABOUT}</Text>}>
+      <LabeledContent label="Application Token">
+        <TextField text={tokenField} placeholder="From pushover.net/apps/build" onTextChange={setToken}
+          modifiers={NO_CAPS} />
+      </LabeledContent>
+      <Button label="Save Token" modifiers={[disabled(busy || tokenBody.pushover_api_token === savedToken)]} onPress={saveToken} />
+    </Section>
   );
 }

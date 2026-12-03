@@ -3,6 +3,9 @@
 // The browser bundle the pages ship is tested through test/harness.mjs instead.
 //
 //   const time = await importCore('time');   // packages/core/src/time.ts
+//
+// Several names are bundled together, so their modules share one copy of what they import
+// (an error class a test constructs for another module's instanceof, say).
 
 import { build } from 'esbuild';
 import path from 'node:path';
@@ -11,8 +14,12 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 export async function importCore(name) {
+  const src = path.join(ROOT, 'packages/core/src');
+  const entry = Array.isArray(name)
+    ? { stdin: { contents: name.map((n) => `export * from './${n}';`).join('\n'), resolveDir: src, loader: 'ts' } }
+    : { entryPoints: [path.join(src, name + '.ts')] };
   const bundle = await build({
-    entryPoints: [path.join(ROOT, 'packages/core/src', name + '.ts')],
+    ...entry,
     bundle: true,
     platform: 'node',
     format: 'esm',

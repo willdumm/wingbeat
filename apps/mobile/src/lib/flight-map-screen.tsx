@@ -11,6 +11,7 @@ import { Button, Form, Host, HStack, LabeledContent, Section, ShareLink, Text, V
 import { buttonStyle, disabled as disabledIf, font, foregroundStyle, labelStyle } from '@expo/ui/swift-ui/modifiers';
 import { flightPath } from '@wingbeat/core/flight-link';
 import { matchesFlight } from '@wingbeat/core/filters';
+import { plural } from '@wingbeat/core/format';
 import { activeTrackers, isFlightInProgress, trackerColor, trackerLiveData } from '@wingbeat/core/live';
 import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 import { useAccounts } from './accounts-context';
@@ -25,11 +26,11 @@ import { LocationSections } from './location-sheet';
 import { MapSheet, sheetDetentHeight } from './map-sheet';
 import { availableBasemaps } from '@wingbeat/core/map-style';
 import { Placeholder } from './placeholder';
+import { FOOTNOTE, SECONDARY } from './text-styles';
 import { useTokens } from './theme';
 import { useFlightsTab } from './use-flights-tab';
 import { useNow } from './use-now';
 
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
 const FIT_PADDING = { top: 120, right: 40, bottom: 120, left: 40 };
 
 /**
@@ -136,7 +137,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
               {field.tracker ? (
                 <VStack alignment="trailing" spacing={2}>
                   <Text>{field.value + ' †'}</Text>
-                  <Text modifiers={[font({ textStyle: 'footnote' }), SECONDARY]}>{field.tracker}</Text>
+                  <Text modifiers={[FOOTNOTE, SECONDARY]}>{field.tracker}</Text>
                 </VStack>
               ) : <Text>{field.value}</Text>}
             </LabeledContent>
@@ -195,7 +196,7 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
     const go = (key: string) => { setPicked(null); onDay?.(key); };
     return {
       title: info!.title,
-      summary: (hidden.length ? day!.flights.length + ' of ' : '') + info!.count + (info!.count === 1 ? ' flight' : ' flights'),
+      summary: (hidden.length ? day!.flights.length.toLocaleString('en-US') + ' of ' : '') + plural(info!.count, 'flight', 'flights'),
       actions: (
         <HStack spacing={8}>
           {iconButton('Older day', 'chevron.left', () => older && go(older), !older)}
@@ -213,10 +214,10 @@ export function FlightMapScreen({ dayKey, flightId, onDay }: { dayKey?: string; 
                   <VStack alignment="leading" spacing={2}>
                     {/* The text's own colors: a button's hierarchical styles take its blue tint, faint over the map. */}
                     <Text modifiers={[foregroundStyle(t['text-primary'])]}>
-                      {row.time + (row.duration ? ' ' + row.duration : '')}
+                      {row.time + (row.duration ? ' · ' + row.duration : '')}
                     </Text>
                     {[row.route, row.assignment].filter((s): s is string => !!s).map((s) => (
-                      <Text key={s} modifiers={[font({ textStyle: 'footnote' }), foregroundStyle(t['text-muted'])]}>{s}</Text>
+                      <Text key={s} modifiers={[FOOTNOTE, foregroundStyle(t['text-muted'])]}>{s}</Text>
                     ))}
                   </VStack>
                 </HStack>

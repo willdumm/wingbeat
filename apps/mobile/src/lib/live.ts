@@ -8,7 +8,7 @@
 import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { FlightPoint, TrackedFlight } from '@wingbeat/core/api/flights';
 import { toFeet, toKnots } from '@wingbeat/core/format';
-import { groundTrail, isGpsFresh, isInFlight, mercatorPixel, nearestPointIdx, pickedPointDetails, trackerColor, type LiveData, type LocationDetails } from '@wingbeat/core/live';
+import { groundTrail, isGpsFresh, isInFlight, mercatorPixel, nearestPointIdx, pickedPointDetails, trackerColor, trackerLabel, type LiveData, type LocationDetails } from '@wingbeat/core/live';
 import { dayTrackFeatures, defaultMapView, groundTrailFeatures, lineFeature, lngLat, pointFeature } from '@wingbeat/core/map-features';
 import { SPEED_THRESHOLD_KMH } from '@wingbeat/core/regions';
 import { relativeTime, tzLongDateLabel, unixToTzDateStr } from '@wingbeat/core/time';
@@ -54,7 +54,7 @@ export function statusCards(
       : null;
     return {
       trackerId: t.id,
-      label: t.assigned_aircraft || t.name,
+      label: trackerLabel(t),
       color: trackerColor(trackers, t.id) ?? fallbackColor,
       inFlight,
       gps: gpsTime ? 'GPS ' + relativeTime(now, gpsTime) : null,
@@ -85,6 +85,12 @@ export function cardStack(cards: StatusCard[], pinnedIds: number[], open: boolea
   }
   return { shown, moreInFlight: cards.filter((c) => c.inFlight && !shown.includes(c)).length };
 }
+
+export const featureCollection = <G extends GeoJSON.Geometry>(features: GeoJSON.Feature<G>[]): GeoJSON.FeatureCollection<G> =>
+  ({ type: 'FeatureCollection', features });
+
+/** Nothing to draw (a map screen with no positions or tracks). */
+export const EMPTY_COLLECTION = featureCollection([]);
 
 /**
  * The cards' positions as map points: plane markers (`plane`), turned to their `course`.

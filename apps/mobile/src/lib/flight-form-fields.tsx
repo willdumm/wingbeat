@@ -14,13 +14,13 @@
  */
 import { useRef, useState } from 'react';
 import { Button, DatePicker, Form, Host, Section, Text, TextField, useNativeState, type TextFieldRef } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import type { FilterChoice } from './flights';
 import type { FlightFormFields as Fields } from '@wingbeat/core/corrections';
 import { MAX_FLIGHT_TEXT_LENGTH } from '@wingbeat/core/record-limits';
 import { ChoicePicker } from './choice-list';
 import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from './date-pickers';
 import { placeSuggestions, type FlightFormChoices, type Place } from './flight-form';
+import { NAME_FIELD } from './text-fields';
 
 const PARTS: { value: Fields['part']; label: string }[] = [{ value: '135', label: 'Part 135' }, { value: '91', label: 'Part 91' }];
 const PAYS: { value: Fields['pay']; label: string }[] = [{ value: 'paid', label: 'Paid' }, { value: 'unpaid', label: 'Unpaid' }];
@@ -55,7 +55,7 @@ function PlaceField({ label, places, initial, onChange }: {
   return (
     <>
       <TextField ref={field} text={text} placeholder={label} maxLength={MAX_FLIGHT_TEXT_LENGTH} onTextChange={change}
-        modifiers={[textInputAutocapitalization('words'), autocorrectionDisabled()]} />
+        modifiers={NAME_FIELD} />
       {placeSuggestions(places, typed).map((name) => (
         <Button key={name} label={name} systemImage="mappin.and.ellipse" onPress={() => pick(name)} />
       ))}
@@ -70,7 +70,7 @@ export interface FlightFormAction {
   onPress: () => void;
 }
 
-export function FlightFormFields({ fields, fill, choices, places, timesHint, placesHint = '', onChange, actions = [], actionsHint = '' }: {
+export function FlightFormFields({ fields, fill, choices, places, timesHint, placesHint = '', onChange, actions = [], actionsHint = '', lastEdit = '' }: {
   fields: Fields;
   /** Changed when the caller refills the form. */
   fill: number;
@@ -86,6 +86,8 @@ export function FlightFormFields({ fields, fill, choices, places, timesHint, pla
   /** The buttons under the form (none while saving), and the text under them. */
   actions?: FlightFormAction[];
   actionsHint?: string;
+  /** Under the remark: who last changed the flight ("Last changed by …"), or ''. */
+  lastEdit?: string;
 }) {
   return (
     <Host style={{ flex: 1 }}>
@@ -112,7 +114,7 @@ export function FlightFormFields({ fields, fill, choices, places, timesHint, pla
             <ChoicePicker label="Pay" style="segmented" choices={PAYS} value={fields.pay} onChange={(pay) => onChange({ pay })} />
           )}
         </Section>
-        <Section title="Remark">
+        <Section title="Remark" footer={lastEdit ? <Text>{lastEdit}</Text> : undefined}>
           <RemarkField key={fill} initial={fields.remark} onChange={(remark) => onChange({ remark })} />
         </Section>
         {(actions.length > 0 || actionsHint) && (

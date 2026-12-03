@@ -1,12 +1,14 @@
 // The pilot's default duty and the operator's §135.267 method as dated lists (migration
 // 0002): each day uses the entry in force on it, the earliest entry also applies before its
 // date, and a later entry doesn't change the days before it, so a past month comes out the
-// same. Spec: docs/duty-log-editing-plan.md, "Dated default duty and method".
+// same. Also the default duty form's fields, body and questions, and the log's line about the
+// default. Spec: docs/duty-log-editing-plan.md, "Dated default duty and method".
 
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { importCore, plain, TZ } from './core.mjs';
 import { fixtures } from './duty-fixtures.mjs';
+import { loadEngine } from './harness.mjs';
 
 const core = { duty: await importCore('duty') };
 const { at, flight, duty, rest, warningsOn, matching, dutyMonth, dayOf } = fixtures({ now: '2026-10-15 12:00' });   // May and June 2026 are past months
@@ -164,5 +166,71 @@ describe('each day uses the method in force on it', () => {
     const opts = { days, defaultDuty: regular };
     assert.deepEqual(plain(dutyMonth([], '2026-05', { ...opts, method: methods })),
       plain(dutyMonth([], '2026-05', { ...opts, method: [methods[0]] })));
+  });
+});
+
+describe('the default duty form and the log’s line', () => {
+  const entries = [def('2026-06-15', '07:00', '16:00'), def('2026-05-01', '08:00', '17:00')];   // newest first
+  const month = (dayKeys) => ({ year: 2026, days: dayKeys.map(dateKey => ({ dateKey })) });
+  const june = month(['2026-06-01', '2026-06-15', '2026-06-30']);
+
+  test('an entry’s times, or no default', () => {
+    assert.equal(core.duty.defaultDutyTimes(entries[0]), '07:00–16:00');
+    assert.equal(core.duty.defaultDutyTimes(def('2026-07-01', null, null)), 'No default');
+  });
+
+  test('the form: an entry as it is, a new one from today with today’s default times', () => {
+    const now = at('2026-11-03 12:00');
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, entries, entries[1])),
+      { from: '2026-05-01', start: '08:00', end: '17:00' });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, entries, null)), { from: '2026-11-03', start: '07:00', end: '16:00' });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, [entries[1], def('2026-06-15', null, null)], null)),
+      { from: '2026-11-03', start: null, end: null });
+    assert.deepEqual(plain(core.duty.defaultDutyFields(TZ, now, [], null)), { from: '2026-11-03', start: null, end: null });
+  });
+
+  test('the body: as of the history id, an edit replacing its date; what’s refused', () => {
+    assert.deepEqual(plain(core.duty.defaultDutyRequest({ from: '2026-11-03', start: '08:00', end: '17:00' }, null, 7)),
+      { effective_date: '2026-11-03', duty_start: '08:00', duty_end: '17:00', base_history_id: 7 });
+    assert.deepEqual(plain(core.duty.defaultDutyRequest({ from: '2026-06-20', start: null, end: null }, entries[0], 7)),
+      { effective_date: '2026-06-20', duty_start: null, duty_end: null, base_history_id: 7, replaces: '2026-06-15' });
+    assert.equal(core.duty.defaultDutyRequest({ from: '', start: null, end: null }, null, 7), 'Enter the date it applies from.');
+    assert.equal(core.duty.defaultDutyRequest({ from: '2026-11-03', start: '08:00', end: null }, null, 7),
+      'Enter both times, or neither for no default.');
+    assert.equal(core.duty.defaultDutyRequest({ from: '2026-11-03', start: '08:00', end: '08:00' }, null, 7),
+      'The duty end must differ from its start.');
+  });
+
+  test('the questions: another entry on the date, not the one edited; a removal', () => {
+    assert.equal(core.duty.defaultDutyReplaceQuestion(entries, null, '2026-05-01'),
+      'There’s already an entry dated May 1, 2026 (08:00–17:00). Replace it?');
+    assert.equal(core.duty.defaultDutyReplaceQuestion(entries, entries[1], '2026-05-01'), null);
+    assert.equal(core.duty.defaultDutyRemoveQuestion(entries, entries[0]),
+      'Remove the default duty entry “From Jun 15, 2026: 07:00–16:00”? The days it covered then follow the other entries.');
+  });
+
+  test('the line: the default on the month’s last day, from the day it started during the month', () => {
+    assert.equal(core.duty.defaultDutyLine(entries, june, false), 'Default duty 07:00–16:00 from Jun 15');
+    assert.equal(core.duty.defaultDutyLine(entries, month(['2026-07-01', '2026-07-31']), false), 'Default duty 07:00–16:00');
+    // Started on the month's first day: in force all month.
+    assert.equal(core.duty.defaultDutyLine([def('2026-06-01', '07:00', '16:00')], june, false), 'Default duty 07:00–16:00');
+    // The date's year is the month's.
+    assert.equal(core.duty.defaultDutyLine([def('2025-06-20', '07:00', '16:00')], { ...month(['2025-06-01', '2025-06-30']), year: 2025 }, false),
+      'Default duty 07:00–16:00 from Jun 20');
+  });
+
+  test('no default: said to an admin, or to anyone when it ended during the month', () => {
+    assert.equal(core.duty.defaultDutyLine([], june, true), 'No default duty');
+    assert.equal(core.duty.defaultDutyLine([], june, false), '');
+    const cleared = [entries[1], def('2026-06-15', null, null)];
+    assert.equal(core.duty.defaultDutyLine(cleared, june, false), 'No default duty from Jun 15');
+    assert.equal(core.duty.defaultDutyLine(cleared, month(['2026-07-01', '2026-07-31']), false), '');
+    assert.equal(core.duty.defaultDutyLine(entries, { year: 2026, days: [] }, true), 'No default duty');
+  });
+
+  test('the page binds the timezone and the clock', () => {
+    const engine = loadEngine({ now: '2026-11-03 12:00' });
+    assert.deepEqual(plain(engine.defaultDutyFields(entries, null)), { from: '2026-11-03', start: '07:00', end: '16:00' });
+    assert.equal(engine.defaultDutyLine(entries, june, false), 'Default duty 07:00–16:00 from Jun 15');
   });
 });

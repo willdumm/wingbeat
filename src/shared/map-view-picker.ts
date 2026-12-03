@@ -1,4 +1,6 @@
+import { MAP_VIEW_PICKED, MAP_VIEW_PICKER_ABOUT, MAP_VIEW_PICKER_ZOOM } from '@wingbeat/core/settings/general';
 import { sharedMapControlsScripts, sharedMapControlsMarkup } from './map-controls';
+import { escapeHtml } from './html';
 import { icon } from './icons';
 
 /**
@@ -6,7 +8,9 @@ import { icon } from './icons';
  * view (same shell as the named-points / regions editors) where the admin pans and zooms
  * to the view everyone should land on, then confirms to copy the center and zoom into
  * the lat / lng / zoom fields of settings' General page. Saving still goes through that
- * form's Save button, so the numeric fields stay the source of truth.
+ * form's Save button, so the numeric fields stay the source of truth. Where it starts, its
+ * readout and the fields it fills are core's (settings/general: mapViewPickerStart,
+ * mapViewReadout, mapViewFields), as in the app.
  *
  * Include mapViewPickerMarkup() inside `.settings-views`, mapViewPickerStyles() with the
  * settings styles, and mapViewPickerScript() inside settingsModalScript() (it uses
@@ -23,7 +27,7 @@ export function mapViewPickerMarkup(): string {
               ${sharedMapControlsMarkup(undefined, 'mvp-')}
             </div>
             <div class="map-editor-panel visible">
-              <p class="settings-section-desc">Pan and zoom to the view everyone should see when they open the map.</p>
+              <p class="settings-section-desc">${escapeHtml(MAP_VIEW_PICKER_ABOUT)}</p>
               <p class="settings-msg" id="mvp-readout"></p>
               <div class="settings-add-actions">
                 <button id="mvp-use" class="btn-primary">Use this view</button>
@@ -55,27 +59,29 @@ export function mapViewPickerScript(): string {
 
     let _mvpMap = null;
 
-    function _mvpZoom() { return zoomToStored(_mvpMap.getZoom()); }
+    // The picker's view, as core's MapView.
+    function _mvpView() {
+      const c = _mvpMap.getCenter();
+      return { center: [c.lng, c.lat], zoom: _mvpMap.getZoom() };
+    }
 
     function _mvpUpdateReadout() {
       if (_mvpMap._ftNoMap) return;
-      const c = _mvpMap.getCenter();
-      document.getElementById('mvp-readout').textContent =
-        c.lat.toFixed(4) + ', ' + c.lng.toFixed(4) + ' · zoom ' + _mvpZoom();
+      document.getElementById('mvp-readout').textContent = mapViewReadout(_mvpView());
     }
 
     function _openMapViewPicker() {
-      const lat = parseFloat(document.getElementById('settings-tenant-lat').value);
-      const lng = parseFloat(document.getElementById('settings-tenant-lng').value);
-      const zoom = parseFloat(document.getElementById('settings-tenant-zoom').value);
-      const view = _ftDefaultView();
-      if (!isNaN(lat) && !isNaN(lng)) view.center = [lng, lat];
-      if (!isNaN(zoom)) view.zoom = zoomFromStored(zoom);
+      const s = window.APP_SETTINGS;
+      const view = mapViewPickerStart({
+        lat: document.getElementById('settings-tenant-lat').value,
+        lng: document.getElementById('settings-tenant-lng').value,
+        zoom: document.getElementById('settings-tenant-zoom').value,
+      }, { lat: s.mapDefaultLat, lng: s.mapDefaultLng, zoom: s.mapDefaultZoom });
 
       _settingsNavigateTo('settings-view-map-view-picker', 'Default map view');
       if (!_mvpMap) {
         // Within the zoom field's range.
-        _mvpMap = createMap(document.getElementById('mvp-map'), Object.assign({ maxZoom: zoomFromStored(20), minZoom: zoomFromStored(1) }, view));
+        _mvpMap = createMap(document.getElementById('mvp-map'), Object.assign({ minZoom: ${MAP_VIEW_PICKER_ZOOM[0]}, maxZoom: ${MAP_VIEW_PICKER_ZOOM[1]} }, view));
         ${sharedMapControlsScripts('_mvpMap', 'mvp-')}
         _mvpMap.on('move', _mvpUpdateReadout);
       }
@@ -88,13 +94,13 @@ export function mapViewPickerScript(): string {
     document.getElementById('mvp-cancel').addEventListener('click', _settingsNavigateBack);
     document.getElementById('mvp-use').addEventListener('click', () => {
       if (_mvpMap._ftNoMap) { _settingsNavigateBack(); return; }
-      const c = _mvpMap.getCenter();
-      document.getElementById('settings-tenant-lat').value = c.lat.toFixed(5);
-      document.getElementById('settings-tenant-lng').value = c.lng.toFixed(5);
-      document.getElementById('settings-tenant-zoom').value = String(_mvpZoom());
+      const fields = mapViewFields(_mvpView());
+      document.getElementById('settings-tenant-lat').value = fields.lat;
+      document.getElementById('settings-tenant-lng').value = fields.lng;
+      document.getElementById('settings-tenant-zoom').value = fields.zoom;
       _settingsNavigateBack();
       const status = document.getElementById('settings-tenant-status');
-      status.textContent = 'Map view filled in. Save to apply.';
+      status.textContent = ${JSON.stringify(MAP_VIEW_PICKED)};
       status.style.display = '';
     });
   `;

@@ -6,6 +6,7 @@
  */
 import { flightFormTimes, flightTrackedTimes, FLIGHT_MAX_SECS } from './flight-edits';
 import type { EffectiveFlight, FlightFormTimes } from './flight-edits';
+import { aircraftLabel, plural } from './format';
 import { unixToTzDateStr, unixToTzTime } from './time';
 import type { AssignmentRequest, BulkFlagsRequest, CorrectionRequest, FlightRef } from './api/corrections-requests';
 
@@ -20,11 +21,11 @@ export function flightRef(f: EffectiveFlight): FlightRef {
   return { tracker_id: f.tracker_id, flight_start_time: start };
 }
 
+/** A change of flights' aircraft and/or pilot (null: unknown). */
+export interface AssignmentChange { aircraft_tail?: string | null; pilot_id?: number | null }
+
 /** Aircraft/pilot for tracked flights (by id) and manual flights (by row) in one request. */
-export function flightAssignmentRequest(
-  flights: EffectiveFlight[],
-  assign: { aircraft_tail?: string | null; pilot_id?: number | null },
-): AssignmentRequest {
+export function flightAssignmentRequest(flights: EffectiveFlight[], assign: AssignmentChange): AssignmentRequest {
   const tracked = flights.filter(f => f.tracker_id != null);
   const manual = flights.filter(f => f.tracker_id == null);
   return { flight_ids: tracked.map(f => f.id), entry_ids: manual.map(f => f.edit!.entry.id), ...assign };
@@ -36,6 +37,44 @@ export function flightFlagsRequest(
   set: { part91?: boolean; excluded?: boolean },
 ): BulkFlagsRequest {
   return { flights: flights.map(flightRef), set };
+}
+
+/** The flag changes of selected flights (the flight editor's selection bar, the app's Select mode). */
+export const BULK_FLAGS = {
+  part91: { part91: true },
+  part135: { part91: false },
+  remove: { excluded: true },
+  restore: { excluded: false },
+} as const satisfies Record<string, BulkFlagsRequest['set']>;
+
+export type BulkFlagAction = keyof typeof BULK_FLAGS;
+
+/** The flag changes selected offers: Part 91 and 135, Remove while one is in the log, Restore while one was removed. */
+export function bulkFlagActions(selected: EffectiveFlight[]): BulkFlagAction[] {
+  const removed = selected.filter(f => f.edit?.excluded).length;
+  return [
+    'part91', 'part135',
+    ...(removed < selected.length ? ['remove' as const] : []),
+    ...(removed > 0 ? ['restore' as const] : []),
+  ];
+}
+
+/** Asked before Remove takes n selected flights out of the log. */
+export function bulkRemoveQuestion(n: number): string {
+  return 'Remove ' + plural(n, 'flight', 'flights') + ' from the log? Show removed still lists ' + (n === 1 ? 'it' : 'them') + '.';
+}
+
+export interface BulkAssignChoice<V> { value: V; label: string }
+/** The instance's aircraft and pilots, as bulkAssignChoices reads them (active: SQLite's 0/1). */
+export interface BulkAircraft { tail_number: string; name: string | null; active: number }
+export interface BulkPilot { id: number; name: string; active: number }
+
+/** What selected flights' aircraft and pilot can be set to: unknown (null), then the active ones. */
+export function bulkAssignChoices(aircraft: BulkAircraft[], pilots: BulkPilot[]): { aircraft: BulkAssignChoice<string | null>[]; pilots: BulkAssignChoice<number | null>[] } {
+  return {
+    aircraft: [{ value: null, label: 'Unknown' }, ...aircraft.filter(a => a.active).map(a => ({ value: a.tail_number, label: aircraftLabel(a) }))],
+    pilots: [{ value: null, label: 'Unknown' }, ...pilots.filter(p => p.active).map(p => ({ value: p.id, label: p.name }))],
+  };
 }
 
 /** The flight form's fields, as its inputs hold them. */

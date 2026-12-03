@@ -1,0 +1,66 @@
+/**
+ * Settings → Users → + (a modal), the web's Invite someone: the name, an email address when
+ * the instance sends email (it's emailed the invite), and the role. Create Link sends core's
+ * inviteRequest, as the web's, and the modal becomes the new invite's link (link.tsx).
+ */
+import { useState } from 'react';
+import { Stack, useRouter } from 'expo-router';
+import { Form, Host, Section, Text, TextField } from '@expo/ui/swift-ui';
+import { autocorrectionDisabled, disabled, keyboardType, textContentType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { createInvite } from '@wingbeat/core/api/users';
+import { inviteLinkTitle, inviteRequest, ROLE_CHOICES, type Role } from '@wingbeat/core/settings/users';
+import { useAccounts } from '@/lib/accounts-context';
+import { origin } from '@/lib/api';
+import { useBootstrap } from '@/lib/bootstrap-context';
+import { ChoicePicker } from '@/lib/choice-list';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
+import { NAME_FIELD } from '@/lib/text-fields';
+import { useBusy } from '@/lib/use-busy';
+
+export default function InviteScreen() {
+  const router = useRouter();
+  const { active, client } = useAccounts();
+  const { bootstrap } = useBootstrap();
+  const [busy, run, close] = useBusy();
+  const [name, setName] = useState('');
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<Role>('viewer');
+  if (!bootstrap?.instance || !client || !active) return <ModalPlaceholder />;
+  const sendsEmail = !!bootstrap.instance.email;
+
+  const body = inviteRequest({ name, role, email }, sendsEmail);
+  const create = () => body && run('Couldn’t create the invite', async () => {
+    const data = await createInvite(client, body);
+    close(() => router.replace({
+      pathname: '/settings/link',
+      params: { url: origin(active.host) + data.url, title: inviteLinkTitle(body, data.emailed) },
+    }));
+  });
+
+  return (
+    <>
+      <ModalCancel disabled={busy} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button variant="done" disabled={busy || !body} onPress={create}>Create Link</Stack.Toolbar.Button>
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          <Section title="Name">
+            <TextField placeholder="Their name" onTextChange={setName}
+              modifiers={NAME_FIELD} />
+          </Section>
+          {sendsEmail && (
+            <Section title="Email" footer={<Text>Optional. The invite is emailed to it; leave it blank to share the link yourself.</Text>}>
+              <TextField placeholder="name@example.com" onTextChange={setEmail}
+                modifiers={[keyboardType('email-address'), textContentType('emailAddress'), textInputAutocapitalization('never'),
+                  autocorrectionDisabled()]} />
+            </Section>
+          )}
+          <Section title="Role" footer={<Text>Admins can change the settings here; viewers can’t.</Text>}>
+            <ChoicePicker label="Role" value={role} onChange={setRole} choices={ROLE_CHOICES} style="segmented" />
+          </Section>
+        </Form>
+      </Host>
+    </>
+  );
+}

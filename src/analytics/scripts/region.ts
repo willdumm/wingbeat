@@ -12,8 +12,5 @@ export function analyticsScriptsRegion(): string {
       REGIONS = next;
       return changed;
     }
-
-    // Display names of the home base regions, sorted.
-    function homeBaseNames() { return homeBaseNamesIn(REGIONS); }
   `;
 }

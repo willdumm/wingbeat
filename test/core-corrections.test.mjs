@@ -59,6 +59,31 @@ describe('bulk requests', () => {
     assert.deepEqual(body, { flights: [{ tracker_id: 3, flight_start_time: at('2026-07-01 09:00') }, { entry_id: 8 }], set: { excluded: true } });
     parses(api.BulkFlagsRequest, body);
   });
+
+  test('each flag change of BULK_FLAGS is a body the route takes', () => {
+    for (const set of Object.values(corrections.BULK_FLAGS)) parses(api.BulkFlagsRequest, corrections.flightFlagsRequest(flights, set));
+  });
+
+  test('Remove while a selected flight is in the log, Restore while one was removed', () => {
+    const removed = { ...flights[0], edit: { entry: { id: 4 }, original: {}, excluded: true } };
+    assert.deepEqual(corrections.bulkFlagActions([]), ['part91', 'part135']);
+    assert.deepEqual(corrections.bulkFlagActions(flights), ['part91', 'part135', 'remove']);
+    assert.deepEqual(corrections.bulkFlagActions([removed]), ['part91', 'part135', 'restore']);
+    assert.deepEqual(corrections.bulkFlagActions([removed, flights[1]]), ['part91', 'part135', 'remove', 'restore']);
+  });
+
+  test('the remove question counts the flights', () => {
+    assert.equal(corrections.bulkRemoveQuestion(1), 'Remove 1 flight from the log? Show removed still lists it.');
+    assert.equal(corrections.bulkRemoveQuestion(1200), 'Remove 1,200 flights from the log? Show removed still lists them.');
+  });
+
+  test('the aircraft and pilots to set: unknown, then the active ones', () => {
+    const choices = corrections.bulkAssignChoices(
+      [{ tail_number: 'N1', name: 'Beaver', active: 1 }, { tail_number: 'N2', name: null, active: 0 }],
+      [{ id: 1, name: 'Ann', active: 0 }, { id: 2, name: 'Bo', active: 1 }]);
+    assert.deepEqual(choices.aircraft.map(c => c.value), [null, 'N1']);
+    assert.deepEqual(choices.pilots, [{ value: null, label: 'Unknown' }, { value: 2, label: 'Bo' }]);
+  });
 });
 
 describe('the flight form', () => {

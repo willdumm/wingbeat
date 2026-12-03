@@ -1,0 +1,106 @@
+/**
+ * Settings → Aircraft → an aircraft → Set or Update Reading (params tail, meter: hobbs or tach),
+ * an admin's form for the web's reading fields: the reading (core's meterReadingInput) and when
+ * it was taken, in the operator's timezone: now (at Save) until a picker is changed. As on the web, a reading after at
+ * least 2 flight hours since the last one proposes a correction factor (core's
+ * correctionProposal), which the admin takes or keeps before it saves.
+ */
+import { useState } from 'react';
+import { Alert } from 'react-native';
+import { Stack, useLocalSearchParams } from 'expo-router';
+import { DatePicker, Form, Host, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
+import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
+import { updateAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
+import type { ApiClient } from '@wingbeat/core/api/client';
+import {
+  correctionProposal, correctionProposalText, isMeter, METER_NAMES, meterHours, meterReadingInput, meterReadingRequest, type Meter,
+} from '@wingbeat/core/maintenance';
+import { tzLocalToEpoch, unixToTzDateStr, unixToTzTime } from '@wingbeat/core/time';
+import { useAccounts } from '@/lib/accounts-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
+import { dateOfDayKey, dateOfTime, dayKeyOfDate, timeOfDate } from '@/lib/date-pickers';
+import { useAllFlights } from '@/lib/flights-context';
+import { ModalCancel, ModalPlaceholder } from '@/lib/placeholder';
+import { stringParam } from '@/lib/route-params';
+import { useBusy } from '@/lib/use-busy';
+import { nowSeconds, useNow } from '@/lib/use-now';
+
+export default function MeterReadingScreen() {
+  const params = useLocalSearchParams<{ tail?: string; meter?: string }>();
+  const tail = stringParam(params.tail);
+  const meter = stringParam(params.meter);
+  const { client } = useAccounts();
+  const { bootstrap } = useBootstrap();
+  if (!bootstrap?.instance || !client) return <ModalPlaceholder />;
+  if (!isAdmin(bootstrap)) return <ModalPlaceholder text="Only an admin can record a reading." />;
+  const aircraft = bootstrap.aircraft.find((a) => a.tail_number === tail);
+  if (!aircraft || !isMeter(meter)) return <ModalPlaceholder text="This aircraft isn’t on the server any more." />;
+  return <ReadingForm client={client} aircraft={aircraft} meter={meter} tz={bootstrap.instance.timezone} />;
+}
+
+function ReadingForm({ client, aircraft, meter, tz }: { client: ApiClient; aircraft: Aircraft; meter: Meter; tz: string }) {
+  const { reload } = useBootstrap();
+  const flights = useAllFlights();
+  const [busy, run, close] = useBusy();
+  const field = useNativeState('');
+  const [text, setText] = useState('');
+  // null: now, as the web's blank "Reading taken at" is (the pickers show the clock meanwhile).
+  const [picked, setPicked] = useState<{ date: string; time: string } | null>(null);
+  const now = useNow(15_000);
+  const shown = picked ?? { date: unixToTzDateStr(tz, now), time: unixToTzTime(tz, now) };
+
+  const name = METER_NAMES[meter];
+  const recorded = aircraft[`${meter}_time`];
+  const value = meterReadingInput(text);
+
+  const send = (reading: number, recordedAt: number, correction?: number) => run('Couldn’t save the reading', async () => {
+    await updateAircraft(client, aircraft.tail_number, meterReadingRequest(meter, reading, recordedAt, correction));
+    await reload();
+    close();
+  });
+
+  const save = () => {
+    if (value === null || !flights) return;
+    const recordedAt = picked ? tzLocalToEpoch(tz, picked.date, picked.time) : nowSeconds();
+    const proposal = correctionProposal(recorded, aircraft[`${meter}_recorded_at`], value, aircraft.tail_number, flights);
+    if (!proposal) {
+      send(value, recordedAt);
+      return;
+    }
+    const current = aircraft[`${meter}_correction`];
+    Alert.alert(
+      proposal.unusual ? 'Unusual Correction Factor' : 'Update the Correction Factor?',
+      correctionProposalText(meter, proposal, current),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: `Keep ${current.toFixed(3)}`, onPress: () => send(value, recordedAt) },
+        { text: `Update to ${proposal.factor.toFixed(3)}`, onPress: () => send(value, recordedAt, proposal.factor) },
+      ],
+    );
+  };
+
+  return (
+    <>
+      <Stack.Screen options={{ title: `${name} Reading` }} />
+      <ModalCancel disabled={busy} />
+      <Stack.Toolbar placement="right">
+        <Stack.Toolbar.Button variant="done" disabled={busy || value === null || !flights} onPress={save}>Save</Stack.Toolbar.Button>
+      </Stack.Toolbar>
+      <Host style={{ flex: 1 }}>
+        <Form modifiers={[disabled(busy)]}>
+          <Section title="Reading"
+            footer={recorded != null ? <Text>{`The last reading was ${meterHours(recorded)}.`}</Text> : undefined}>
+            <TextField text={field} placeholder={`${name} reading (e.g. 1234.7)`} onTextChange={setText}
+              modifiers={[keyboardType('decimal-pad')]} />
+          </Section>
+          <Section title="Taken At" footer={<Text>{`In the operator’s timezone (${tz}).`}</Text>}>
+            <DatePicker title="Date" selection={dateOfDayKey(shown.date)} displayedComponents={['date']}
+              onDateChange={(d) => setPicked({ ...shown, date: dayKeyOfDate(d) })} />
+            <DatePicker title="Time" selection={dateOfTime(shown.time)} displayedComponents={['hourAndMinute']}
+              onDateChange={(d) => setPicked({ ...shown, time: timeOfDate(d) })} />
+          </Section>
+        </Form>
+      </Host>
+    </>
+  );
+}

@@ -1,28 +1,25 @@
 /**
- * Settings: the accounts (switch, add, sign out), the active account's notifications, its duty
- * log and whether the Duty tab shows it (duty-tab.ts), opening it on the web, deleting it, clearing its flight cache, the theme and a link to the docs site.
- * The instance's own settings are on the web until the app has them natively
- * (docs/mobile-app-plan.md, phase 11): "Open on the Web" opens it in the browser (not an
- * in-app one, where the session wouldn't last), signed in by a device link. Deleting the account is App Review's requirement for an app
- * where an account can be created (docs/mobile-app-plan.md, "Account deletion").
+ * Settings: the phone's accounts (switch, add, sign out), then the web's settings groups and
+ * pages in its order (settingsPages() in src/shared/settings.ts; docs/mobile-app-plan.md,
+ * phase 11, "The settings layout"): This Device, Your Account, and the active account's
+ * instance under its name, led for an admin by Get Started while its checklist has a required
+ * step left (use-setup-steps.ts). A page the app hasn't built yet is left out.
  */
-import { useState } from 'react';
 import { useRouter } from 'expo-router';
-import { Alert, Linking } from 'react-native';
-import { Button, ContextMenu, Form, HStack, Host, Image, Section, Spacer, Text, Toggle, VStack } from '@expo/ui/swift-ui';
-import { disabled, font, foregroundStyle } from '@expo/ui/swift-ui/modifiers';
-import { createDeviceLink, deleteMe } from '@wingbeat/core/api/me';
+import { Button, ContextMenu, Form, Host, Image, Section, Text } from '@expo/ui/swift-ui';
+import { disabled } from '@expo/ui/swift-ui/modifiers';
+import { SETTINGS_SCOPE_CAPTIONS } from '@wingbeat/core/settings/groups';
+import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
+import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
+import { DetailRow } from '@/lib/detail-row';
 import { useDutyTab } from '@/lib/duty-tab';
-import { errorText } from '@/lib/api';
 import type { Account } from '@/lib/accounts';
-import { useFlights } from '@/lib/flights-context';
-import { ChoicePicker } from '@/lib/choice-list';
-import { THEME_CHOICES } from '@/lib/prefs';
-import { useThemeChoice, useTokens } from '@/lib/theme';
-
-const PRIMARY = foregroundStyle({ type: 'hierarchical', style: 'primary' });
-const SECONDARY = foregroundStyle({ type: 'hierarchical', style: 'secondary' });
+import { SettingsLink } from '@/lib/settings-link';
+import { BODY_SEMIBOLD } from '@/lib/text-styles';
+import { useTokens } from '@/lib/theme';
+import { useBusy } from '@/lib/use-busy';
+import { useSetupSteps } from '@/lib/use-setup-steps';
 
 const accountTitle = (a: Account) => a.appName ?? a.host;
 // The user's name too, since an instance can have several of the phone's accounts.
@@ -32,62 +29,14 @@ const accountDetail = (a: Account) =>
 export default function SettingsScreen() {
   const t = useTokens();
   const router = useRouter();
-  const { accounts, active, client, setActive, remove, signOut } = useAccounts();
-  const { store, clearCache } = useFlights();
-  const [theme, setTheme] = useThemeChoice();
+  const { accounts, active, setActive } = useAccounts();
   const dutyTab = useDutyTab();
-  const [busy, setBusy] = useState(false);
-
-  const run = async (failure: string, fn: () => Promise<void>) => {
-    setBusy(true);
-    try {
-      await fn();
-    } catch (err) {
-      Alert.alert(failure, errorText(err));
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  // A signed-out account's session is already gone, so it's only removed from the phone.
-  const confirmSignOut = (a: Account) => a.signedOut
-    ? Alert.alert('Remove this account?', `${a.user.name} on ${a.host}.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Remove', style: 'destructive', onPress: () => run('Couldn’t remove the account', () => remove(a.id)) },
-    ])
-    : Alert.alert('Sign out?', `${a.user.name} on ${a.host}. You can add it again with Sign in with Browser or a new code.`, [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Sign out', style: 'destructive', onPress: () => run('Couldn’t sign out', () => signOut(a.id)) },
-    ]);
-
-  const confirmDelete = (a: Account) => Alert.alert(
-    'Delete your account?',
-    `This deletes ${a.user.name} on ${a.host} and signs out all your devices. `
-      + 'The flights, duty days and pilot records stay with the operator.',
-    [
-      { text: 'Cancel', style: 'cancel' },
-      {
-        // Deleted on the server, then removed from the phone: each step's failure says which.
-        text: 'Delete', style: 'destructive', onPress: () => run('Couldn’t delete your account', async () => {
-          if (!client) throw new Error('This account isn’t signed in.');
-          await deleteMe(client);
-          await run('Your account is deleted, but couldn’t be removed from this phone', async () => {
-            await remove(a.id);
-            Alert.alert('Account deleted', `${a.user.name} on ${a.host} is deleted.`);
-          });
-        }),
-      },
-    ],
-  );
-
-  const confirmClearCache = () => Alert.alert(
-    'Clear the flight cache?',
-    'The flights saved on this phone are downloaded again from the server.',
-    [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Clear', style: 'destructive', onPress: () => run('Couldn’t clear the cache', clearCache) },
-    ],
-  );
+  const [busy, run] = useBusy();
+  const { confirmSignOut } = useAccountActions(run);
+  const setupSteps = useSetupSteps(false);
+  const signedIn = !!active && !active.signedOut;
+  // The server's word on the role, as the pages check it, not the copy saved at sign-in.
+  const admin = isAdmin(useBootstrap().bootstrap);
 
   return (
     <Host style={{ flex: 1 }}>
@@ -101,14 +50,8 @@ export default function SettingsScreen() {
               </ContextMenu.Items>
               <ContextMenu.Trigger>
                 <Button onPress={() => setActive(a.id)}>
-                  <HStack>
-                    <VStack alignment="leading" spacing={2}>
-                      <Text modifiers={[PRIMARY]}>{accountTitle(a)}</Text>
-                      <Text modifiers={[font({ textStyle: 'footnote' }), SECONDARY]}>{accountDetail(a)}</Text>
-                    </VStack>
-                    <Spacer />
-                    {a.id === active?.id && <Image systemName="checkmark" color={t['accent']} />}
-                  </HStack>
+                  <DetailRow title={accountTitle(a)} detail={accountDetail(a)}
+                    trailing={a.id === active?.id ? <Image systemName="checkmark" modifiers={[BODY_SEMIBOLD]} color={t['accent']} /> : undefined} />
                 </Button>
               </ContextMenu.Trigger>
             </ContextMenu>
@@ -116,39 +59,52 @@ export default function SettingsScreen() {
           <Button label="Add Account" onPress={() => router.push('/add-account')} />
         </Section>
 
+        {/* The web's scope captions as the footers. */}
+        <Section title="This Device" footer={<Text>{SETTINGS_SCOPE_CAPTIONS.browser + '.'}</Text>}>
+          <SettingsLink title="Appearance" systemImage="paintpalette" onPress={() => router.push('/settings/appearance')} />
+          {/* A signed-out account has no flight store to clear. */}
+          {signedIn && <SettingsLink title="Storage" systemImage="internaldrive" onPress={() => router.push('/settings/storage')} />}
+          {signedIn && <SettingsLink title="Push Notifications" systemImage="bell.badge" onPress={() => router.push('/settings/push')} />}
+        </Section>
+
         {active && (
-          <Section title={accountTitle(active)}>
-            {!active.signedOut && (
-              // A browser already signed in goes straight to the dashboard (/join/<token>); the
-              // unused link expires in 15 minutes.
-              <Button label="Open on the Web" systemImage="safari" modifiers={[disabled(!client)]}
-                onPress={() => run('Couldn’t open the web', async () => {
-                  const { url } = await createDeviceLink(client!);
-                  await Linking.openURL(`https://${active.host}${url}?from=app`);
-                })} />
-            )}
-            {!active.signedOut && (
-              <Button label="Notifications" systemImage="bell" onPress={() => router.push('/settings/notifications')} />
-            )}
-            {!active.signedOut && (
-              <Button label="Duty Log" systemImage="calendar.badge.clock" onPress={() => router.push('/settings/duty')} />
-            )}
-            {!active.signedOut && (
-              <Toggle label="Show Duty in Tab Bar" isOn={dutyTab.shown} onIsOnChange={dutyTab.setShown} />
-            )}
-            {!active.signedOut && (
-              <Button role="destructive" label="Clear Flight Cache" modifiers={[disabled(!store)]} onPress={confirmClearCache} />
-            )}
-            <Button label={active.signedOut ? 'Remove from This Phone' : 'Sign Out'} onPress={() => confirmSignOut(active)} />
-            {!active.signedOut && (
-              <Button role="destructive" label="Delete My Account" modifiers={[disabled(!client)]} onPress={() => confirmDelete(active)} />
+          <Section title="Your Account" footer={<Text>{SETTINGS_SCOPE_CAPTIONS.account + '.'}</Text>}>
+            <SettingsLink title="Account" systemImage="person.crop.circle" onPress={() => router.push('/settings/account')} />
+            {/* The duty log's home while its tab is hidden (duty-tab.ts). */}
+            {signedIn && !dutyTab.shown && (
+              <SettingsLink title="Duty Log" systemImage="calendar.badge.clock" onPress={() => router.push('/settings/duty')} />
             )}
           </Section>
         )}
 
-        <Section title="Appearance">
-          <ChoicePicker label="Theme" choices={THEME_CHOICES} value={theme} onChange={setTheme} style="segmented" />
-        </Section>
+        {signedIn && (
+          <Section title={accountTitle(active)} footer={<Text>{SETTINGS_SCOPE_CAPTIONS.instance + '.'}</Text>}>
+            {setupSteps && (
+              <SettingsLink title="Get Started" systemImage="checklist" onPress={() => router.push('/settings/get-started')} />
+            )}
+            {admin && (
+              <SettingsLink title="General" systemImage="gearshape" onPress={() => router.push('/settings/general')} />
+            )}
+            <SettingsLink title="Aircraft" systemImage="airplane" onPress={() => router.push('/settings/aircraft')} />
+            <SettingsLink title="Pilots" systemImage="person.2" onPress={() => router.push('/settings/pilots')} />
+            <SettingsLink title="Trackers" systemImage="antenna.radiowaves.left.and.right" onPress={() => router.push('/settings/trackers')} />
+            {admin && (
+              <SettingsLink title="Users" systemImage="person.3" onPress={() => router.push('/settings/users')} />
+            )}
+            {admin && (
+              <SettingsLink title="Duty Limits" systemImage="scalemass" onPress={() => router.push('/settings/duty-limits')} />
+            )}
+            {admin && (
+              <SettingsLink title="Notifications" systemImage="bell" onPress={() => router.push('/settings/notifications')} />
+            )}
+            {admin && (
+              <SettingsLink title="Map Content" systemImage="map" onPress={() => router.push('/settings/map-content')} />
+            )}
+            <SettingsLink title="Export Flights" systemImage="square.and.arrow.up" onPress={() => router.push('/settings/export-flights')} />
+            {/* The web's own analytics page, not one of its settings pages: after them. */}
+            <SettingsLink title="Analytics" systemImage="chart.bar.xaxis" onPress={() => router.push('/settings/analytics')} />
+          </Section>
+        )}
       </Form>
     </Host>
   );
