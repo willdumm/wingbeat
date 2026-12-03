@@ -79,12 +79,30 @@ test('a row’s VoiceOver label: its text in order, corrections and a flight in 
     .toBe('08:00 AKDT, corrected time, Kodiak → Larsen Bay, corrected route, manual, N123AB · Jane Pilot, Part 91, in progress');
 });
 
-test('a day’s row times, worked out from its offset, match core’s, on a DST change day too', () => {
-  const MAR8 = Date.UTC(2026, 2, 8, 9) / 1000; // Anchorage's midnight on its spring-forward day
-  const starts = [MAR8 - 3600, MAR8 + 3600, MAR8 + 4 * 3600, JUL1_0800, JUL1_0800 + 3 * 3600 + 59, Date.UTC(2026, 0, 5, 23, 30) / 1000];
-  const fs = starts.map((start_time, i) => flight({ id: i + 1, start_time })).sort((a, b) => a.start_time - b.start_time);
-  const times = flightDays(TZ, fs, roster).flatMap((d) => d.rows().map((r) => [r.id, r.time]));
-  expect(times).toEqual(fs.slice().reverse().map((f) => [f.id, fmtTzTime(TZ, f.start_time)]));
+test('a day’s row times, worked out from its offset, match core’s: DST change days, other zones', () => {
+  const MAR8 = Date.UTC(2026, 2, 8, 9) / 1000; // Anchorage's midnight on its spring-forward day (02:00)
+  const rowTimes = (tz: string, starts: number[]) => {
+    const fs = starts.map((start_time, i) => flight({ id: i + 1, start_time })).sort((a, b) => a.start_time - b.start_time);
+    expect(flightDays(tz, fs, roster).flatMap((d) => d.rows().map((r) => [r.id, r.time])))
+      .toEqual(fs.slice().reverse().map((f) => [f.id, fmtTzTime(tz, f.start_time)]));
+  };
+  // Mar 8's newest flight after the change (the Intl fallback), then before it (its offset).
+  rowTimes(TZ, [MAR8 - 3600, MAR8 + 3600, MAR8 + 4 * 3600, JUL1_0800, JUL1_0800 + 3 * 3600 + 59, Date.UTC(2026, 0, 5, 23, 30) / 1000]);
+  rowTimes(TZ, [MAR8 + 60, MAR8 + 3600]);
+  rowTimes('Asia/Kolkata', [JUL1_0800, JUL1_0800 + 1800]);
+  rowTimes('Asia/Kathmandu', [JUL1_0800, JUL1_0800 + 1800]);
+});
+
+test('a day without a DST change formats its rows with one Intl call, not two a flight', () => {
+  const fs = [0, 1, 2, 3, 4].map((h) => flight({ id: h + 1, start_time: JUL1_0800 + h * 3600 }));
+  const [day] = flightDays(TZ, fs, roster);
+  const spy = jest.spyOn(Intl.DateTimeFormat.prototype, 'formatToParts');
+  try {
+    day.rows();
+    expect(spy).toHaveBeenCalledTimes(1);
+  } finally {
+    spy.mockRestore();
+  }
 });
 
 test('sections: months with their days and the open days’ flights; a closed month has none; filtered, everything is open', () => {

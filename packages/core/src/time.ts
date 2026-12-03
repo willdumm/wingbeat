@@ -92,6 +92,16 @@ export function fmtTzTime(tz: string, unix: number): string {
   return unixToTzTime(tz, unix) + ' ' + tzAbbrev(tz, unix);
 }
 
+/**
+ * fmtTzTime's "14:05 AKDT" without Intl, for an instant whose UTC offset (seconds) and zone
+ * abbreviation are already known: a list formats a day's flights from its offset.
+ */
+export function fmtTimeAtOffset(unix: number, offset: number, abbrev: string): string {
+  const secs = (((unix + offset) % 86400) + 86400) % 86400;
+  const pad = (n: number) => String(Math.floor(n)).padStart(2, '0');
+  return pad(secs / 3600) + ':' + pad((secs % 3600) / 60) + ' ' + abbrev;
+}
+
 /** "Oct 3, 14:05:09 AKDT": a track point's time, to the second (the map's tooltips). */
 export function fmtTzPointTime(tz: string, unix: number): string {
   const p = tzParts(tz, unix);

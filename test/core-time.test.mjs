@@ -60,6 +60,8 @@ describe('core time', () => {
     assert.equal(time.tzAbbrev(TZ, utc('2026-01-15T23:05:00Z')), 'AKST');
     assert.equal(time.fmtTzTime(TZ, utc('2026-07-15T22:05:00Z')), '14:05 AKDT');
     assert.equal(time.fmtTzTime(TZ, utc('2026-01-15T23:05:00Z')), '14:05 AKST');
+    assert.equal(time.fmtTimeAtOffset(utc('2026-07-15T22:05:00Z'), -8 * 3600, 'AKDT'), '14:05 AKDT');
+    assert.equal(time.fmtTimeAtOffset(utc('2026-07-15T22:05:00Z'), 5.5 * 3600, 'GMT+5:30'), '03:35 GMT+5:30');
     // Either side of the fall-back overlap: the same wall time, two zones.
     assert.equal(time.fmtTzTime(TZ, utc('2026-11-01T09:30:00Z')), '01:30 AKDT');
     assert.equal(time.fmtTzTime(TZ, utc('2026-11-01T10:30:00Z')), '01:30 AKST');

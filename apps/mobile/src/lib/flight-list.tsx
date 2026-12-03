@@ -150,12 +150,12 @@ function MonthHeading({ title, summary, open, filtered, onToggle }: { title: str
   const t = useTokens();
   return (
     // While filtered everything is open, so a heading doesn't toggle (as the web's).
-    <Pressable onPress={onToggle} disabled={filtered}
+    <Pressable onPress={filtered ? undefined : onToggle}
       accessibilityRole={filtered ? 'header' : 'button'} accessibilityLabel={title + ', ' + summary} accessibilityState={filtered ? undefined : { expanded: open }}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']),
         paddingTop: px(t['space-5']), paddingBottom: px(t['space-3']), paddingHorizontal: px(t['space-4']),
-        backgroundColor: pressed ? t['surface-hover'] : t['surface-1'],
+        backgroundColor: pressed && !filtered ? t['surface-hover'] : t['surface-1'],
         borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t['border'],
       })}>
       {!filtered && <Chevron open={open} size={14} color={t['accent']} />}
@@ -177,9 +177,9 @@ function DayHeading({ day, open, first, filtered, onToggle, onMap }: { day: Flig
       paddingVertical: px(t['space-2']), paddingHorizontal: px(t['space-4']),
       borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t['border'],
     }}>
-      <Pressable onPress={onToggle} disabled={filtered} hitSlop={8}
+      <Pressable onPress={filtered ? undefined : onToggle} hitSlop={8}
         accessibilityRole={filtered ? 'header' : 'button'} accessibilityLabel={day.title + ', ' + count} accessibilityState={filtered ? undefined : { expanded: open }}
-        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']), opacity: pressed ? 0.5 : 1 })}>
+        style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']), opacity: pressed && !filtered ? 0.5 : 1 })}>
         {!filtered && <Chevron open={open} size={11} color={t['text-secondary']} />}
         <Text style={{ fontSize: 15, fontWeight: '600', color: t['text-primary'] }}>{day.title}</Text>
         <Text style={{ fontSize: 15, color: t['text-muted'] }}>{count}</Text>

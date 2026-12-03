@@ -19,7 +19,7 @@ import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbe
 import type { FilterState } from '@wingbeat/core/filters';
 import { isDayOpen, isMonthOpen, monthKeyOf, monthSummary, monthTitle, type ListOpenState } from '@wingbeat/core/flight-list';
 import { aircraftLabel } from '@wingbeat/core/format';
-import { fmtTzTime, tzAbbrev, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
+import { fmtTimeAtOffset, fmtTzTime, tzAbbrev, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */
 export type Flight = EffectiveFlight & {
@@ -226,15 +226,13 @@ function operatorDay(tz: string, unix: number): OperatorDay {
  */
 function newDay(tz: string, roster: Roster, { dayKey, offset }: OperatorDay): FlightDay {
   let rows: FlightRow[] | null = null;
-  const timeOf = (abbrev: string) => (f: Flight) =>
-    new Date((f.start_time + offset!) * 1000).toISOString().slice(11, 16) + ' ' + abbrev;
+  const row = (f: Flight) => flightRow(tz, f, roster);
+  const rowAt = (offset: number, abbrev: string) => (f: Flight) => flightRow(tz, f, roster, fmtTimeAtOffset(f.start_time, offset, abbrev));
   const day: FlightDay = {
     dayKey, title: tzLongDateLabel(dayKey), flights: [], mappable: false,
-    rows: () => {
-      if (rows) return rows;
-      const time = offset == null || !day.flights.length ? null : timeOf(tzAbbrev(tz, day.flights[0].start_time));
-      return (rows = day.flights.map((f) => flightRow(tz, f, roster, time ? time(f) : undefined)));
-    },
+    rows: () => (rows ??= day.flights.map(
+      offset == null || !day.flights.length ? row : rowAt(offset, tzAbbrev(tz, day.flights[0].start_time)),
+    )),
   };
   return day;
 }
