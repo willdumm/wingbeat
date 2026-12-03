@@ -76,15 +76,17 @@ Settings → Push Notifications chooses what this phone is notified about:
 - **Alerts:** such as an unassigned flight after it lands, maintenance coming
   due, or a pilot near a duty limit. Alerts are checked hourly, and you're
   notified once when each one first appears (a maintenance item again when it
-  goes overdue). Alerts already open when you turn this on aren't pushed: the
-  bell in Flights lists them.
+  goes overdue). Alerts already open at the first hourly check after you turn
+  this on aren't pushed: the bell in Flights lists them.
 
 Which events you get is set for each phone and each user, so any user can turn
-them on for themselves without an Admin. You can also mark Takeoff, Landing
-and Signal Gap **Time Sensitive**, so they get through Focus modes; that
-choice applies to this iPhone, for every account signed in on it. Tapping a takeoff,
+them on for themselves without an Admin. Signal Gap is **Time Sensitive** by
+default, so it gets through Focus modes. You can mark Takeoff and Landing
+Time Sensitive too, or turn it off for Signal Gap; that choice applies to this
+iPhone, for every account signed in on it. Tapping a takeoff,
 landing or signal-gap notification shows that tracker on the Live map, and
-tapping an alert opens the alerts.
+tapping an alert opens the alerts. A tracker's notifications also have **View
+on Map** and **Open MapShare** actions, when the tracker has a MapShare page.
 
 ## On this phone
 
@@ -92,9 +94,9 @@ Some settings are kept on the phone rather than in your account:
 
 - **Appearance:** light, dark or system theme, whether the Duty tab is shown,
   and color adjustments for each basemap.
-- **Storage:** flights are kept on the phone, so they open quickly and stay
-  readable without a connection. **Clear Flight Cache** removes them and
-  downloads them again.
+- **Storage:** flights are kept on the phone, so they open quickly and the list
+  stays up to date without downloading everything again. **Clear Flight
+  Cache** removes them and downloads them again.
 
 ## Deleting your account
 

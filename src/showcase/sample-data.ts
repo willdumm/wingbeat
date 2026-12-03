@@ -18,7 +18,7 @@
  */
 import { computeLiveLabel } from '../geocoding';
 import { haversineKm } from '@wingbeat/core/regions';
-import { eventTitle, eventMessage, NotificationEvent } from '../notifications';
+import { appPushText, NotificationEvent } from '../notifications';
 import { formatLocalDateTime } from '../shared/format';
 import { cruiseAltitudeM, mulberry32, synthesizeTrack, TERRAIN_CLEARANCE_M, TrackFix, TrackTerrain } from './tracks';
 
@@ -335,18 +335,17 @@ export function buildSampleData(namedPoints: GeoCollection, regions: GeoCollecti
   });
   for (const lv of live) lv.id = nextId++;
 
-  // Newest first, as they'd stack up on a phone. The text is the iPhone app's pushes'
-  // (`sendEventPushes` in notifications.ts: no links, since a push opens the app). The time in
-  // each message depends on the visitor's clock, so it's formatted at a fixed moment here and
-  // swapped for a token.
+  // Newest first, as they'd stack up on a phone, with the text the iPhone app's pushes carry
+  // (`appPushText`). The time in each message depends on the visitor's clock, so it's
+  // formatted at a fixed moment here and swapped for a token.
   const refTime = 1_750_000_000;
   const refTimeText = formatLocalDateTime(refTime, 'America/Anchorage');
   const notifications = events
     .sort((a, b) => b.time - a.time)
     .map((e): SampleNotification => {
-      const message = eventMessage({ ...e, time: refTime }, 'America/Anchorage', { links: false });
+      const { title, body: message } = appPushText({ ...e, time: refTime }, 'America/Anchorage');
       if (!message.includes(refTimeText)) throw new Error('showcase sample data: notification message has no time to replace');
-      return { title: eventTitle(e), message: message.replace(refTimeText, NOTIFICATION_TIME_TOKEN), agoSec: nowSec - e.time };
+      return { title, message: message.replace(refTimeText, NOTIFICATION_TIME_TOKEN), agoSec: nowSec - e.time };
     });
 
   return {

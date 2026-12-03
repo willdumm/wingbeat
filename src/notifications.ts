@@ -137,6 +137,15 @@ export async function dispatchNotifications(tenant: Tenant, events: Notification
   for (const o of outcomes) if (o.status === 'rejected') console.error('Notification delivery failed:', String(o.reason));
 }
 
+/**
+ * An app push's title and text: the event's, without links (a push opens the app, and its
+ * View on Map / Open MapShare actions stand in for them). The showcase's phone mockup uses
+ * it too, so the docs site shows what a phone receives.
+ */
+export function appPushText(event: NotificationEvent, timezone: string): { title: string; body: string } {
+  return { title: eventTitle(event), body: eventMessage(event, timezone, { links: false }) };
+}
+
 async function sendEventPushes(tenant: Tenant, events: NotificationEvent[], getTimezone: () => Promise<string>): Promise<void> {
   if (!tenant.expoAccessToken) return;
   const timezone = await getTimezone();
@@ -145,8 +154,7 @@ async function sendEventPushes(tenant: Tenant, events: NotificationEvent[], getT
     const key = subscriptionKey(event.type);
     const devices = await subscribedDevices(tenant, key, event.tracker_id);
     const push = {
-      title: eventTitle(event),
-      body: eventMessage(event, timezone, { links: false }),
+      ...appPushText(event, timezone),
       // host: which of the app's accounts it's for; mapshare_url, for Open MapShare.
       data: {
         type: event.type, tracker_id: event.tracker_id, host: tenant.host,
