@@ -88,7 +88,7 @@ Basemaps, overlays, regions and named points, on one page.
 #### Basemaps
 
 Add, edit, show or hide, reorder or delete the map's basemaps, for everyone. A
-raster basemap needs a `{z}/{x}/{y}` tile URL; a vector one (mobile app only) an
+raster basemap needs a `{z}/{x}/{y}` tile URL; a vector one ([iPhone app](../../features/iphone-app) only) an
 `https` URL of a `.pmtiles` archive. Hidden basemaps stay configured. The map
 always keeps at least one shown raster basemap. Add only sources you're entitled
 to use: each provider sets its own terms for tiles and for credit.

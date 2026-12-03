@@ -1,13 +1,12 @@
 ---
 title: Notifications
-description: "Get notified by webhook or Pushover when a tracker takes off, lands, or loses signal in flight."
+description: "Get notified on your iPhone, by webhook, or by Pushover when a tracker takes off, lands, or loses signal in flight."
 weight: 6
 ---
 
 # Notifications
 
-Admins can register notification targets (Settings → Notifications) to get
-notified when a tracker:
+Wingbeat can notify you when a tracker:
 
 - **takes off** — velocity crosses above the flight-speed threshold (~20 kt)
 - **lands** — velocity drops back below it
@@ -21,10 +20,30 @@ notified when a tracker:
   arrive later and continue the same flight, they send "signal restored" rather
   than a new takeoff.
 
-Both target types below share the same detection pipeline and message
-formatting, and can be freely mixed.
+## On your iPhone (recommended)
 
-## Webhook
+The easiest way to get notifications is the
+[Wingbeat iPhone app](../iphone-app). Each user turns on the notifications
+they want, for themselves, in the app's Settings → Push Notifications: takeoff,
+landing and signal gap for all trackers or for each tracker, plus alerts
+(unassigned flights, maintenance due, maintenance records needed, pilots near a
+duty limit). Nothing needs setting up by an Admin, and no other app or account
+is needed. See [Push notifications](../iphone-app#push-notifications). An
+Android app is on the way.
+
+The app works with instances hosted by Dumm Software LLC. On a self-hosted
+instance, use a webhook or Pushover target below.
+
+## Notification targets
+
+Admins can also register notification targets (Settings → Notifications), for
+people without the app or to feed other systems. Both target types below share
+the same detection pipeline as the app's notifications, and can be freely
+mixed. Their messages also carry MapShare and tracker links. The app's
+notifications leave those out of the text; when the tracker has a MapShare
+page, they have View on Map and Open MapShare actions instead.
+
+### Webhook
 
 A generic JSON POST to any URL. Services that accept a plain JSON POST (e.g.
 [ntfy](https://ntfy.sh)) work directly; others need a small relay. Example
@@ -45,7 +64,7 @@ body:
 
 `gap`, `gap_resolved` and `gap_timeout` events additionally include `gap_minutes`.
 
-## Pushover
+### Pushover
 
 Delivered natively via [Pushover](https://pushover.net)'s API. Setup is two
 steps:
@@ -56,7 +75,7 @@ steps:
 2. Add a target for each recipient, using *their own* Pushover user key (from
    their pushover.net dashboard) — not the token.
 
-## Per-target event selection
+### Per-target event selection
 
 Each target (webhook or Pushover) can be limited to a subset of events —
 takeoff, landing, signal gap — and toggled active/inactive without deleting

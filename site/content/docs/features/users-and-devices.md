@@ -36,7 +36,7 @@ emails it a link and a 6-digit code, both good once for 15 minutes:
 The sign-in page answers the same way whether or not the address has an account. Five
 wrong codes use the code up; ask for a new one.
 
-The Wingbeat app signs in the same way through **Sign in with Browser**: the browser page
+The [iPhone app](../iphone-app) signs in the same way through **Sign in with Browser**: the browser page
 it opens offers the email sign-in, then connects the app.
 
 Email features appear only on instances that send email (see the README's setup, for
@@ -56,7 +56,7 @@ self-hosted instances).
 ## Users who are pilots
 
 An admin can link a user to the pilot they are (Settings → Users → a user's ⋯ menu →
-**Designate pilot**). Each pilot links to one user at most. The Wingbeat app shows a
+**Designate pilot**). Each pilot links to one user at most. The iPhone app shows a
 linked user their own duty log first.
 
 ## Your devices

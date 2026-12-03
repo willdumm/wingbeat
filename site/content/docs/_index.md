@@ -28,7 +28,8 @@ tracker permanently bolted to one plane.
 ## Sections
 
 - **[Features](features/)** — what each part of the dashboard and analytics
-  pages does.
+  pages does, and the [iPhone app](features/iphone-app/): Wingbeat on your
+  phone, and the easiest way to get notifications.
 - **[Settings](settings/)** — every setting, split into what any signed-in
   user can change and what's admin-only.
 - **[Self-hosting](self-hosting/)** — deployment (stub).
