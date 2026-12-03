@@ -31,18 +31,20 @@ const HERO_IMAGE = { large: 'showcase/hero-2000.jpg', small: 'showcase/hero-1200
 const HEADER_LOGO_SIZE = 'clamp(18px, calc((100vw - 84px) / 10.6), 32px)';
 
 /**
- * A phone lock screen with the newest few sample notifications. Titles and messages are
- * the app's own formatting (sample-data.ts); showcase.js fills in the times, which
- * depend on the visitor's clock (`data-notif-ago` seconds before now).
+ * A phone lock screen with the newest few sample notifications, as the iPhone app's pushes
+ * (its mark and name). Titles and messages are the app's own formatting (sample-data.ts);
+ * showcase.js fills in the times, which depend on the visitor's clock (`data-notif-ago`
+ * seconds before now).
  */
-function phoneMockup(notifications: SampleNotification[]): string {
+function phoneMockup(appName: string, notifications: SampleNotification[]): string {
+  const mark = logoLockupMarkup(appName, { size: 16, showWordmark: false, tone: 'mono' });
   const items = notifications.slice(0, 4).map((n) => {
     const [before, after] = n.message.split(NOTIFICATION_TIME_TOKEN).map(escapeHtml);
     return /* html */ `
           <li class="sc-notif">
-            <span class="sc-notif-icon">${icon('bell', { size: 16 })}</span>
+            <span class="sc-notif-icon">${mark}</span>
             <div class="sc-notif-body">
-              <div class="sc-notif-head"><span>Pushover</span><span data-notif-ago="${n.agoSec}" data-notif-format="relative"></span></div>
+              <div class="sc-notif-head"><span>${escapeHtml(appName)}</span><span data-notif-ago="${n.agoSec}" data-notif-format="relative"></span></div>
               <p class="sc-notif-title">${escapeHtml(n.title)}</p>
               <p class="sc-notif-msg">${before}<span data-notif-ago="${n.agoSec}"></span>${after ?? ''}</p>
             </div>
@@ -558,6 +560,6 @@ export function showcasePageData(appName: string, scriptSrc: string, notificatio
       footer: logoLockupMarkup(`${appName} Flight Tracker`, { size: 20 }),
     },
     menuButton: menuButtonMarkup(),
-    phone: phoneMockup(notifications),
+    phone: phoneMockup(appName, notifications),
   };
 }

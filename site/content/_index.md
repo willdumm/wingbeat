@@ -30,6 +30,7 @@ hostedPerks:
 
 footerLinks:
   - { label: Docs, href: docs/ }
+  - { label: iPhone app, href: docs/features/iphone-app/ }
   - { label: Self-hosting, href: docs/self-hosting/ }
   - { label: Map tools, href: docs/features/map-tools/ }
   - { label: Privacy, href: "https://dummthings.dev/privacy#wingbeat" }
@@ -62,15 +63,17 @@ Flight start and endpoints are detected based on tracker speed. Aircraft positio
 
 {{< feature id="notifications" layout="split" overline="Notifications"
     title="Get a notification when an aircraft takes off or lands."
-    link="docs/features/notifications/" linkLabel="Set up notifications" >}}
-Wingbeat sends notifications to your phone through the Pushover app.
+    link="docs/features/iphone-app/" linkLabel="Get the iPhone app" >}}
+The Wingbeat iPhone app sends notifications straight to your phone. An Android app is on the way.
 
 {{< facts >}}
 - **Takeoffs and landings** Get notified when and where flights begin or end.
 - **Lost signal** If an aircraft in flight stops sending GPS locations,
   you get alerts until the next position is received.
 - **Customizable by recipient** Each user chooses which
-  notifications they receive, through their own Pushover account.
+  aircraft and events they're notified about, in the app.
+- **Alerts** Hear about unassigned flights, maintenance coming due, and pilots
+  near a duty limit.
 {{< /facts >}}
 
 {{< demo name="notifications" caption="Notifications from today's flights" >}}
