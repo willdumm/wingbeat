@@ -1,3 +1,7 @@
+/**
+ * The trailing chevron of a SwiftUI row that opens a page (Settings' rows, the alerts list, Get
+ * Started). SwiftUI, so iOS only.
+ */
 import { Image } from '@expo/ui/swift-ui';
 import { FOOTNOTE_SEMIBOLD, TERTIARY } from './text-styles';
 

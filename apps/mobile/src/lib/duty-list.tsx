@@ -10,11 +10,11 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, SectionList, Text, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 import { DUTY_TOTALS_FOOTNOTE } from '@wingbeat/core/duty';
 import type { DutyItem, DutyMeter, DutyMonthView } from './duty';
 import { FlightRowView } from './flight-list';
 import { SFIcon } from './map-tools';
+import { WarningTriangle } from './svg-icons';
 import { px, useTokens } from './theme';
 
 function MonthBar({ title, total, onPrev, onNext }: { title: string; total: string | null; onPrev: () => void; onNext: (() => void) | null }) {
@@ -94,30 +94,16 @@ function Meter({ meter }: { meter: DutyMeter }) {
   );
 }
 
-/**
- * A warning row's filled triangle, drawn as SVG rather than an SFIcon: the rows are in a long
- * list (docs/mobile-design-principles.md, 6). The exclamation mark is cut out in the row's color.
- */
-function WarningTriangle({ color, cutout }: { color: string; cutout: string }) {
-  return (
-    <Svg width={14} height={14} viewBox="0 0 14 14" style={{ marginTop: 1 }}>
-      <Path d="M7 1.2 L13.2 12.4 H0.8 Z" fill={color} stroke={color} strokeWidth={1} strokeLinejoin="round" />
-      <Path d="M7 5 V8.4" stroke={cutout} strokeWidth={1.6} strokeLinecap="round" />
-      <Path d="M7 10.6 V10.65" stroke={cutout} strokeWidth={1.7} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
 function Item({ item, onSelect }: { item: DutyItem; onSelect: (id: number) => void }) {
   const t = useTokens();
   if (item.kind === 'flight') return <FlightRowView row={item.row} onPress={() => onSelect(item.row.id)} />;
   const warning = item.kind === 'warning';
   return (
-    <View style={{
+    <View accessible accessibilityLabel={warning ? 'Warning: ' + item.text : item.text} style={{
       flexDirection: 'row', gap: 6, paddingVertical: px(t['space-2']), paddingHorizontal: px(t['space-4']),
       backgroundColor: warning ? t['danger-surface'] : t['surface-1'], borderBottomWidth: 1, borderBottomColor: t['border-subtle'],
     }}>
-      {!!warning && <WarningTriangle color={t['danger-fg']} cutout={t['danger-surface']} />}
+      {!!warning && <WarningTriangle color={t['danger-fg']} />}
       <Text style={{ flex: 1, fontSize: 13, color: warning ? t['danger-fg'] : t['text-secondary'] }}>{item.text}</Text>
     </View>
   );

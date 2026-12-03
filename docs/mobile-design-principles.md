@@ -195,10 +195,10 @@ in a second layout pass (`SFIcon` now has a fixed square host).
 When a list (or anything repeated many times: rows, headings, cells, markers) needs an icon:
 
 - **Draw it with `react-native-svg`** (an `Svg` with a `Path` or `Circle`), as the flight
-  list's `Chevron` and `CheckCircle` (`flight-list.tsx`) and the duty log's warning triangle
-  (`duty-list.tsx`) do. Those are plain native views,
-  cheap to mount, recycled with the list, and the same on Android. For an SF Symbol's look,
-  copy its shape as a path; colors come from `useTokens()`.
+  list's `Chevron` and `CheckCircle` and the duty log's `WarningTriangle` do: they're in
+  `svg-icons.tsx`, where a new one goes too. Those are plain native views, cheap to mount,
+  recycled with the list, and the same on Android. For an SF Symbol's look, copy its shape
+  as a path; colors come from `useTokens()`.
 - **Or one `Host` for the whole list**, not one per row: a SwiftUI `List`/`Form` whose rows
   use `Label(systemImage:)` or `Image`, as Settings does. Only for a short list (tens of rows):
   `@expo/ui` mounts every child it's given, with no windowing.

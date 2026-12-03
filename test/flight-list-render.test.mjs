@@ -75,16 +75,18 @@ const flight = (date) => ({ id: nextId++, start_time: noon(date), end_time: noon
 // Newest first, as the list gets them.
 const FLIGHTS = ['2026-07-03', '2026-07-02', '2026-07-01', '2026-06-30', '2026-06-01', '2026-05-15'].map(flight);
 
-function render(filtered, open = NOTHING_OPEN) {
+function render(filtered, { open = NOTHING_OPEN, flights = FLIGHTS } = {}) {
+  observers.length = 0;
   const list = new El('div');
   let state = open;
   let sets = 0;
-  appendFlightMonths(list, FLIGHTS, {
+  const mapped = [];
+  appendFlightMonths(list, flights, {
     filtered,
     getOpen: () => state,
     setOpen: (s) => { state = s; sets++; },
     buildItem: (f) => { const el = new El('div'); el.dataset.id = f.id; return el; },
-    onMapAll: () => {},
+    onMapAll: (group, chrono) => mapped.push([group.dayKey, chrono.map((f) => f.id)]),
   });
   // list's children pair up: a month's heading, then its body (day headings and day bodies).
   const months = [];
@@ -93,11 +95,11 @@ function render(filtered, open = NOTHING_OPEN) {
     const days = [];
     for (let j = 0; j < body.children.length; j += 2) {
       const [dh, db] = body.children.slice(j, j + 2);
-      days.push({ heading: dh, key: dh.dataset.dayKey, open: db.style.display !== 'none', rows: db.children.length });
+      days.push({ heading: dh, key: dh.dataset.dayKey, open: db.style.display !== 'none', rows: db.children.length, ids: db.children.map((r) => r.dataset.id) });
     }
     months.push({ heading, body, key: heading.dataset.monthKey, open: body.style.display !== 'none', days });
   }
-  return { months, state: () => state, sets: () => sets };
+  return { months, mapped, state: () => state, sets: () => sets };
 }
 
 const chevronOf = (heading) => heading.children.find((c) => c.className === 'chevron');
@@ -122,6 +124,22 @@ describe('appendFlightMonths', () => {
     assert.equal(chevronOf(months[1].heading).getAttribute('aria-expanded'), 'true');
     months[0].days[0].heading.click();
     assert.ok(!state().days.has('2026-07-03'));
+    assert.equal(chevronOf(months[0].days[0].heading).getAttribute('aria-expanded'), 'false');
+  });
+
+  test('"Map all" maps a day’s flights oldest first', () => {
+    const [a, b] = [flight('2026-07-03'), flight('2026-07-03')];
+    b.start_time -= 3600;
+    const { months, mapped } = render(false, { flights: [a, b] });
+    months[0].days[0].heading.children.find((c) => c.className.includes('day-view-btn')).click();
+    assert.deepEqual(JSON.parse(JSON.stringify(mapped)), [['2026-07-03', [b.id, a.id]]], 'compared as plain arrays: chrono is the vm realm’s');
+  });
+
+  test('flights out of order still make one day a date', () => {
+    const [a, b, c] = [flight('2026-07-03'), flight('2026-07-02'), flight('2026-07-03')];
+    c.start_time -= 3600;
+    const { months } = render(false, { flights: [a, b, c] });
+    assert.deepEqual(months[0].days.map((d) => [d.key, d.ids]), [['2026-07-03', [a.id, c.id]], ['2026-07-02', [b.id]]]);
   });
 
   test('filtered: everything open, headings without a chevron or a tap, and nothing counted as shown', () => {
@@ -130,5 +148,11 @@ describe('appendFlightMonths', () => {
     const headings = months.flatMap((m) => [m.heading, ...m.days.map((d) => d.heading)]);
     assert.ok(headings.every((h) => h.dataset.static === 'true' && !chevronOf(h) && !h.listeners.click));
     assert.equal(sets(), 0);
+  });
+
+  test('once the filter is cleared, the newest three days open as the first time', () => {
+    let { state } = render(true);
+    ({ state } = render(false, { open: state() }));
+    assert.deepEqual([...state().days].sort(), ['2026-07-01', '2026-07-02', '2026-07-03']);
   });
 });

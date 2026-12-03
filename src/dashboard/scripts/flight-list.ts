@@ -14,17 +14,18 @@ export function dashboardScriptsFlightListRender(): string {
     const FLIGHT_LIST_CHEVRON_HTML = ${JSON.stringify(chevronIconHtml)};
     const FLIGHT_LIST_EDIT_HTML = ${JSON.stringify(icon('pencil', { size: 14 }))};
 
-    // Groups flights (already sorted) into [{ label, dayKey, flights }] by local day.
+    // Groups flights (newest first, as the store gives them; sorted here if not) into
+    // [{ label, dayKey, flights }] by operator day, so a date is always one day.
     function groupFlightsByDay(flights) {
+      const sorted = flights.every((f, i) => i === 0 || flights[i - 1].start_time >= f.start_time)
+        ? flights : [...flights].sort((a, b) => b.start_time - a.start_time);
       const dayGroups = [];
-      let lastDayKey = null;
       let currentGroup = null;
-      for (const f of flights) {
+      for (const f of sorted) {
         const dk = dayKey(f.start_time);
-        if (dk !== lastDayKey) {
+        if (!currentGroup || currentGroup.dayKey !== dk) {
           currentGroup = { label: fmtDay(f.start_time), dayKey: dk, flights: [] };
           dayGroups.push(currentGroup);
-          lastDayKey = dk;
         }
         currentGroup.flights.push(f);
       }

@@ -368,12 +368,10 @@ export function dashboardStyles(): string {
       transition: background var(--duration-fast);
     }
 
-    .flight-month-heading:hover { background: var(--surface-hover); }
+    .flight-month-heading:not([data-static]):hover { background: var(--surface-hover); }
 
     /* While the list is filtered, every heading is open and doesn't toggle. */
     .flight-month-heading[data-static], .flight-day-heading[data-static] { cursor: default; }
-    .flight-month-heading[data-static]:hover { background: var(--surface-1); }
-    .flight-day-heading[data-static]:hover { background: var(--surface-0); }
 
     .month-label { flex: 1; }
 
@@ -400,7 +398,7 @@ export function dashboardStyles(): string {
       transition: background var(--duration-fast);
     }
 
-    .flight-day-heading:hover { background: var(--surface-hover); }
+    .flight-day-heading:not([data-static]):hover { background: var(--surface-hover); }
 
     /* .chevron styling comes from sharedButtonStyles() */
 

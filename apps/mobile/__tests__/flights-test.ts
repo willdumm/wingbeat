@@ -1,7 +1,8 @@
 import { NOTHING_OPEN, withDayOpen, withDaysShown } from '@wingbeat/core/flight-list';
+import { fmtTzTime } from '@wingbeat/core/time';
 import type { FlightCorrection, FlightEdit } from '@wingbeat/core/flight-edits';
 import {
-  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightMonths, flightRow, flightSections, flightTrack,
+  assignmentChoices, assignmentRequest, filterChoices, flightDays, flightDetail, flightMonths, flightRow, flightRowLabel, flightSections, flightTrack,
   customDateRange, presetDateRange, toggled, type Flight,
 } from '@/lib/flights';
 
@@ -69,6 +70,21 @@ test('days split at the operator midnight, on a DST change too, and unsorted fli
     ['2026-03-08', [3, 1]],
     ['2026-03-07', [2]],
   ]);
+});
+
+test('a row’s VoiceOver label: its text in order, corrections and a flight in progress said', () => {
+  const row = flightRow(TZ, flight({}), roster);
+  expect(flightRowLabel(row)).toBe('08:00 AKDT, Kodiak → Larsen Bay, N123AB · Jane Pilot, 1.2 hr');
+  expect(flightRowLabel({ ...row, timesEdited: true, routeEdited: true, manual: true, duration: null, remarks: ['Part 91'] }))
+    .toBe('08:00 AKDT, corrected time, Kodiak → Larsen Bay, corrected route, manual, N123AB · Jane Pilot, Part 91, in progress');
+});
+
+test('a day’s row times, worked out from its offset, match core’s, on a DST change day too', () => {
+  const MAR8 = Date.UTC(2026, 2, 8, 9) / 1000; // Anchorage's midnight on its spring-forward day
+  const starts = [MAR8 - 3600, MAR8 + 3600, MAR8 + 4 * 3600, JUL1_0800, JUL1_0800 + 3 * 3600 + 59, Date.UTC(2026, 0, 5, 23, 30) / 1000];
+  const fs = starts.map((start_time, i) => flight({ id: i + 1, start_time })).sort((a, b) => a.start_time - b.start_time);
+  const times = flightDays(TZ, fs, roster).flatMap((d) => d.rows().map((r) => [r.id, r.time]));
+  expect(times).toEqual(fs.slice().reverse().map((f) => [f.id, fmtTzTime(TZ, f.start_time)]));
 });
 
 test('sections: months with their days and the open days’ flights; a closed month has none; filtered, everything is open', () => {

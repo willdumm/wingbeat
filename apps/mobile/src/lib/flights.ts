@@ -19,7 +19,7 @@ import { flightTrackFeatures, lngLat, lngLatBounds, pointFeature } from '@wingbe
 import type { FilterState } from '@wingbeat/core/filters';
 import { isDayOpen, isMonthOpen, monthKeyOf, monthSummary, monthTitle, type ListOpenState } from '@wingbeat/core/flight-list';
 import { aircraftLabel } from '@wingbeat/core/format';
-import { fmtTzTime, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
+import { fmtTzTime, tzAbbrev, tzAddDays, tzDayStartUnix, tzLongDateLabel, tzOffsetAt, unixToTzDateStr } from '@wingbeat/core/time';
 
 /** An effective flight with the fields the flight store's records carry. */
 export type Flight = EffectiveFlight & {
@@ -139,11 +139,14 @@ function assignment(f: Flight, { hasAircraft, hasPilots }: Roster): string | nul
 /** A flight's length ("1.5 hr"); null while it's in progress. */
 const flightHours = (f: Flight) => (f.end_time ? ((f.end_time - f.start_time) / 3600).toFixed(1) + ' hr' : null);
 
-/** One flight in the list, as the dashboard's buildFlightItem() shows it. */
-export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
+/**
+ * One flight in the list, as the dashboard's buildFlightItem() shows it. time is its "14:05
+ * AKDT" (flightDays passes one worked out without Intl).
+ */
+export function flightRow(tz: string, f: Flight, roster: Roster, time = fmtTzTime(tz, f.start_time)): FlightRow {
   return {
     id: f.id,
-    time: fmtTzTime(tz, f.start_time),
+    time,
     timesEdited: flightFieldEdited(f, 'start_time') || flightFieldEdited(f, 'end_time'),
     duration: flightHours(f),
     route: route(f),
@@ -153,6 +156,17 @@ export function flightRow(tz: string, f: Flight, roster: Roster): FlightRow {
     assignment: assignment(f, roster),
     remarks: flightRemarks(f),
   };
+}
+
+/**
+ * What VoiceOver reads for a row, which is one button: its text in order, with the web's †
+ * marks said as "corrected", and "in progress" for a flight with no end yet.
+ */
+export function flightRowLabel(row: FlightRow): string {
+  return [
+    row.time, row.timesEdited && 'corrected time', row.route, row.routeEdited && 'corrected route',
+    row.manual && 'manual', row.removed && 'removed', row.assignment, ...row.remarks, row.duration ?? 'in progress',
+  ].filter(Boolean).join(', ');
 }
 
 /**
@@ -172,9 +186,9 @@ export function flightDays(tz: string, flights: Flight[], roster: Roster): Fligh
   for (let i = sorted.length - 1; i >= 0; i--) {
     const f = sorted[i];
     if (!day || f.start_time < dayStart) {
-      let dayKey;
-      ({ dayKey, start: dayStart } = operatorDay(tz, f.start_time));
-      days.push(day = newDay(tz, roster, dayKey));
+      const od = operatorDay(tz, f.start_time);
+      dayStart = od.start;
+      days.push(day = newDay(tz, roster, od));
     }
     day.flights.push(f);
     if (f.points?.length) day.mappable = true;
@@ -182,26 +196,45 @@ export function flightDays(tz: string, flights: Flight[], roster: Roster): Fligh
   return days;
 }
 
+/** An operator day's key, its first second, and its UTC offset when no DST change falls in it. */
+interface OperatorDay {
+  dayKey: string;
+  start: number;
+  offset: number | null;
+}
+
 /**
- * The operator day of an instant and its first second, in two Intl calls: the instant's
- * offset gives its local midnight, which is the day's start when the offset there is the
- * same (no DST change between). On a change day, core's tzDayStartUnix works it out.
+ * The operator day of an instant (its day's newest flight, as flightDays asks), in two Intl
+ * calls: the instant's offset gives its local midnight, which is the day's start when the
+ * offset there is the same (no DST change between). On a change day, core's tzDayStartUnix
+ * works it out, and offset is null.
  */
-function operatorDay(tz: string, unix: number): { dayKey: string; start: number } {
+function operatorDay(tz: string, unix: number): OperatorDay {
   const offset = tzOffsetAt(tz, unix);
   const local = unix + offset;
   const dayKey = new Date(local * 1000).toISOString().slice(0, 10);
   const midnight = unix - (((local % 86400) + 86400) % 86400);
-  if (tzOffsetAt(tz, midnight) === offset) return { dayKey, start: midnight };
+  if (tzOffsetAt(tz, midnight) === offset) return { dayKey, start: midnight, offset };
   const [y, m, d] = dayKey.split('-').map(Number);
-  return { dayKey, start: tzDayStartUnix(tz, y, m, d) };
+  return { dayKey, start: tzDayStartUnix(tz, y, m, d), offset: null };
 }
 
-function newDay(tz: string, roster: Roster, dayKey: string): FlightDay {
+/**
+ * A day whose rows are built when first asked for. With the day's offset, a row's time is
+ * worked out from it and the zone abbreviation found once, rather than two Intl calls a
+ * flight: a filtered list opens every day it shows.
+ */
+function newDay(tz: string, roster: Roster, { dayKey, offset }: OperatorDay): FlightDay {
   let rows: FlightRow[] | null = null;
+  const timeOf = (abbrev: string) => (f: Flight) =>
+    new Date((f.start_time + offset!) * 1000).toISOString().slice(11, 16) + ' ' + abbrev;
   const day: FlightDay = {
     dayKey, title: tzLongDateLabel(dayKey), flights: [], mappable: false,
-    rows: () => (rows ??= day.flights.map((f) => flightRow(tz, f, roster))),
+    rows: () => {
+      if (rows) return rows;
+      const time = offset == null || !day.flights.length ? null : timeOf(tzAbbrev(tz, day.flights[0].start_time));
+      return (rows = day.flights.map((f) => flightRow(tz, f, roster, time ? time(f) : undefined)));
+    },
   };
   return day;
 }

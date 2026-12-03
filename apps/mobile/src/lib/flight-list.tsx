@@ -11,14 +11,14 @@
  *
  * React Native, not a SwiftUI List: a long history is thousands of rows, which SectionList
  * mounts a screenful at a time, and nothing in a heading or row is a SwiftUI Host (a Host per
- * heading froze the tab for seconds). Chevrons and check marks are react-native-svg paths.
+ * heading froze the tab for seconds). Chevrons and check marks are react-native-svg paths (svg-icons.tsx).
  */
 import { useMemo, useState, type ReactElement } from 'react';
 import { Pressable, RefreshControl, SectionList, StyleSheet, Text, View } from 'react-native';
-import Svg, { Circle, Path } from 'react-native-svg';
 import { plural } from '@wingbeat/core/format';
 import { NOTHING_OPEN, isDayOpen, isMonthOpen, withDayOpen, withDaysShown, withMonthOpen, type ListOpenState } from '@wingbeat/core/flight-list';
-import { flightMonths, flightSections, type FlightDay, type FlightRow } from './flights';
+import { CheckCircle, Chevron } from './svg-icons';
+import { flightMonths, flightRowLabel, flightSections, type FlightDay, type FlightRow } from './flights';
 import { px, useTokens } from './theme';
 
 const CHIP_TONES = {
@@ -35,29 +35,6 @@ function Chip({ label, tone }: { label: string; tone: keyof typeof CHIP_TONES })
       fontSize: 11, fontWeight: '700', color: t[c.color], backgroundColor: t[c.backgroundColor],
       paddingHorizontal: 6, paddingVertical: 1, borderRadius: px(t['radius-pill']), overflow: 'hidden',
     }}>{label}</Text>
-  );
-}
-
-/** A disclosure chevron, pointing right when closed and down when open. */
-function Chevron({ open, size, color }: { open: boolean; size: number; color: string }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 12 12" style={{ transform: [{ rotate: open ? '90deg' : '0deg' }] }}>
-      <Path d="M4.5 2.5 L8 6 L4.5 9.5" stroke={color} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-    </Svg>
-  );
-}
-
-/** Select mode's check mark circle: filled with a check when checked, an outline when not. */
-function CheckCircle({ checked, color, check, outline }: { checked: boolean; color: string; check: string; outline: string }) {
-  return (
-    <Svg width={22} height={22} viewBox="0 0 22 22">
-      {checked ? (
-        <>
-          <Circle cx={11} cy={11} r={11} fill={color} />
-          <Path d="M6.5 11.2 L9.6 14.2 L15.5 8" stroke={check} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" fill="none" />
-        </>
-      ) : <Circle cx={11} cy={11} r={10.25} stroke={outline} strokeWidth={1.5} fill="none" />}
-    </Svg>
   );
 }
 
@@ -80,16 +57,12 @@ export function FlightRowView({ row, select, last, onPress }: { row: FlightRow; 
   const checked = select === 'checked';
   const [clock, zone] = splitZone(row.time);
   const secondary = { fontSize: 15, color: t['text-muted'] };
-  // VoiceOver reads the row as one button rather than each Text on its own.
-  const label = [
-    row.time, row.route, row.manual && 'Manual', row.removed && 'Removed', row.assignment, ...row.remarks, row.duration,
-  ].filter(Boolean).join(', ');
   return (
     <Pressable
       onPress={onPress}
       disabled={select === 'disabled'}
       accessibilityRole="button"
-      accessibilityLabel={label}
+      accessibilityLabel={flightRowLabel(row)}
       accessibilityState={select ? { selected: checked, disabled: select === 'disabled' } : undefined}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', paddingLeft: px(t['space-4']),
@@ -178,7 +151,7 @@ function MonthHeading({ title, summary, open, filtered, onToggle }: { title: str
   return (
     // While filtered everything is open, so a heading doesn't toggle (as the web's).
     <Pressable onPress={onToggle} disabled={filtered}
-      accessibilityRole="button" accessibilityLabel={title + ', ' + summary} accessibilityState={{ expanded: open, disabled: filtered }}
+      accessibilityRole={filtered ? 'header' : 'button'} accessibilityLabel={title + ', ' + summary} accessibilityState={filtered ? undefined : { expanded: open }}
       style={({ pressed }) => ({
         flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']),
         paddingTop: px(t['space-5']), paddingBottom: px(t['space-3']), paddingHorizontal: px(t['space-4']),
@@ -205,7 +178,7 @@ function DayHeading({ day, open, first, filtered, onToggle, onMap }: { day: Flig
       borderTopWidth: first ? 0 : StyleSheet.hairlineWidth, borderBottomWidth: StyleSheet.hairlineWidth, borderColor: t['border'],
     }}>
       <Pressable onPress={onToggle} disabled={filtered} hitSlop={8}
-        accessibilityRole="button" accessibilityLabel={day.title + ', ' + count} accessibilityState={{ expanded: open, disabled: filtered }}
+        accessibilityRole={filtered ? 'header' : 'button'} accessibilityLabel={day.title + ', ' + count} accessibilityState={filtered ? undefined : { expanded: open }}
         style={({ pressed }) => ({ flex: 1, flexDirection: 'row', alignItems: 'center', gap: px(t['space-2']), opacity: pressed ? 0.5 : 1 })}>
         {!filtered && <Chevron open={open} size={11} color={t['text-secondary']} />}
         <Text style={{ fontSize: 15, fontWeight: '600', color: t['text-primary'] }}>{day.title}</Text>

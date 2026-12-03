@@ -169,7 +169,7 @@ export function tzLongMonthLabel(y: number, m: number): string {
   return MONTH_NAMES[m - 1] + ' ' + y;
 }
 
-/** "October 2026" for a month key ('2026-10') */
+/** "October 2026" for a month key ('2026-10', which must be a valid one) */
 export function tzMonthKeyLabel(monthKey: string): string {
   const [y, m] = monthKey.split('-').map(Number);
   return tzLongMonthLabel(y, m);
