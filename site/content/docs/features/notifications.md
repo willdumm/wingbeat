@@ -26,18 +26,22 @@ The easiest way to get notifications is the
 [Wingbeat iPhone app](../iphone-app). Each user turns on the notifications
 they want, for themselves, in the app's Settings → Push Notifications: takeoff,
 landing and signal gap for all trackers or for each tracker, plus alerts
-(unassigned flights, maintenance due, pilots near a duty limit). Nothing needs
-setting up by an Admin, and no other app or account is needed. See
-[Push notifications](../iphone-app#push-notifications). An Android app is on
-the way.
+(unassigned flights, maintenance due, maintenance records needed, pilots near a
+duty limit). Nothing needs setting up by an Admin, and no other app or account
+is needed. See [Push notifications](../iphone-app#push-notifications). An
+Android app is on the way.
+
+The app works with instances hosted by Dumm Software LLC. On a self-hosted
+instance, use a webhook or Pushover target below.
 
 ## Notification targets
 
 Admins can also register notification targets (Settings → Notifications), for
 people without the app or to feed other systems. Both target types below share
 the same detection pipeline as the app's notifications, and can be freely
-mixed. Their messages also carry MapShare and tracker links. The app's leave
-those out of the text, and have View on Map and Open MapShare actions instead.
+mixed. Their messages also carry MapShare and tracker links. The app's
+notifications leave those out of the text; when the tracker has a MapShare
+page, they have View on Map and Open MapShare actions instead.
 
 ### Webhook
 

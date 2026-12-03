@@ -72,8 +72,8 @@ The Wingbeat iPhone app sends notifications straight to your phone. An Android a
   you get alerts until the next position is received.
 - **Customizable by recipient** Each user chooses which
   aircraft and events they're notified about, in the app.
-- **Alerts** Hear about unassigned flights, maintenance coming due, and pilots
-  near a duty limit.
+- **Maintenance and duty reminders** Hear about unassigned flights,
+  maintenance coming due, and pilots near a duty limit.
 {{< /facts >}}
 
 {{< demo name="notifications" caption="Notifications from today's flights" >}}

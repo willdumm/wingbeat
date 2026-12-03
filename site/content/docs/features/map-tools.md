@@ -16,7 +16,7 @@ Wingbeat instance starts with one, USGS Topo (public domain). An Admin can add
 any raster tile source whose terms they're entitled to use, by its
 `{z}/{x}/{y}` URL.
 
-The mobile app can also draw a **vector** basemap (a PMTiles archive, for
+The [iPhone app](../iphone-app) can also draw a **vector** basemap (a PMTiles archive, for
 instance an OpenStreetMap extract from Protomaps). The web's maps are raster
 only, so they leave those out.
 
