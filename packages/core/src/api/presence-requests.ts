@@ -15,14 +15,16 @@ export const BEACON_ID_MAX = 65535;
 export const BEACON_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * What the phone records. beacon_enter/exit are CLMonitor's per-aircraft state changes (with
- * the RSSI of a brief ranging on that wake, when it got one), beacon_range a ranging sample,
- * location a fix. The rest are diagnostics: monitoring on/off (the auto-log switch, or
- * conditions re-registered), bluetooth (detail.state), launch (detail.reason: user or a
- * background relaunch), authorization (detail.status).
+ * What the phone records. beacon_enter/exit are CLMonitor's per-aircraft state changes (t is
+ * the event's own date, detail.delivered when the app got it), beacon_state a condition's other states
+ * (unknown, unmonitored), beacon_range a brief ranging's RSSI per beacon on each wake, location
+ * a fix (at most one a minute). The rest are diagnostics: location_start/stop (the live
+ * updates, with why), monitoring on/off (the auto-log switch, or conditions re-registered),
+ * bluetooth (detail.state), launch (detail.reason: user, or a background relaunch for
+ * location), authorization (detail.status).
  */
 export const PRESENCE_EVENT_KINDS = [
-  'beacon_enter', 'beacon_exit', 'beacon_range', 'location',
+  'beacon_enter', 'beacon_exit', 'beacon_state', 'beacon_range', 'location', 'location_start', 'location_stop',
   'monitoring_on', 'monitoring_off', 'bluetooth', 'launch', 'authorization',
 ] as const;
 export type PresenceEventKind = (typeof PRESENCE_EVENT_KINDS)[number];

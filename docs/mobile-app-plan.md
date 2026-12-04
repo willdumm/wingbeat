@@ -1239,6 +1239,14 @@ What iteration 1 builds:
 - **Then:** a per-drive/flight timeline page from the export (beacon in/out of range,
   location fixes, upload delays, battery), and the rules are chosen from it.
 
+Status (2026-12-04, on `presence-probe`): the server half is on seahawkair staging (migration
+0013 applied to both staging D1s). The app half is written but not yet built: the module
+(`PresenceEngine.swift`) has never been compiled, since there's no Mac, so the first EAS build
+is its first compile. Event kinds beyond the plan's: `beacon_state` (a condition's other
+states), `beacon_range` (RSSI from the ranging on each wake), `location_start`/`location_stop`,
+`bluetooth`, `launch` and `authorization`. Each upload's `as_of` is stored as a `kind = 'as_of'`
+row. Nothing prunes `presence_events` yet.
+
 ### Before building it: the beacon probe (phase 3)
 
 Superseded by "Iteration 1" above; kept for its go criteria and analysis ideas.
