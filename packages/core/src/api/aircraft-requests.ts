@@ -4,6 +4,7 @@
  * module so the browser bundle, which only needs their types, doesn't ship them.
  */
 import * as z from 'zod/mini';
+import { BEACON_ID_MAX } from './presence-requests';
 
 const optNum = z.nullish(z.number());
 
@@ -16,7 +17,8 @@ export const AircraftCreateRequest = z.object({
 /**
  * PUT /api/aircraft/:tail: only the fields it sends change. A meter reading without its
  * recorded_at is recorded now; a correction factor can't be cleared. The maintenance
- * schedule is stored as it's sent (MaintenanceItem in api/aircraft.ts).
+ * schedule is stored as it's sent (MaintenanceItem in api/aircraft.ts). beacon_minor is its
+ * iBeacon's minor (null clears it); another aircraft's minor is refused.
  */
 export const AircraftUpdateRequest = z.object({
   name: z.nullish(z.string()),
@@ -28,6 +30,7 @@ export const AircraftUpdateRequest = z.object({
   tach_recorded_at: optNum,
   tach_correction: z.optional(z.number()),
   maintenance_schedule: z.nullish(z.array(z.looseObject({}))),
+  beacon_minor: z.nullish(z.int().check(z.minimum(0), z.maximum(BEACON_ID_MAX))),
 });
 
 export type AircraftCreateRequest = z.input<typeof AircraftCreateRequest>;

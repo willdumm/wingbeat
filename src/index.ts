@@ -40,6 +40,7 @@ import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PresenceEventsRequest, PresenceExportQuery } from '@wingbeat/core/api/presence-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -2867,6 +2868,15 @@ app.put('/api/aircraft/:tail', requireAdmin, valid('json', AircraftUpdateRequest
     sets.push('maintenance_schedule = ?');
     vals.push(body.maintenance_schedule != null ? JSON.stringify(body.maintenance_schedule) : null);
   }
+  if (has('beacon_minor')) {
+    const minor = body.beacon_minor ?? null;
+    if (minor !== null) {
+      const other = await c.var.db.prepare('SELECT tail_number FROM aircraft WHERE beacon_minor = ? AND tail_number != ?')
+        .bind(minor, tail).first<{ tail_number: string }>();
+      if (other) return c.json({ error: `Beacon minor ${minor} is already ${other.tail_number}'s` }, 409);
+    }
+    sets.push('beacon_minor = ?'); vals.push(minor);
+  }
 
   if (sets.length === 0) return c.json({ error: 'Nothing to update' }, 400);
   vals.push(tail);
@@ -2906,6 +2916,66 @@ app.put('/api/pilots/:id', requireAdmin, valid('json', PilotUpdateRequest), asyn
   vals.push(id);
   await c.var.db.prepare(`UPDATE pilots SET ${sets.join(', ')} WHERE id = ?`).bind(...vals).run();
   return c.json({ ok: true });
+});
+
+// ── Presence routes (passive matching, iteration 1) ───────────────────────────
+//
+// The data-collection test (docs/mobile-app-plan.md, Decision 5, "Iteration 1"): the app
+// monitors the fleet's beacons and uploads what the phone observed; nothing matches on it
+// yet. The export is what the analysis reads, so it needs no D1 access.
+
+app.get('/api/presence/config', async (c) => {
+  const db = c.var.db;
+  const [settings, beacons] = await db.batch([
+    db.prepare("SELECT key, value FROM settings WHERE key IN ('beacon_uuid', 'beacon_major')"),
+    db.prepare('SELECT beacon_minor AS minor, tail_number, name FROM aircraft WHERE beacon_minor IS NOT NULL ORDER BY beacon_minor'),
+  ]);
+  const byKey = new Map((settings.results as { key: string; value: string }[]).map(r => [r.key, r.value]));
+  const uuid = byKey.get('beacon_uuid') || null;
+  const majorText = byKey.get('beacon_major');
+  return c.json({ uuid, major: majorText ? Number(majorText) : null, beacons: beacons.results });
+});
+
+app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c) => {
+  const body = c.req.valid('json');
+  const user = c.var.user;
+  const db = c.var.db;
+  const insert = `INSERT OR IGNORE INTO presence_events
+    (user_id, session_id, client_event_id, kind, t, minor, aircraft_tail, lat, lon, accuracy_m, rssi, battery, detail)
+    VALUES (?, ?, ?, ?, ?, ?, (SELECT tail_number FROM aircraft WHERE beacon_minor = ?), ?, ?, ?, ?, ?, ?)`;
+  const stmts = body.events.map(e => {
+    let detail = e.detail ? JSON.stringify(e.detail) : null;
+    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) detail = JSON.stringify({ truncated: detail.slice(0, MAX_PRESENCE_DETAIL_LENGTH) });
+    const minor = e.minor ?? null;
+    return db.prepare(insert).bind(
+      user.id, user.sessionId, e.id, e.kind, Math.round(e.t), minor, minor,
+      e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail,
+    );
+  });
+  // The batch's as_of, so the analysis knows how far the phone's record reaches.
+  const asOf = Math.round(body.as_of);
+  stmts.push(db.prepare(
+    "INSERT OR IGNORE INTO presence_events (user_id, session_id, client_event_id, kind, t, detail) VALUES (?, ?, ?, 'as_of', ?, ?)"
+  ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}`, asOf, JSON.stringify({ events: body.events.length })));
+  const results = await db.batch(stmts);
+  const stored = results.slice(0, body.events.length).reduce((n, r) => n + (r.meta.changes ?? 0), 0);
+  return c.json({ ok: true, stored });
+});
+
+app.get('/api/presence/events', requireAdmin, valid('query', PresenceExportQuery), async (c) => {
+  const q = c.req.valid('query');
+  const now = Math.floor(Date.now() / 1000);
+  const parse = (s: string | undefined, fallback: number) => (s === undefined ? fallback : /^\d{1,12}$/.test(s) ? Number(s) : NaN);
+  const from = parse(q.from, now - 7 * DAY_SECS);
+  const to = parse(q.to, now + DAY_SECS);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return c.json({ error: 'from and to must be Unix seconds' }, 400);
+  const { results } = await c.var.db.prepare(
+    `SELECT e.id, e.user_id, u.name AS user_name, e.session_id, e.client_event_id, e.kind, e.t, e.minor, e.aircraft_tail,
+       e.lat, e.lon, e.accuracy_m, e.rssi, e.battery, e.detail, e.received_at
+     FROM presence_events e LEFT JOIN users u ON u.id = e.user_id
+     WHERE e.t >= ? AND e.t < ? ORDER BY e.t, e.id`
+  ).bind(from, to).all<{ detail: string | null }>();
+  return c.json({ from, to, events: results.map(r => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })) });
 });
 
 // ── Admin routes ──────────────────────────────────────────────────────────────
@@ -3301,6 +3371,19 @@ function validateSetting(key: string, value: string | number): { value: string }
     if (t.length > 200) return { error: 'pushover_api_token is too long' };
     return { value: t };
   }
+  // The fleet's iBeacon identity (passive matching; docs/mobile-app-plan.md, Decision 5).
+  // Empty clears either.
+  if (key === 'beacon_uuid') {
+    const u = String(value).trim().toLowerCase();
+    if (u !== '' && !BEACON_UUID_RE.test(u)) return { error: 'beacon_uuid must be a UUID (8-4-4-4-12 hex digits)' };
+    return { value: u };
+  }
+  if (key === 'beacon_major') {
+    if (typeof value === 'string' && value.trim() === '') return { value: '' };
+    const n = Number(value);
+    if (!Number.isInteger(n) || n < 0 || n > BEACON_ID_MAX) return { error: `beacon_major must be a whole number from 0 to ${BEACON_ID_MAX}` };
+    return { value: String(n) };
+  }
   if (key === 'setup_dismissed') {
     const v = String(value);
     if (v !== '0' && v !== '1' && v !== '') return { error: 'setup_dismissed must be 0 or 1' };
@@ -3310,7 +3393,7 @@ function validateSetting(key: string, value: string | number): { value: string }
 }
 
 app.patch('/api/settings', requireAdmin, valid('json', SettingsRequest), async (c) => {
-  const ALLOWED_KEYS = new Set(['app_name', 'timezone', 'map_default_lat', 'map_default_lng', 'map_default_zoom', 'gap_alert_minutes', 'gap_alert_stop_minutes', 'pushover_api_token', 'setup_dismissed']);
+  const ALLOWED_KEYS = new Set(['app_name', 'timezone', 'map_default_lat', 'map_default_lng', 'map_default_zoom', 'gap_alert_minutes', 'gap_alert_stop_minutes', 'pushover_api_token', 'setup_dismissed', 'beacon_uuid', 'beacon_major']);
   const body = c.req.valid('json');
   const stmts: D1PreparedStatement[] = [];
   for (const [key, value] of Object.entries(body)) {

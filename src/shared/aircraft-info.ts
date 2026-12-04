@@ -641,6 +641,15 @@ export function aircraftInfoScript(): string {
             '<span class="ac-field-hint">' + (a.active ? 'Shown in filters and flight list' : 'Hidden from filters and flight list') + '</span>' +
           '</div>'
         : '<span class="ac-field-value">' + (a.active ? 'Active' : 'Hidden') + '</span>';
+      // Its iBeacon's minor (passive matching's test; the UUID and major are in General).
+      var minor = a.beacon_minor == null ? '' : String(a.beacon_minor);
+      var beaconField = isAdmin
+        ? '<div class="ac-field-row">' +
+            '<input type="number" id="ac-beacon-input" class="ac-input" min="0" max="65535" step="1" value="' + escHtml(minor) + '" placeholder="None" />' +
+            '<button id="ac-beacon-save" class="ac-save-btn">Save</button>' +
+          '</div>' +
+          '<div id="ac-beacon-msg" class="ac-field-msg"></div>'
+        : '<span class="ac-field-value">' + escHtml(minor || '—') + '</span>';
       return '<div class="ac-info-section">' +
         '<div class="ac-section-label">Identity</div>' +
         '<div class="ac-info-field">' +
@@ -655,6 +664,10 @@ export function aircraftInfoScript(): string {
           '<span class="ac-field-label">Visibility</span>' +
           visField +
         '</div>' +
+        '<div class="ac-info-field">' +
+          '<label class="ac-field-label"' + (isAdmin ? ' for="ac-beacon-input"' : '') + '>Beacon minor</label>' +
+          beaconField +
+        '</div>' +
       '</div>';
     }
 
@@ -666,6 +679,25 @@ export function aircraftInfoScript(): string {
           var ok = await _acSaveAircraft({ name: aircraftNameInput(document.getElementById('ac-name-input').value) });
           if (ok) {
             _settingsSetViewTitle(aircraftLabel(_acInfoAircraft));
+            msg.textContent = 'Saved';
+            msg.className = 'ac-field-msg ac-msg-ok';
+            setTimeout(function() { msg.textContent = ''; msg.className = 'ac-field-msg'; }, 2000);
+          }
+        });
+      }
+
+      var beaconBtn = document.getElementById('ac-beacon-save');
+      if (beaconBtn) {
+        beaconBtn.addEventListener('click', async function() {
+          var msg = document.getElementById('ac-beacon-msg');
+          var parsed = beaconMinorInput(document.getElementById('ac-beacon-input').value);
+          if ('error' in parsed) {
+            msg.textContent = parsed.error;
+            msg.className = 'ac-field-msg ac-msg-err';
+            return;
+          }
+          var ok = await _acSaveAircraft({ beacon_minor: parsed.minor });
+          if (ok) {
             msg.textContent = 'Saved';
             msg.className = 'ac-field-msg ac-msg-ok';
             setTimeout(function() { msg.textContent = ''; msg.className = 'ac-field-msg'; }, 2000);

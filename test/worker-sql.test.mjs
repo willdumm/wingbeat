@@ -1854,3 +1854,76 @@ describe('email: sign-in, invites and addresses', async () => {
     assert.equal((await w.request('POST', '/api/invites', { name: 'N', role: 'viewer', email: 'a@example.com' })).status, 400);
   });
 });
+
+// Passive matching, iteration 1 (docs/mobile-app-plan.md, Decision 5): the beacon settings,
+// an aircraft's minor, the phone's upload and the admin export.
+describe('presence (migration 0013)', async () => {
+  const { createApiClient } = await importCore('api/client');
+  const api = await importCore('api/presence');
+  const { updateAircraft, getAircraft } = await importCore('api/aircraft');
+  let client;
+  before(() => { client = createApiClient({ baseUrl: 'http://localhost', fetch: () => w.adminFetch }); });
+
+  test('the beacon settings: a UUID (stored lower-case) and a 16-bit major, or empty to clear', async () => {
+    const bad = [{ beacon_uuid: 'nope' }, { beacon_major: 65536 }, { beacon_major: 1.5 }, { beacon_major: -1 }];
+    for (const body of bad) assert.equal((await w.request('PATCH', '/api/settings', body)).status, 400, JSON.stringify(body));
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: '' , beacon_major: '' })).status, 200);
+    assert.deepEqual(await api.getPresenceConfig(client), { uuid: null, major: null, beacons: [] });
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: 'E60148F5-4500-475D-A19A-8E46A25506F3', beacon_major: 1 })).status, 200);
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_major: 1 }, { as: 'viewer' })).status, 403);
+  });
+
+  test("an aircraft's minor: set, refused when another aircraft has it, cleared", async () => {
+    assert.deepEqual(await updateAircraft(client, 'N1', { beacon_minor: 1 }), { ok: true });
+    const taken = await w.request('PUT', '/api/aircraft/N2', { beacon_minor: 1 });
+    assert.equal(taken.status, 409);
+    assert.equal((await w.request('PUT', '/api/aircraft/N2', { beacon_minor: 70000 })).status, 400);
+    assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
+    assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
+    assert.equal((await getAircraft(client)).aircraft.find(a => a.tail_number === 'N1').beacon_minor, 1);
+    // Viewers read the config through their own session.
+    const cfg = (await w.request('GET', '/api/presence/config', undefined, { as: 'viewer' })).body;
+    assertShape(api.PresenceConfigResponse, cfg);
+    assert.deepEqual(cfg, {
+      uuid: 'e60148f5-4500-475d-a19a-8e46a25506f3', major: 1,
+      beacons: [{ minor: 1, tail_number: 'N1', name: null }, { minor: 2, tail_number: 'N2', name: 'Cub' }],
+    });
+  });
+
+  test('an upload is stored once, minor → tail at insert, with its as_of; the export returns it', async () => {
+    const t0 = next();
+    const body = {
+      as_of: t0 + 120,
+      events: [
+        { id: 'a1', kind: 'launch', t: t0, battery: 0.8, detail: { reason: 'location' }, extra: 'stripped' },
+        { id: 'a2', kind: 'beacon_enter', t: t0 + 10, minor: 1, rssi: -71 },
+        { id: 'a3', kind: 'location', t: t0 + 20, lat: 61.2, lon: -149.9, accuracy_m: 35, detail: { speed: 3.1 } },
+        { id: 'a4', kind: 'beacon_enter', t: t0 + 30, minor: 9 },
+      ],
+    };
+    const res = await api.uploadPresenceEvents(client, body);
+    assert.deepEqual(res, { ok: true, stored: 4 });
+    // A retry stores nothing new.
+    assert.equal((await w.request('POST', '/api/presence/events', body)).body.stored, 0);
+    // Moving the beacon later doesn't change what was stored.
+    await updateAircraft(client, 'N1', { beacon_minor: null });
+    const out = await api.exportPresenceEvents(client, t0, t0 + 1000);
+    assert.deepEqual(out.events.map(e => [e.client_event_id, e.kind, e.aircraft_tail]), [
+      ['a1', 'launch', null], ['a2', 'beacon_enter', 'N1'], ['a3', 'location', null], ['a4', 'beacon_enter', null], [out.events[4].client_event_id, 'as_of', null],
+    ]);
+    assert.equal(out.events.filter(e => e.kind === 'as_of').length, 1);
+    assert.deepEqual(out.events[0].detail, { reason: 'location' });
+    assert.equal(out.events[0].user_name, 'Ada Admin');
+    assert.equal(out.events[3].minor, 9);
+    await updateAircraft(client, 'N1', { beacon_minor: 1 });
+  });
+
+  test('refuses a bad batch, a viewer export and a bad range', async () => {
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'teleport', t: 1 }] })).status, 400);
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'location', t: 1, lat: 91 }] })).status, 400);
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [] }, { as: 'viewer' })).status, 200);
+    assert.equal((await w.request('GET', '/api/presence/events', undefined, { as: 'viewer' })).status, 403);
+    assert.equal((await w.request('GET', '/api/presence/events?from=abc')).status, 400);
+    assertShape(api.PresenceExportResponse, (await w.request('GET', '/api/presence/events')).body);
+  });
+});

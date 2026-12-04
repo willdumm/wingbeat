@@ -20,7 +20,7 @@ export async function queryTrackers(db: D1Database, isAdmin: boolean): Promise<T
 
 export async function queryAircraft(db: D1Database, activeOnly = false) {
   const { results } = await db.prepare(
-    'SELECT tail_number, name, active, hobbs_time, hobbs_recorded_at, hobbs_correction, tach_time, tach_recorded_at, tach_correction, maintenance_schedule FROM aircraft'
+    'SELECT tail_number, name, active, hobbs_time, hobbs_recorded_at, hobbs_correction, tach_time, tach_recorded_at, tach_correction, maintenance_schedule, beacon_minor FROM aircraft'
     + (activeOnly ? ' WHERE active = 1' : '') + ' ORDER BY tail_number ASC').all<Aircraft & { maintenance_schedule: string | null }>();
   return results.map(r => ({ ...r, maintenance_schedule: r.maintenance_schedule ? JSON.parse(r.maintenance_schedule) : null }));
 }

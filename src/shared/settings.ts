@@ -204,6 +204,25 @@ function settingsPages(): SettingsPage[] {
                 <button id="settings-tenant-save" class="btn-primary">Save</button>
                 <p id="settings-tenant-status" class="settings-msg" style="display:none"></p>
               </div>
+              ${settingsGroup('Aircraft beacons', `
+                <div class="settings-card settings-card-form">
+                  <div class="settings-form-grid">
+                    <div class="settings-form-row">
+                      <label class="settings-form-label" for="settings-beacon-uuid">UUID</label>
+                      <input type="text" id="settings-beacon-uuid" placeholder="e60148f5-4500-475d-a19a-8e46a25506f3" autocomplete="off" spellcheck="false" />
+                    </div>
+                    <div class="settings-form-row">
+                      <label class="settings-form-label" for="settings-beacon-major">Major</label>
+                      <input type="number" id="settings-beacon-major" min="0" max="65535" step="1" autocomplete="off" />
+                    </div>
+                  </div>
+                  <div class="settings-add-actions">
+                    <button id="settings-beacon-save" class="btn-secondary">Save</button>
+                  </div>
+                  <p id="settings-beacon-status" class="settings-msg" style="display:none"></p>
+                </div>`, {
+                desc: '<p class="settings-section-desc">The iBeacon identity every aircraft’s beacon shares. Each aircraft’s own minor is on its page. Being tested: nothing uses it yet.</p>',
+              })}
               ${settingsGroup('Setup checklist', `
                 <div class="settings-card">${setupGuideAdminRowMarkup()}</div>`)}`,
     },
@@ -3489,6 +3508,8 @@ export function settingsModalScript(): string {
         document.getElementById('settings-tenant-gap-minutes').value = d.gap_alert_minutes ?? '';
         document.getElementById('settings-tenant-gap-stop-minutes').value = d.gap_alert_stop_minutes ?? '';
         document.getElementById('settings-tenant-pushover-token').value = d.pushover_api_token ?? '';
+        document.getElementById('settings-beacon-uuid').value = d.beacon_uuid ?? '';
+        document.getElementById('settings-beacon-major').value = d.beacon_major ?? '';
       } catch (_) {}
     }
 
@@ -3545,6 +3566,24 @@ export function settingsModalScript(): string {
         showStatus('Saved.');
       } catch (_) {
         showStatus('Failed to save.');
+      }
+    });
+
+    // The General page's aircraft beacons (passive matching's test, docs/mobile-app-plan.md
+    // Decision 5).
+    document.getElementById('settings-beacon-save').addEventListener('click', async () => {
+      const statusEl = document.getElementById('settings-beacon-status');
+      const body = beaconSettingsRequest({
+        uuid: document.getElementById('settings-beacon-uuid').value,
+        major: document.getElementById('settings-beacon-major').value,
+      });
+      if (typeof body === 'string') { _settingsFlashStatus(statusEl, body); return; }
+      try {
+        await patchSettings(body);
+        document.getElementById('settings-beacon-uuid').value = body.beacon_uuid;
+        _settingsFlashStatus(statusEl, 'Saved.');
+      } catch (err) {
+        _settingsFlashStatus(statusEl, apiErrorMessage(err, 'Failed to save.'));
       }
     });
 

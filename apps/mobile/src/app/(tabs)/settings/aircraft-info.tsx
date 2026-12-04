@@ -1,6 +1,6 @@
 /**
  * Settings → Aircraft → an aircraft (params tail), the web's aircraft info panel: its name and
- * whether it's shown, and its Hobbs and tach meters (the recorded reading, the estimate from
+ * whether it's shown, its beacon minor (passive matching's test), and its Hobbs and tach meters (the recorded reading, the estimate from
  * the flights since, the correction factor). Everyone sees it; an admin renames the aircraft
  * (Save), switches Shown (saved at once), records a reading (meter-reading.tsx) and edits a
  * correction factor; and its maintenance schedule (each item's status, as on the web), which
@@ -14,8 +14,8 @@ import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
   Button, Form, HStack, Host, Image, LabeledContent, Section, Text, TextField, Toggle, useNativeState,
 } from '@expo/ui/swift-ui';
-import { autocorrectionDisabled, disabled, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
-import { createAircraft, type Aircraft } from '@wingbeat/core/api/aircraft';
+import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
+import { createAircraft, type Aircraft, type AircraftUpdateRequest } from '@wingbeat/core/api/aircraft';
 import type { ApiClient } from '@wingbeat/core/api/client';
 import type { EffectiveFlight } from '@wingbeat/core/flight-edits';
 import {
@@ -23,7 +23,7 @@ import {
   maintenanceItemDeleteRequest, maintenanceStatus, maintenanceStatusTone, meterEstimateText, meterHours, METER_NAMES, type MaintenanceItem, type Meter,
 } from '@wingbeat/core/maintenance';
 import { aircraftLabel } from '@wingbeat/core/format';
-import { aircraftAddRequest, aircraftNameInput } from '@wingbeat/core/settings/aircraft';
+import { aircraftAddRequest, aircraftNameInput, beaconMinorInput } from '@wingbeat/core/settings/aircraft';
 import { tzShortDate, unixToTzDateStr } from '@wingbeat/core/time';
 import { useAccounts } from '@/lib/accounts-context';
 import { useAircraftActions } from '@/lib/aircraft-actions';
@@ -97,14 +97,23 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
   const field = useNativeState(aircraft.name ?? '');
   const [name, setName] = useState(aircraft.name ?? '');
   const newName = aircraftNameInput(name);
+  const oldMinor = aircraft.beacon_minor ?? null;
+  const minorField = useNativeState(oldMinor == null ? '' : String(oldMinor));
+  const [minorText, setMinorText] = useState(oldMinor == null ? '' : String(oldMinor));
+  const minor = beaconMinorInput(minorText);
+  const changes: AircraftUpdateRequest = {
+    ...newName !== aircraft.name ? { name: newName } : {},
+    ...'minor' in minor && minor.minor !== oldMinor ? { beacon_minor: minor.minor } : {},
+  };
+  const canSave = !busy && !('error' in minor) && Object.keys(changes).length > 0;
 
   return (
     <>
       <Stack.Screen options={{ title: aircraftLabel(aircraft) }} />
       {isAdmin && (
         <Stack.Toolbar placement="right">
-          <Stack.Toolbar.Button variant="done" disabled={busy || newName === aircraft.name}
-            onPress={() => save(aircraft, 'Couldn’t rename the aircraft', { name: newName })}>
+          <Stack.Toolbar.Button variant="done" disabled={!canSave}
+            onPress={() => save(aircraft, 'Couldn’t save the aircraft', changes)}>
             Save
           </Stack.Toolbar.Button>
         </Stack.Toolbar>
@@ -119,6 +128,17 @@ function AircraftForm({ aircraft, tz, isAdmin }: { aircraft: Aircraft; tz: strin
           ) : (
             <Section>
               <LabeledContent label="Name"><Text>{aircraft.name || '—'}</Text></LabeledContent>
+            </Section>
+          )}
+          {isAdmin ? (
+            <Section title="Beacon Minor"
+              footer={<Text>{'error' in minor ? minor.error : 'Its iBeacon’s minor. The UUID and major are in General. Being tested: nothing uses it yet.'}</Text>}>
+              <TextField text={minorField} placeholder="None" onTextChange={setMinorText}
+                modifiers={[keyboardType('ascii-capable-number-pad')]} />
+            </Section>
+          ) : oldMinor != null && (
+            <Section>
+              <LabeledContent label="Beacon minor"><Text>{String(oldMinor)}</Text></LabeledContent>
             </Section>
           )}
           <Section footer={<Text>Hidden aircraft aren’t offered in the filters and lists. Their flights stay.</Text>}>

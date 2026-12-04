@@ -35,6 +35,8 @@
     "./api/overlays-requests": "./src/api/overlays-requests.ts",
     "./api/pilots": "./src/api/pilots.ts",
     "./api/pilots-requests": "./src/api/pilots-requests.ts",
+    "./api/presence": "./src/api/presence.ts",
+    "./api/presence-requests": "./src/api/presence-requests.ts",
     "./api/regions": "./src/api/regions.ts",
     "./api/regions-requests": "./src/api/regions-requests.ts",
     "./api/requests": "./src/api/requests.ts",

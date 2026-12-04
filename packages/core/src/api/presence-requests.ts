@@ -1,0 +1,71 @@
+/**
+ * The presence route group's request schemas (api/presence.ts has the responses and the
+ * client calls), which the Worker validates its writes with (src/index.ts). In its own module
+ * so the browser bundle, which only needs their types, doesn't ship them.
+ *
+ * Passive matching, iteration 1 (docs/mobile-app-plan.md, Decision 5): the phone uploads what
+ * it observed, and nothing matches on it yet.
+ */
+import * as z from 'zod/mini';
+
+/** An iBeacon major or minor is 16 bits. */
+export const BEACON_ID_MAX = 65535;
+
+/** The fleet UUID's form (the beacon_uuid setting), any case. */
+export const BEACON_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * What the phone records. beacon_enter/exit are CLMonitor's per-aircraft state changes (with
+ * the RSSI of a brief ranging on that wake, when it got one), beacon_range a ranging sample,
+ * location a fix. The rest are diagnostics: monitoring on/off (the auto-log switch, or
+ * conditions re-registered), bluetooth (detail.state), launch (detail.reason: user or a
+ * background relaunch), authorization (detail.status).
+ */
+export const PRESENCE_EVENT_KINDS = [
+  'beacon_enter', 'beacon_exit', 'beacon_range', 'location',
+  'monitoring_on', 'monitoring_off', 'bluetooth', 'launch', 'authorization',
+] as const;
+export type PresenceEventKind = (typeof PRESENCE_EVENT_KINDS)[number];
+
+/** The most events one POST /api/presence/events takes; the app sends a long queue in parts. */
+export const MAX_PRESENCE_BATCH = 500;
+
+/** The longest client event ID, and the longest detail (as JSON) stored. */
+export const MAX_CLIENT_EVENT_ID_LENGTH = 64;
+export const MAX_PRESENCE_DETAIL_LENGTH = 2000;
+
+const optNum = z.nullish(z.number());
+
+/** One event: id is the phone's own, so a retried batch is stored once. t is Unix seconds. */
+export const PresenceEvent = z.object({
+  id: z.string().check(z.minLength(1), z.maxLength(MAX_CLIENT_EVENT_ID_LENGTH)),
+  kind: z.enum(PRESENCE_EVENT_KINDS),
+  t: z.number(),
+  minor: z.nullish(z.int().check(z.minimum(0), z.maximum(BEACON_ID_MAX))),
+  lat: z.nullish(z.number().check(z.minimum(-90), z.maximum(90))),
+  lon: z.nullish(z.number().check(z.minimum(-180), z.maximum(180))),
+  accuracy_m: optNum,
+  rssi: z.nullish(z.int()),
+  /** 0 to 1, or null when the phone didn't know. */
+  battery: z.nullish(z.number().check(z.minimum(0), z.maximum(1))),
+  detail: z.nullish(z.record(z.string(), z.unknown())),
+});
+
+/**
+ * POST /api/presence/events: a batch from the phone's queue. as_of is when the phone's record
+ * was complete up to (Unix seconds): no exit by then means the beacon was still in range.
+ */
+export const PresenceEventsRequest = z.object({
+  as_of: z.number(),
+  events: z.array(PresenceEvent).check(z.maxLength(MAX_PRESENCE_BATCH)),
+});
+
+/** GET /api/presence/events: the range, in Unix seconds (from inclusive, to exclusive). */
+export const PresenceExportQuery = z.object({
+  from: z.optional(z.string()),
+  to: z.optional(z.string()),
+});
+
+export type PresenceEvent = z.input<typeof PresenceEvent>;
+export type PresenceEventsRequest = z.input<typeof PresenceEventsRequest>;
+export type PresenceExportQuery = z.input<typeof PresenceExportQuery>;

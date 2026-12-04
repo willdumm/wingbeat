@@ -86,7 +86,7 @@ const EXPORTS = [
   // the core bundle (@wingbeat/core/elevation)
   'latLngToTilePixel', 'decodeTerrarium',
   // the core bundle (@wingbeat/core/settings/*, time's date formats)
-  'trackerImportWindows', 'trackerImportDefaultFrom', 'trackerImportWarning', 'runTrackerImport', 'timezoneChangeWarning', 'generalSettingsRequest', 'generalSettingsProblem', 'timezoneChoices',
+  'trackerImportWindows', 'trackerImportDefaultFrom', 'trackerImportWarning', 'runTrackerImport', 'timezoneChangeWarning', 'generalSettingsRequest', 'generalSettingsProblem', 'beaconSettingsRequest', 'beaconMinorInput', 'timezoneChoices',
   'userDetail', 'userEditable', 'userDeletable', 'userDeleteQuestion', 'userPilotChoices', 'inviteDetail', 'invitePath', 'inviteRequest', 'inviteLinkTitle', 'fmtTzDate', 'fmtTzDateTime',
   'defaultDutyFields', 'defaultDutyLine',
   'dutyDatedWhen', 'dutyMethodFields', 'dutyMethodRequest', 'dutyMethodReplaceQuestion', 'dutyMethodRemoveQuestion',
