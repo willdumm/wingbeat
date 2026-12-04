@@ -16,7 +16,7 @@ const config: ExpoConfig = {
   name: 'Wingbeat',
   slug: 'wingbeat',
   owner: 'dummsoftware',
-  version: '1.1.0',
+  version: '1.1.1',
   scheme: 'wingbeat',
   orientation: 'portrait',
   icon: './assets/icon.png',
