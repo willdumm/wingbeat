@@ -40,7 +40,7 @@ import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
-import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PRESENCE_DETAIL_HEAD, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, MAX_PRESENCE_EVENTS_PER_DAY, PRESENCE_DETAIL_HEAD, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -2943,7 +2943,8 @@ app.get('/api/presence/config', async (c) => {
 });
 
 // Any signed-in user, viewers too: it's their own phone's record, and it's tied to them (a
-// user's delete removes it). Nothing limits how much one user sends: a test on one instance.
+// user's delete removes it). What one user can send is capped per day. A batch's JSON stays
+// under D1's 2 MB: each detail is at most 1,000 characters of JSON, about 2 KB re-escaped.
 app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c) => {
   const body = c.req.valid('json');
   const user = c.var.user;
@@ -2959,6 +2960,13 @@ app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c)
     }
     return [e.id, e.kind, Math.round(e.t), e.minor ?? null, e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail];
   });
+  if (rows.length) {
+    const today = await db.prepare('SELECT COUNT(*) AS n FROM presence_events WHERE user_id = ? AND received_at > ?')
+      .bind(user.id, Math.floor(Date.now() / 1000) - DAY_SECS).first<{ n: number }>();
+    if ((today?.n ?? 0) + rows.length > MAX_PRESENCE_EVENTS_PER_DAY) {
+      return c.json({ error: `More than ${MAX_PRESENCE_EVENTS_PER_DAY} presence events in a day` }, 403);
+    }
+  }
   const col = (i: number) => `json_extract(j.value, '$[${i}]')`;
   const stmts = [db.prepare(
     `INSERT OR IGNORE INTO presence_events
@@ -2970,11 +2978,12 @@ app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c)
   ).bind(user.id, user.sessionId, JSON.stringify(rows))];
   // How far the phone's record reaches, stored as a kind = 'as_of' row: only the batch that
   // empties the phone's queue carries it. Never later than now, whatever the phone's clock says.
+  // Keyed so a retried request is stored once, and another in the same second isn't lost.
   if (body.as_of != null) {
     const asOf = Math.min(Math.round(body.as_of), Math.floor(Date.now() / 1000));
     stmts.push(db.prepare(
       "INSERT OR IGNORE INTO presence_events (user_id, session_id, client_event_id, kind, t, detail) VALUES (?, ?, ?, 'as_of', ?, ?)"
-    ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}`, asOf, JSON.stringify({ events: body.events.length })));
+    ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}:${body.events.length}`, asOf, JSON.stringify({ events: body.events.length })));
   }
   const results = await db.batch(stmts);
   return c.json({ ok: true, stored: results[0].meta.changes ?? 0 });

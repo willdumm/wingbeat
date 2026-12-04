@@ -1,6 +1,6 @@
 import { ApiHttpError, type ApiClient } from '@wingbeat/core/api/client';
 import { MAX_PRESENCE_BATCH, type PresenceEventsRequest } from '@wingbeat/core/api/presence';
-import { createPresenceUploader, presenceRetryDelay, type PresenceQueue } from '@/lib/presence-upload';
+import { createPresenceUploader, MAX_REFUSED_PER_BATCH, presenceRetryDelay, type PresenceQueue } from '@/lib/presence-upload';
 import type { PresenceConfig, PresenceStatus, PresenceUploadInfo, RecordedPresenceEvent } from '../modules/wingbeat-presence';
 
 const server = { uuid: 'e60148f5-4500-475d-a19a-8e46a25506f3', major: 1, beacons: [] };
@@ -26,30 +26,43 @@ class FakeQueue implements PresenceQueue {
   async noteUpload(info: PresenceUploadInfo) { this.notes.push(info); }
 }
 
-/** A client whose POST /api/presence/events records each body, failing as `fail` says. */
-function fakeClient(fail: (body: PresenceEventsRequest) => Error | null = () => null) {
+/**
+ * A client whose POST /api/presence/events records each body it stores, failing as `fail` says;
+ * `requests` counts every POST, stored or not.
+ */
+function fakeClient(fail: (body: PresenceEventsRequest) => Error | null = () => null, onWrite = () => {}) {
   const posts: PresenceEventsRequest[] = [];
+  const counts = { requests: 0 };
   const client = {
     get: async () => server,
     write: async (_m: string, _path: string, body: PresenceEventsRequest) => {
+      counts.requests += 1;
+      onWrite();
       const err = fail(body);
       if (err) throw err;
       posts.push(body);
       return { ok: true, stored: body.events.length };
     },
   } as unknown as ApiClient;
-  return { client, posts, clientFor: async () => client };
+  return { client, posts, counts, clientFor: async () => client };
 }
+
+/** The server's 400 for the first event of the body `bad` picks, as its validator words it. */
+const refuseWhere = (bad: (e: RecordedPresenceEvent) => boolean) => (b: PresenceEventsRequest) => {
+  const i = b.events.findIndex((e) => bad(e as RecordedPresenceEvent));
+  return i < 0 ? null : new ApiHttpError('/api/presence/events', 400, `events.${i}.kind: Invalid option`);
+};
 
 test('a long queue goes in batches; only the last carries as_of, taken before the first', async () => {
   const q = new FakeQueue();
   q.add(MAX_PRESENCE_BATCH + 3);
   let clock = 1000;
-  const { posts, clientFor } = fakeClient();
-  await createPresenceUploader(q, () => clock++).upload(clientFor);
-  expect(posts.map((b) => [b.events.length, b.as_of])).toEqual([[MAX_PRESENCE_BATCH, undefined], [3, 1002]]); // 1000: the backoff check, 1001: lastUpload's t, 1002: as_of
+  // The clock moves on with each request: as_of is still the time before the first one.
+  const { posts, clientFor } = fakeClient(undefined, () => { clock += 60; });
+  await createPresenceUploader(q, () => clock).upload(clientFor);
+  expect(posts.map((b) => [b.events.length, b.as_of])).toEqual([[MAX_PRESENCE_BATCH, undefined], [3, 1000]]);
   expect(q.queue).toEqual([]);
-  expect(q.notes).toEqual([{ t: 1001, sent: MAX_PRESENCE_BATCH + 3, stored: MAX_PRESENCE_BATCH + 3 }]);
+  expect(q.notes).toEqual([{ t: 1000, sent: MAX_PRESENCE_BATCH + 3, stored: MAX_PRESENCE_BATCH + 3 }]);
   expect(q.configured).toEqual([]);
 });
 
@@ -140,27 +153,86 @@ test('a module that fails still ends in a noted error and the wait', async () =>
   expect(q.notes).toEqual([{ t: 1, error: 'native' }]);
 });
 
+const teleport = 'teleport' as never;
+
 test('an event the server refuses is dropped, and the rest of its batch still goes', async () => {
   const q = new FakeQueue();
   q.add(5);
-  q.queue[3] = { ...q.queue[3], kind: 'teleport' as never };
-  const { posts, clientFor } = fakeClient((b) => (b.events.some((e) => e.kind === ('teleport' as never)) ? new ApiHttpError('/api/presence/events', 400, 'bad kind') : null));
+  q.queue[1] = { ...q.queue[1], kind: teleport };
+  q.queue[3] = { ...q.queue[3], kind: teleport };
+  const { posts, counts, clientFor } = fakeClient(refuseWhere((e) => e.kind === teleport));
   await createPresenceUploader(q, () => 9).upload(clientFor);
-  expect(posts.flatMap((b) => b.events.map((e) => e.id)).sort()).toEqual(['e0', 'e1', 'e2', 'e4']);
-  expect(posts.filter((b) => b.as_of !== undefined)).toHaveLength(1);
-  expect(posts.at(-1)?.as_of).toBe(9);
+  expect(posts).toEqual([{ as_of: 9, events: ['e0', 'e2', 'e4'].map((id) => expect.objectContaining({ id })) }]);
+  expect(counts.requests).toBe(3); // one refused per bad event, then the rest
   expect(q.queue).toEqual([]);
-  expect(q.notes).toEqual([{ t: 9, sent: 5, stored: 4, rejected: 1 }]);
+  expect(q.notes).toEqual([{ t: 9, sent: 5, stored: 3, rejected: 2, rejectedIds: ['e1', 'e3'], rejectedError: 'events.2.kind: Invalid option' }]);
 });
 
-test('a batch refused whole drops nothing: the fault is the server, not the events', async () => {
+test('a queue of one event the server refuses: it is dropped, not kept forever', async () => {
   const q = new FakeQueue();
-  q.add(4);
-  const { posts, clientFor } = fakeClient((b) => (b.events.length ? new ApiHttpError('/api/presence/events', 400, 'unknown kind') : null));
+  q.add(1, teleport);
+  const { posts, clientFor } = fakeClient(refuseWhere((e) => e.kind === teleport));
+  await createPresenceUploader(q, () => 4).upload(clientFor);
+  expect(posts).toEqual([{ as_of: 4, events: [] }]);
+  expect(q.queue).toEqual([]);
+  expect(q.notes.at(-1)).toMatchObject({ rejected: 1, rejectedIds: ['e0'] });
+});
+
+test.each([
+  ['every event of a batch', 4, /refused every event of a batch/, 4],
+  ['more than the limit', 30, /refused more than 10 events/, MAX_REFUSED_PER_BATCH + 1],
+])('a server that refuses %s drops nothing, and stops asking', async (_what, n, error, requests) => {
+  const q = new FakeQueue();
+  q.add(n);
+  const { posts, counts, clientFor } = fakeClient(refuseWhere(() => true));
   await createPresenceUploader(q, () => 3).upload(clientFor);
   expect(posts).toEqual([]);
-  expect(q.queue).toHaveLength(4);
-  expect(q.notes.at(-1)?.error).toMatch(/refused every event/);
+  expect(counts.requests).toBe(requests);
+  expect(q.queue).toHaveLength(n);
+  expect(q.notes.at(-1)).not.toHaveProperty('rejected');
+  expect(q.notes.at(-1)?.error).toMatch(error);
+});
+
+test('a 400 that names no event (a proxy, or as_of) drops nothing', async () => {
+  const q = new FakeQueue();
+  q.add(3);
+  const { counts, clientFor } = fakeClient(() => new ApiHttpError('/api/presence/events', 400, 'as_of: Too big'));
+  await createPresenceUploader(q, () => 3).upload(clientFor);
+  expect(counts.requests).toBe(1);
+  expect(q.queue).toHaveLength(3);
+  expect(q.notes.at(-1)?.error).toBe('as_of: Too big');
+});
+
+test('a server error after a refusal keeps the whole batch, the refused event too', async () => {
+  const q = new FakeQueue();
+  q.add(3);
+  q.queue[0] = { ...q.queue[0], kind: teleport };
+  const { clientFor } = fakeClient((b) => refuseWhere((e) => e.kind === teleport)(b) ?? new ApiHttpError('/api/presence/events', 500, 'Internal Server Error'));
+  await createPresenceUploader(q, () => 3).upload(clientFor);
+  expect(q.queue.map((e) => e.id)).toEqual(['e0', 'e1', 'e2']);
+  expect(q.notes.at(-1)).toMatchObject({ error: 'Internal Server Error' });
+  expect(q.notes.at(-1)).not.toHaveProperty('rejected');
+});
+
+test('a queue that doesn’t get shorter stops the upload', async () => {
+  const q = new FakeQueue();
+  q.add(MAX_PRESENCE_BATCH);
+  q.removeFromQueue = async () => q.queue.length; // the module keeps them
+  const { counts, clientFor } = fakeClient();
+  await createPresenceUploader(q, () => 3).upload(clientFor);
+  expect(counts.requests).toBe(2);
+  expect(q.notes.at(-1)?.error).toMatch(/isn’t getting shorter/);
+});
+
+test('a module that can’t note the upload still tells the listeners', async () => {
+  const q = new FakeQueue();
+  q.add(1);
+  q.noteUpload = async () => { throw new Error('native'); };
+  const u = createPresenceUploader(q, () => 1);
+  const heard = jest.fn();
+  u.subscribe(heard);
+  await expect(u.upload(fakeClient().clientFor)).rejects.toThrow('native');
+  expect(heard).toHaveBeenCalledTimes(1);
 });
 
 test('asked again while one runs: one more run after it, forced if any ask was, and the promise covers it', async () => {

@@ -1881,6 +1881,8 @@ describe('presence (migrations 0013, 0014)', async () => {
     assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
     assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
     assert.equal((await getAircraft(client)).aircraft.find(a => a.tail_number === 'N1').beacon_minor, 1);
+    // The route's 409 for a minor taken between its check and its write matches on this error.
+    await assert.rejects(w.db.prepare("UPDATE aircraft SET beacon_minor = 1 WHERE tail_number = 'N2'").run(), /aircraft\.beacon_minor/);
     // Viewers read the config through their own session.
     const cfg = (await w.request('GET', '/api/presence/config', undefined, { as: 'viewer' })).body;
     assertShape(api.PresenceConfigResponse, cfg);
@@ -1932,6 +1934,7 @@ describe('presence (migrations 0013, 0014)', async () => {
     const future = Math.floor(Date.now() / 1000) + 86400 * 365;
     await api.uploadPresenceEvents(client, { as_of: future, events: [] });
     const asOf = (await api.exportPresenceEvents(client, 0, future + 1)).events.filter(e => e.kind === 'as_of');
+    assert.ok(asOf.length > 0);
     assert.ok(asOf.every(e => e.t <= Math.floor(Date.now() / 1000)), 'as_of clamped to now');
   });
 
@@ -1953,6 +1956,28 @@ describe('presence (migrations 0013, 0014)', async () => {
     const keys = [...first.events, ...second.events].map(e => [e.t, e.id]);
     assert.ok(keys.every((k, i) => i === 0 || k[0] > keys[i - 1][0] || (k[0] === keys[i - 1][0] && k[1] > keys[i - 1][1])));
     assert.equal((await w.request('GET', `/api/presence/events?after=nope`)).status, 400);
+    // A cursor before the range starts at from; one past it, and a range that ends before it
+    // starts, return nothing.
+    assert.equal((await api.exportPresenceEvents(client, t0 + 6, t0 + 7, `${t0 - 100}:1`)).events.length, Math.floor(total / 7));
+    assert.deepEqual((await api.exportPresenceEvents(client, t0, t0 + 7, `${t0 + 100}:1`)).events, []);
+    assert.deepEqual((await api.exportPresenceEvents(client, t0 + 7, t0)).events, []);
+    assert.equal((await w.request('GET', `/api/presence/events?after=${encodeURIComponent(first.next)}`, undefined, { as: 'viewer' })).status, 403);
+  });
+
+  test("a user's uploads are capped per day; the phone keeps its queue", async () => {
+    // The viewer has the day's worth already (seeded), so one more event is refused.
+    const { MAX_PRESENCE_EVENTS_PER_DAY } = await importCore('api/presence-requests');
+    await w.db.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+       INSERT INTO presence_events (user_id, client_event_id, kind, t) SELECT 2, 'cap' || i, 'location', 1 FROM n`
+    ).bind(MAX_PRESENCE_EVENTS_PER_DAY).run();
+    const one = { events: [{ id: 'over', kind: 'location', t: 1 }] };
+    assert.equal((await w.request('POST', '/api/presence/events', one, { as: 'viewer' })).status, 403);
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [] }, { as: 'viewer' })).status, 200);
+    // A day later they no longer count.
+    await w.db.prepare("UPDATE presence_events SET received_at = received_at - 86401 WHERE user_id = 2 AND client_event_id LIKE 'cap%'").run();
+    assert.equal((await w.request('POST', '/api/presence/events', one, { as: 'viewer' })).body.stored, 1);
+    await w.db.prepare("DELETE FROM presence_events WHERE user_id = 2 AND (client_event_id LIKE 'cap%' OR client_event_id = 'over')").run();
   });
 
   test('refuses a bad batch, a viewer export and a bad range', async () => {

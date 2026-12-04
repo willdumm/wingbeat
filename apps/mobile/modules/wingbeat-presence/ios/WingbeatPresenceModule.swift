@@ -14,7 +14,10 @@ public class WingbeatPresenceModule: Module {
         // assumeIsolated is iOS 17 and later, as is the engine.
         guard #available(iOS 17.0, *) else { return }
         MainActor.assumeIsolated {
-          presenceEngine()?.onChange = { [weak self] in self?.sendEvent("onChange", [:]) }
+          // A Void closure: an optional-chained assignment would make the result unused.
+          if let engine = presenceEngine() {
+            engine.onChange = { self?.sendEvent("onChange", [:]) }
+          }
         }
       }
     }

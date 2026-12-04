@@ -1,6 +1,6 @@
 /** Settings > Aircraft: an aircraft's name and its add form (its label is format.ts's, its meters maintenance.ts's). */
 import type { AircraftCreateRequest } from '../api/aircraft-requests';
-import { BEACON_ID_MAX, parseBeaconId } from '../api/presence-requests';
+import { BEACON_ID_MAX, parseBeaconId } from '../presence-ids';
 
 /** An aircraft's name as the add form and its page send it: trimmed, where a blank one is null (no name). */
 export const aircraftNameInput = (input: string): string | null => input.trim() || null;

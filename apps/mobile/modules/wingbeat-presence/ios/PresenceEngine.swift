@@ -80,7 +80,6 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private var central: CBCentralManager?
   private var monitor: CLMonitor?
   private var opening = false
-  private var listenTask: Task<Void, Never>?
   /// Each condition's last state by identifier.
   private var states: [String: CLMonitor.Event.State] = [:]
   private var started = false
@@ -110,7 +109,18 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   // MARK: Configuration
 
   /// The stored configuration: enabled, accountId, host, uuid, major, beacons [{minor, tail}].
-  var config: [String: Any] { store.dictionary("config") ?? [:] }
+  /// Kept in memory once read, since every event reads it; saveConfig writes both.
+  private var configCache: [String: Any]?
+  var config: [String: Any] {
+    if let configCache { return configCache }
+    let c = store.dictionary("config") ?? [:]
+    configCache = c
+    return c
+  }
+  private func saveConfig(_ c: [String: Any]) {
+    store.setDictionary(c, "config")
+    configCache = store.dictionary("config") ?? [:]
+  }
   var enabled: Bool { config["enabled"] as? Bool ?? false }
 
   private var fleetUUID: UUID? { (config["uuid"] as? String).flatMap { UUID(uuidString: $0) } }
@@ -132,7 +142,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   func configure(_ next: [String: Any]) {
     var c = config
     for key in Self.configKeys { c[key] = next[key] ?? NSNull() }
-    store.setDictionary(c.filter { !($0.value is NSNull) }, "config")
+    saveConfig(c.filter { !($0.value is NSNull) })
     if enabled { Task { await self.syncConditions(reason: "reconfigured") } }
     onChange?()
   }
@@ -141,7 +151,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     guard on != enabled else { return }
     var c = config
     c["enabled"] = on
-    store.setDictionary(c, "config")
+    saveConfig(c)
     if on {
       startBluetooth()
       openMonitor(reason: "switched_on")
@@ -188,7 +198,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       let events = await m.events
       self.monitor = m
       self.opening = false
-      self.listenTask = Task { await self.listen(events) }
+      Task { await self.listen(events) }
       await self.syncConditions(reason: reason)
     }
   }
@@ -198,15 +208,14 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       for try await event in events {
         handle(identifier: event.identifier, state: event.state, date: event.date)
       }
-      if !Task.isCancelled { record(.monitoringOff, detail: ["reason": "events_ended"]) }
+      record(.monitoringOff, detail: ["reason": "events_ended"])
     } catch {
       record(.monitoringOff, detail: ["reason": "events_failed", "error": String(describing: error)])
     }
-    // Ended on its own: the next launch, or switching on, opens the monitor again.
-    if !Task.isCancelled {
-      monitor = nil
-      listenTask = nil
-    }
+    // Nothing cancels this task (switching off removes the conditions and keeps the monitor,
+    // which CLMonitor allows one of per name), so it ends only when the sequence does: the next
+    // launch, or switching on, opens the monitor again.
+    monitor = nil
   }
 
   /// Makes the registered conditions the configured ones (none when switched off), then reads
@@ -214,8 +223,9 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private func syncConditions(reason: String) async {
     guard let m = monitor else { return }
     var wanted: [String: CLMonitor.BeaconIdentityCondition] = [:]
+    let configured = beacons
     if enabled, let uuid = fleetUUID, let major {
-      for b in beacons {
+      for b in configured {
         let id = Self.identifier(uuid: uuid, major: major, minor: b.minor)
         wanted[id] = CLMonitor.BeaconIdentityCondition(uuid: uuid, major: major, minor: b.minor)
       }
@@ -242,7 +252,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       "authorization": authorizationName(), "bluetooth": bluetoothName(),
     ]
     // A stored major or minor that isn't 16 bits (never expected: the server checks them).
-    let invalid = configuredBeacons.count - beacons.count + (config["major"] != nil && major == nil ? 1 : 0)
+    let invalid = configuredBeacons.count - configured.count + (config["major"] != nil && major == nil ? 1 : 0)
     if invalid > 0 { detail["invalid_ids"] = invalid }
     record(.monitoringOn, detail: detail)
     if !satisfied.isEmpty {

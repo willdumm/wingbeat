@@ -30,6 +30,9 @@ export interface PresenceUploadInfo {
   sent?: number;
   /** Events the server refused as invalid, dropped so the rest could go. */
   rejected?: number;
+  /** Their IDs, and the server's reason for the last of them. */
+  rejectedIds?: string[];
+  rejectedError?: string;
   error?: string;
 }
 

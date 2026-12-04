@@ -6,7 +6,7 @@
 import { plural } from '../format';
 import { defaultMapView, zoomFromStored, zoomToStored, type MapView } from '../map-features';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from '../api/settings-requests';
-import { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId } from '../api/presence-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId } from '../presence-ids';
 
 /** The General page's fields as typed (the coordinates and zoom as their inputs' text). */
 export interface GeneralFields {

@@ -8,19 +8,9 @@
  */
 import * as z from 'zod/mini';
 
-/** An iBeacon major or minor is 16 bits. */
-export const BEACON_ID_MAX = 65535;
+import { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId } from '../presence-ids';
 
-/** A beacon major or minor as typed: a whole number from 0 to 65535, else null. */
-export function parseBeaconId(input: string): number | null {
-  const s = input.trim();
-  if (!/^\d+$/.test(s)) return null;
-  const n = Number(s);
-  return n <= BEACON_ID_MAX ? n : null;
-}
-
-/** The fleet UUID's form (the beacon_uuid setting), any case. */
-export const BEACON_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+export { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId };
 
 /**
  * What the phone records. beacon_enter/exit are CLMonitor's per-aircraft state changes (t is
@@ -48,6 +38,13 @@ export const MAX_CLIENT_EVENT_ID_LENGTH = 64;
 export const MAX_PRESENCE_DETAIL_LENGTH = 1000;
 export const PRESENCE_DETAIL_HEAD = 400;
 
+/**
+ * The most events the server takes from one user in a day (by when it got them): a phone
+ * records a few thousand at most, and an offline queue holds at most 10,000. Past it, an
+ * upload is refused (403) and the phone keeps its queue.
+ */
+export const MAX_PRESENCE_EVENTS_PER_DAY = 20_000;
+
 const optNum = z.nullish(z.number());
 /** A time in Unix seconds, from 1970 up to 2096 (a phone clock can be far off). */
 const unixTime = z.number().check(z.minimum(0), z.maximum(4e9));
@@ -71,8 +68,10 @@ export const PresenceEvent = z.object({
  * POST /api/presence/events: a batch from the phone's queue. as_of (Unix seconds), only on the
  * batch that empties the queue, is when the phone's record was complete up to: every event the
  * app had been given by then is in this batch or an earlier one, so no exit by then means the
- * beacon was still in range. (A beacon event's t is when it happened; iOS may hand it to the
- * app later, detail.delivered, so one can still arrive with a t before an earlier as_of.)
+ * beacon was still in range. That holds for when the app was given each event, which is
+ * detail.delivered, not t: a beacon event's t is when it happened, and iOS may hand it to the
+ * app later, so one can still arrive with a t before an earlier as_of. An analysis that asks
+ * "any exit by as_of?" compares as_of with a beacon event's detail.delivered.
  */
 export const PresenceEventsRequest = z.object({
   as_of: z.optional(unixTime),

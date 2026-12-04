@@ -4,7 +4,7 @@
  * module so the browser bundle, which only needs their types, doesn't ship them.
  */
 import * as z from 'zod/mini';
-import { BEACON_ID_MAX } from './presence-requests';
+import { BEACON_ID_MAX } from '../presence-ids';
 
 const optNum = z.nullish(z.number());
 

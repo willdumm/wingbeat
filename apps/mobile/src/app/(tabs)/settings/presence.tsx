@@ -124,7 +124,7 @@ export default function PresenceScreen() {
             <LabeledContent label="Location Updates"><Text>{status.locationActive ? 'Running' : 'Stopped'}</Text></LabeledContent>
             <LabeledContent label="Waiting to Upload"><Text>{String(status.queueSize ?? 0)}</Text></LabeledContent>
             <LabeledContent label="Last Upload">
-              <Text>{last ? `${presenceEventTime(last.t)}${last.error ? ` · ${last.error}` : ` · ${last.stored ?? 0} new`}${last.rejected ? ` · ${last.rejected} refused` : ''}` : 'Never'}</Text>
+              <Text>{last ? `${presenceEventTime(last.t)}${last.error ? ` · ${last.error}` : ` · ${last.stored ?? 0} new`}${last.rejected ? ` · ${last.rejected} refused${last.rejectedError ? ` (${last.rejectedError})` : ''}` : ''}` : 'Never'}</Text>
             </LabeledContent>
             {!!status.dropped && <LabeledContent label="Events Lost"><Text>{String(status.dropped)}</Text></LabeledContent>}
             {!!status.writeFailures && <LabeledContent label="Failed Saves"><Text>{String(status.writeFailures)}</Text></LabeledContent>}
