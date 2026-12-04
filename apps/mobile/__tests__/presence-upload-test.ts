@@ -1,6 +1,6 @@
 import { ApiHttpError, type ApiClient } from '@wingbeat/core/api/client';
 import { MAX_PRESENCE_BATCH, type PresenceEventsRequest } from '@wingbeat/core/api/presence';
-import { createPresenceUploader, type PresenceQueue } from '@/lib/presence-upload';
+import { createPresenceUploader, presenceRetryDelay, type PresenceQueue } from '@/lib/presence-upload';
 import type { PresenceConfig, PresenceStatus, PresenceUploadInfo, RecordedPresenceEvent } from '../modules/wingbeat-presence';
 
 const server = { uuid: 'e60148f5-4500-475d-a19a-8e46a25506f3', major: 1, beacons: [] };
@@ -53,6 +53,17 @@ test('a long queue goes in batches; only the last carries as_of, taken before th
   expect(q.configured).toEqual([]);
 });
 
+test.each([1, 2])('a queue of exactly %i full batches still ends with as_of (an empty batch)', async (n) => {
+  const q = new FakeQueue();
+  q.add(n * MAX_PRESENCE_BATCH);
+  const { posts, clientFor } = fakeClient();
+  await createPresenceUploader(q, () => 7).upload(clientFor);
+  expect(posts.map((b) => [b.events.length, b.as_of])).toEqual([
+    ...Array.from({ length: n }, () => [MAX_PRESENCE_BATCH, undefined]), [0, 7],
+  ]);
+  expect(q.queue).toEqual([]);
+});
+
 test('forced with an empty queue, it still sends as_of, then refreshes the beacons', async () => {
   const q = new FakeQueue();
   const { posts, clientFor } = fakeClient();
@@ -87,12 +98,46 @@ test('a failed upload keeps the events and waits before the next event-driven tr
   await u.upload(clientFor);
   expect(posts).toHaveLength(1);
   expect(q.queue).toEqual([]);
-  // Another failure doubles the wait; Upload Now ignores it.
+  // Upload Now ignores the wait.
   down = true;
   q.add(1);
   await u.upload(clientFor);
   await u.upload(clientFor, true);
   expect(q.notes.filter((n) => n.error)).toHaveLength(3);
+});
+
+test('the wait doubles with each failure in a row, up to 15 minutes, and a success resets it', async () => {
+  expect([1, 2, 3, 6, 7, 20].map(presenceRetryDelay)).toEqual([30, 60, 120, 900, 900, 900]);
+  const q = new FakeQueue();
+  q.add(1);
+  let clock = 0;
+  let down = true;
+  const { clientFor } = fakeClient(() => (down ? new Error('offline') : null));
+  const u = createPresenceUploader(q, () => clock);
+  const tries = () => q.notes.length;
+  await u.upload(clientFor); // failure 1: wait 30 s
+  clock = 29; await u.upload(clientFor);
+  expect(tries()).toBe(1);
+  clock = 30; await u.upload(clientFor); // failure 2: wait 60 s
+  clock = 89; await u.upload(clientFor);
+  expect(tries()).toBe(2);
+  down = false;
+  clock = 90; await u.upload(clientFor); // success: no wait
+  expect(q.notes.at(-1)).not.toHaveProperty('error');
+  down = true;
+  q.add(1);
+  clock = 91; await u.upload(clientFor); // failure 1 again: 30 s
+  clock = 121; await u.upload(clientFor);
+  expect(tries()).toBe(5);
+});
+
+test('a module that fails still ends in a noted error and the wait', async () => {
+  const q = new FakeQueue();
+  q.add(1);
+  q.getStatus = async () => { throw new Error('native'); };
+  const u = createPresenceUploader(q, () => 1);
+  await u.upload(fakeClient().clientFor);
+  expect(q.notes).toEqual([{ t: 1, error: 'native' }]);
 });
 
 test('an event the server refuses is dropped, and the rest of its batch still goes', async () => {
@@ -106,6 +151,16 @@ test('an event the server refuses is dropped, and the rest of its batch still go
   expect(posts.at(-1)?.as_of).toBe(9);
   expect(q.queue).toEqual([]);
   expect(q.notes).toEqual([{ t: 9, sent: 5, stored: 4, rejected: 1 }]);
+});
+
+test('a batch refused whole drops nothing: the fault is the server, not the events', async () => {
+  const q = new FakeQueue();
+  q.add(4);
+  const { posts, clientFor } = fakeClient((b) => (b.events.length ? new ApiHttpError('/api/presence/events', 400, 'unknown kind') : null));
+  await createPresenceUploader(q, () => 3).upload(clientFor);
+  expect(posts).toEqual([]);
+  expect(q.queue).toHaveLength(4);
+  expect(q.notes.at(-1)?.error).toMatch(/refused every event/);
 });
 
 test('asked again while one runs: one more run after it, forced if any ask was, and the promise covers it', async () => {

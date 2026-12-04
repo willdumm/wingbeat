@@ -36,9 +36,16 @@ export function usePresenceUploader() {
     const p = presence;
     if (!p || !loaded) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    // A forced kick still pending stays forced when an event's kick replaces its timer.
+    let pendingAlways = false;
     const kick = (always: boolean) => {
       clearTimeout(timer);
-      timer = setTimeout(() => { uploadPresence((id) => clientForRef.current(id), always).catch(() => {}); }, always ? 0 : 1500);
+      pendingAlways ||= always;
+      timer = setTimeout(() => {
+        const forced = pendingAlways;
+        pendingAlways = false;
+        uploadPresence((id) => clientForRef.current(id), forced).catch(() => {});
+      }, pendingAlways ? 0 : 1500);
     };
     kick(true);
     const changes = p.addListener('onChange', () => kick(false));

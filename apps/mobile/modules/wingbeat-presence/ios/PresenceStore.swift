@@ -5,7 +5,8 @@ import Foundation
 /// is what's not uploaded yet (JS removes events once the server has them); `recent` is the
 /// last few hundred, for the test page's event log. Readable while the phone is locked
 /// (complete until first unlock), since the events arrive in the background. An event that
-/// can't be kept (not JSON, the queue full, or the file not written) is counted in `dropped`.
+/// can't be kept (not JSON, or pushed out of a full queue) is counted in `dropped`; a failed
+/// write of the queue file in `writeFailures` (its events stay queued for the next write).
 ///
 /// Each append rewrites the queue file: it's normally a few events (JS uploads it within
 /// seconds when it can), and only grows while the phone is offline.
@@ -32,15 +33,15 @@ final class PresenceStore {
   }
 
   func append(_ event: [String: Any]) {
-    guard JSONSerialization.isValidJSONObject(event) else { countDropped(1); return }
+    guard JSONSerialization.isValidJSONObject(event) else { count("dropped", 1); return }
     queue.append(event)
     if queue.count > Self.maxQueue {
-      countDropped(queue.count - Self.maxQueue)
+      count("dropped", queue.count - Self.maxQueue)
       queue.removeFirst(queue.count - Self.maxQueue)
     }
     recent.append(event)
     if recent.count > Self.maxRecent { recent.removeFirst(recent.count - Self.maxRecent) }
-    if !Self.write(queue, to: queueURL) { countDropped(1) }
+    if !Self.write(queue, to: queueURL) { count("writeFailures", 1) }
     _ = Self.write(recent, to: recentURL)
   }
 
@@ -51,19 +52,32 @@ final class PresenceStore {
     return queue.count
   }
 
-  /// Events lost since the test was installed (see the class comment).
+  /// Since the test was installed (see the class comment).
   var dropped: Int { defaults.integer(forKey: "wingbeat.presence.dropped") }
+  var writeFailures: Int { defaults.integer(forKey: "wingbeat.presence.writeFailures") }
 
-  private func countDropped(_ n: Int) {
-    defaults.set(dropped + n, forKey: "wingbeat.presence.dropped")
+  private func count(_ key: String, _ n: Int) {
+    defaults.set(defaults.integer(forKey: "wingbeat.presence." + key) + n, forKey: "wingbeat.presence." + key)
   }
 
   // MARK: Key-value state
 
   func dictionary(_ key: String) -> [String: Any]? { defaults.dictionary(forKey: "wingbeat.presence." + key) }
-  func setDictionary(_ value: [String: Any]?, _ key: String) { defaults.set(value, forKey: "wingbeat.presence." + key) }
+  /// Stored without JS's nulls (NSNull), which a property list can't hold: UserDefaults would raise.
+  func setDictionary(_ value: [String: Any]?, _ key: String) {
+    defaults.set(value?.compactMapValues(Self.plistSafe), forKey: "wingbeat.presence." + key)
+  }
   func string(_ key: String) -> String? { defaults.string(forKey: "wingbeat.presence." + key) }
   func setString(_ value: String?, _ key: String) { defaults.set(value, forKey: "wingbeat.presence." + key) }
+
+  private static func plistSafe(_ value: Any) -> Any? {
+    switch value {
+    case is NSNull: return nil
+    case let d as [String: Any]: return d.compactMapValues(plistSafe)
+    case let a as [Any]: return a.compactMap(plistSafe)
+    default: return value
+    }
+  }
 
   // MARK: Files
 

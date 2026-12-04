@@ -11,6 +11,8 @@ public class WingbeatPresenceModule: Module {
 
     OnCreate {
       DispatchQueue.main.async { [weak self] in
+        // assumeIsolated is iOS 17 and later, as is the engine.
+        guard #available(iOS 17.0, *) else { return }
         MainActor.assumeIsolated {
           presenceEngine()?.onChange = { [weak self] in self?.sendEvent("onChange", [:]) }
         }
@@ -62,6 +64,11 @@ public class WingbeatPresenceModule: Module {
 /// Resolves `promise` with `body`'s answer from the engine, or with `unsupported` below iOS 17.
 /// Called on the main queue (each function's runOnQueue(.main)).
 private func withEngine(_ promise: Promise, unsupported: Any?, _ body: @MainActor (PresenceEngineAPI) -> Any?) {
+  // assumeIsolated is iOS 17 and later, as is the engine.
+  guard #available(iOS 17.0, *) else {
+    promise.resolve(unsupported)
+    return
+  }
   MainActor.assumeIsolated {
     if let engine = presenceEngine() {
       promise.resolve(body(engine))

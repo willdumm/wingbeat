@@ -3,10 +3,12 @@
  * clock as arguments, so Jest can run it without the native module).
  *
  * - Events leave the queue only once the server has them, a batch at a time, oldest first.
- * - as_of is taken before the first batch and sent only with the batch that empties the queue:
- *   every event the module had recorded by then has been sent.
+ * - as_of is taken before the first batch and sent only with the batch that empties the queue
+ *   (an empty one after a full one): every event the module had recorded by then has been sent.
  * - A batch the server refuses as invalid (400) is split until the event it refuses is found;
- *   that one is dropped (counted in lastUpload.rejected), so it can't hold up the rest.
+ *   that one is dropped (counted in lastUpload.rejected), so it can't hold up the rest. When it
+ *   refuses every event of a batch, the fault isn't the events (an older server, say): nothing
+ *   is dropped, and the upload fails.
  * - After a failure the next event-driven upload waits (30 s, doubling to 15 min); the app
  *   coming to the front, or Upload Now, tries at once.
  * - The beacons are refreshed from the server only on those forced uploads, after the queue.
@@ -50,10 +52,11 @@ export function createPresenceUploader(p: PresenceQueue, now: () => number = () 
   const listeners = new Set<() => void>();
 
   const runOnce = async (clientFor: ClientFor, always: boolean) => {
-    const info = await sendQueue(p, clientFor, always, now);
+    const info = await sendQueue(p, clientFor, always, now).catch(
+      (err: unknown): PresenceUploadInfo => ({ t: now(), error: errorText(err) }));
     if (info?.error) {
       failures += 1;
-      retryAt = now() + Math.min(FIRST_BACKOFF * 2 ** (failures - 1), MAX_BACKOFF);
+      retryAt = now() + presenceRetryDelay(failures);
     } else if (info) {
       failures = 0;
       retryAt = 0;
@@ -92,6 +95,11 @@ export function createPresenceUploader(p: PresenceQueue, now: () => number = () 
 }
 
 /** One upload: what it did for lastUpload, or null when there was nothing to do. */
+const errorText = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
+/** The wait before the next event-driven upload after `failures` failures in a row, in seconds. */
+export const presenceRetryDelay = (failures: number) => Math.min(FIRST_BACKOFF * 2 ** (failures - 1), MAX_BACKOFF);
+
 async function sendQueue(p: PresenceQueue, clientFor: ClientFor, always: boolean, now: () => number): Promise<PresenceUploadInfo | null> {
   const status = await p.getStatus();
   // Switched off, the events it recorded before still go to the account they were for.
@@ -109,7 +117,8 @@ async function sendQueue(p: PresenceQueue, clientFor: ClientFor, always: boolean
     let left = Infinity;
     for (let first = true; ; first = false) {
       const events = await p.peekQueue(MAX_PRESENCE_BATCH);
-      if (!events.length && !(first && force)) break;
+      if (!events.length && first && !force) break;
+      // Short (or empty, after a full one): this batch empties the queue, so it carries as_of.
       const last = events.length < MAX_PRESENCE_BATCH;
       const r = await sendBatch(client, events, last ? asOf : undefined);
       const remaining = await p.removeFromQueue([...r.done]);
@@ -126,27 +135,42 @@ async function sendQueue(p: PresenceQueue, clientFor: ClientFor, always: boolean
     }
     return { t, sent, stored, ...(rejected ? { rejected } : {}) };
   } catch (err) {
-    return { t, sent, stored, ...(rejected ? { rejected } : {}), error: err instanceof Error ? err.message : String(err) };
+    return { t, sent, stored, ...(rejected ? { rejected } : {}), error: errorText(err) };
   }
 }
 
 /**
- * Sends `events` (with `asOf`, if given, on the last part). A 400 splits the batch in two until
- * the refused event is alone; it's dropped. Answers the IDs done with (stored or dropped).
+ * Sends `events`, with `asOf` if given. Refused as invalid (400), it sends them again in parts
+ * without it, halving until each refused event is alone, and drops those; then as_of goes on
+ * its own. Answers the IDs done with (stored or dropped).
  */
-async function sendBatch(client: ApiClient, events: RecordedPresenceEvent[], asOf: number | undefined): Promise<{ done: Set<string>; stored: number; rejected: number }> {
+async function sendBatch(client: ApiClient, events: RecordedPresenceEvent[], asOf: number | undefined): Promise<BatchResult> {
   try {
     const res = await uploadPresenceEvents(client, { ...(asOf !== undefined ? { as_of: asOf } : {}), events });
     return { done: new Set(events.map((e) => e.id)), stored: res.stored, rejected: 0 };
   } catch (err) {
-    if (!(err instanceof ApiHttpError && err.status === 400) || events.length === 0) throw err;
-    if (events.length === 1) {
-      if (asOf !== undefined) await sendBatch(client, [], asOf);
-      return { done: new Set([events[0].id]), stored: 0, rejected: 1 };
-    }
-    const half = Math.ceil(events.length / 2);
-    const a = await sendBatch(client, events.slice(0, half), undefined);
-    const b = await sendBatch(client, events.slice(half), asOf);
-    return { done: new Set([...a.done, ...b.done]), stored: a.stored + b.stored, rejected: a.rejected + b.rejected };
+    if (!isRefusal(err) || !events.length) throw err;
   }
+  const r = await sendParts(client, events);
+  if (r.rejected === events.length) throw new Error('The server refused every event in the batch.');
+  if (asOf !== undefined) await uploadPresenceEvents(client, { as_of: asOf, events: [] });
+  return r;
+}
+
+interface BatchResult { done: Set<string>; stored: number; rejected: number }
+
+const isRefusal = (err: unknown) => err instanceof ApiHttpError && err.status === 400;
+
+async function sendParts(client: ApiClient, events: RecordedPresenceEvent[]): Promise<BatchResult> {
+  try {
+    const res = await uploadPresenceEvents(client, { events });
+    return { done: new Set(events.map((e) => e.id)), stored: res.stored, rejected: 0 };
+  } catch (err) {
+    if (!isRefusal(err)) throw err;
+    if (events.length === 1) return { done: new Set([events[0].id]), stored: 0, rejected: 1 };
+  }
+  const half = Math.ceil(events.length / 2);
+  const a = await sendParts(client, events.slice(0, half));
+  const b = await sendParts(client, events.slice(half));
+  return { done: new Set([...a.done, ...b.done]), stored: a.stored + b.stored, rejected: a.rejected + b.rejected };
 }

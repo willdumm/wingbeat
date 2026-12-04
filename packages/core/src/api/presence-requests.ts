@@ -40,17 +40,23 @@ export type PresenceEventKind = (typeof PRESENCE_EVENT_KINDS)[number];
 /** The most events one POST /api/presence/events takes; the app sends a long queue in parts. */
 export const MAX_PRESENCE_BATCH = 500;
 
-/** The longest client event ID, and the longest detail (as JSON) stored. */
+/**
+ * The longest client event ID, and the longest detail (as JSON) stored: a longer one is stored
+ * as { truncated, length, head } with its first PRESENCE_DETAIL_HEAD characters.
+ */
 export const MAX_CLIENT_EVENT_ID_LENGTH = 64;
-export const MAX_PRESENCE_DETAIL_LENGTH = 2000;
+export const MAX_PRESENCE_DETAIL_LENGTH = 1000;
+export const PRESENCE_DETAIL_HEAD = 400;
 
 const optNum = z.nullish(z.number());
+/** A time in Unix seconds, from 1970 up to 2096 (a phone clock can be far off). */
+const unixTime = z.number().check(z.minimum(0), z.maximum(4e9));
 
 /** One event: id is the phone's own, so a retried batch is stored once. t is Unix seconds. */
 export const PresenceEvent = z.object({
   id: z.string().check(z.minLength(1), z.maxLength(MAX_CLIENT_EVENT_ID_LENGTH)),
   kind: z.enum(PRESENCE_EVENT_KINDS),
-  t: z.number(),
+  t: unixTime,
   minor: z.nullish(z.int().check(z.minimum(0), z.maximum(BEACON_ID_MAX))),
   lat: z.nullish(z.number().check(z.minimum(-90), z.maximum(90))),
   lon: z.nullish(z.number().check(z.minimum(-180), z.maximum(180))),
@@ -69,7 +75,7 @@ export const PresenceEvent = z.object({
  * app later, detail.delivered, so one can still arrive with a t before an earlier as_of.)
  */
 export const PresenceEventsRequest = z.object({
-  as_of: z.optional(z.number()),
+  as_of: z.optional(unixTime),
   events: z.array(PresenceEvent).check(z.maxLength(MAX_PRESENCE_BATCH)),
 });
 

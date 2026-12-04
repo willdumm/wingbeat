@@ -93,8 +93,11 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private var lastInRange: TimeInterval = 0
   private var lastMovingFast: TimeInterval = 0
   private var lastStationary: Bool?
+  private var lastNoFixReasons: [String] = []
 
   private var rangingConstraint: CLBeaconIdentityConstraint?
+  /// Ends the current ranging after rangingSeconds (cancelled when it ends sooner).
+  private var rangingTimer: Task<Void, Never>?
   private var rangeSamples: [Int: [(rssi: Int, proximity: Int, accuracy: Double)]] = [:]
   private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
 
@@ -279,14 +282,17 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     rangingConstraint = constraint
     rangeSamples = [:]
     manager.startRangingBeacons(satisfying: constraint)
-    Task {
+    rangingTimer = Task {
       try? await Task.sleep(nanoseconds: Self.rangingSeconds * 1_000_000_000)
+      if Task.isCancelled { return }
       self.stopRanging()
     }
   }
 
   private func stopRanging() {
     guard let constraint = rangingConstraint else { return }
+    rangingTimer?.cancel()
+    rangingTimer = nil
     manager.stopRangingBeacons(satisfying: constraint)
     rangingConstraint = nil
     if rangeSamples.isEmpty {
@@ -359,10 +365,17 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     let t = now()
     let stationary = update.isStationary
     guard let loc = update.location else {
-      if stationary != lastStationary { record(.location, detail: ["no_fix": true, "stationary": stationary]) }
+      let why = Self.noFixReasons(update)
+      if stationary != lastStationary || why != lastNoFixReasons {
+        var detail: [String: Any] = ["no_fix": true, "stationary": stationary]
+        if !why.isEmpty { detail["why"] = why }
+        record(.location, detail: detail)
+      }
       lastStationary = stationary
+      lastNoFixReasons = why
       return
     }
+    lastNoFixReasons = []
     if loc.speed >= Self.fastSpeed { lastMovingFast = t }
     let stationaryChanged = stationary != lastStationary
     lastStationary = stationary
@@ -493,6 +506,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       "locationActive": locationTask != nil,
       "queueSize": store.queue.count,
       "dropped": store.dropped,
+      "writeFailures": store.writeFailures,
       "conditions": conditions,
     ]
     for key in Self.configKeys { if let v = c[key] { s[key] = v } }
@@ -529,11 +543,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     if level >= 0 { e["battery"] = (Double(level) * 100).rounded() / 100 }
     var d = detail
     d["charging"] = UIDevice.current.batteryState == .charging || UIDevice.current.batteryState == .full
-    e["detail"] = d.filter { value in
-      // Only JSON numbers that are finite.
-      if let n = value.value as? Double { return n.isFinite }
-      return true
-    }
+    e["detail"] = d.compactMapValues(Self.jsonSafe)
     store.append(e)
     onChange?()
   }
@@ -543,7 +553,10 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private func beginBackgroundWindow() {
     guard backgroundTask == .invalid else { return }
     backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "wingbeat-presence") { [weak self] in
-      MainActor.assumeIsolated { self?.endBackgroundWindow() }
+      MainActor.assumeIsolated {
+        self?.stopRanging()
+        self?.endBackgroundWindow()
+      }
     }
   }
 
@@ -554,6 +567,29 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   }
 
   private func now() -> TimeInterval { Date().timeIntervalSince1970 }
+
+  /// `value` without numbers JSON can't hold (NaN, infinity), at any depth.
+  private static func jsonSafe(_ value: Any) -> Any? {
+    // Only a Double itself (a Bool or Int could cast to one).
+    if type(of: value) == Double.self, let n = value as? Double { return n.isFinite ? n : nil }
+    switch value {
+    case let d as [String: Any]: return d.compactMapValues(jsonSafe)
+    case let a as [Any]: return a.compactMap(jsonSafe)
+    default: return value
+    }
+  }
+
+  /// Why a live update has no location (iOS 18 says; earlier, nothing).
+  private static func noFixReasons(_ update: CLLocationUpdate) -> [String] {
+    guard #available(iOS 18.0, *) else { return [] }
+    var why: [String] = []
+    if update.authorizationDenied { why.append("authorization_denied") }
+    if update.authorizationDeniedGlobally { why.append("location_services_off") }
+    if update.authorizationRestricted { why.append("authorization_restricted") }
+    if update.insufficientlyInUse { why.append("insufficiently_in_use") }
+    if update.locationUnavailable { why.append("location_unavailable") }
+    return why
+  }
 
   private func appState() -> String {
     switch UIApplication.shared.applicationState {

@@ -40,7 +40,7 @@ import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
-import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PRESENCE_DETAIL_HEAD, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -2942,6 +2942,8 @@ app.get('/api/presence/config', async (c) => {
   return c.json({ uuid, major: majorText ? Number(majorText) : null, beacons: beacons.results });
 });
 
+// Any signed-in user, viewers too: it's their own phone's record, and it's tied to them (a
+// user's delete removes it). Nothing limits how much one user sends: a test on one instance.
 app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c) => {
   const body = c.req.valid('json');
   const user = c.var.user;
@@ -2950,7 +2952,11 @@ app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c)
   // statement's bound parameters): the events go in as one JSON array of rows.
   const rows = body.events.map(e => {
     let detail = e.detail ? JSON.stringify(e.detail) : null;
-    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) detail = JSON.stringify({ truncated: true, length: detail.length });
+    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) {
+      // Not ending on half a surrogate pair.
+      const head = detail.slice(0, PRESENCE_DETAIL_HEAD).replace(/[\uD800-\uDBFF]$/, '');
+      detail = JSON.stringify({ truncated: true, length: detail.length, head });
+    }
     return [e.id, e.kind, Math.round(e.t), e.minor ?? null, e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail];
   });
   const col = (i: number) => `json_extract(j.value, '$[${i}]')`;

@@ -33,7 +33,7 @@ const config: ExpoConfig = {
     supportsTablet: false,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
-      NSLocationWhenInUseUsageDescription: 'Wingbeat shows your position on the map.',
+      NSLocationWhenInUseUsageDescription: 'Wingbeat uses your location near your aircraft to log the flights you fly to you.',
       NSLocationAlwaysAndWhenInUseUsageDescription:
         'Wingbeat uses your location in the background, only near your aircraft, to log the flights you fly to you automatically. You can turn this off in Settings.',
       NSLocationAlwaysUsageDescription:

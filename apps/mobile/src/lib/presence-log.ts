@@ -2,7 +2,7 @@
  * The presence test's pure parts (lib/presence-upload.ts has the upload): the module's configuration
  * from the server's, and its events as the test page's log shows them.
  */
-import type { PresenceConfigResponse } from '@wingbeat/core/api/presence';
+import type { PresenceConfigResponse, PresenceEventKind } from '@wingbeat/core/api/presence';
 import type { PresenceConfig, PresenceStatus, RecordedPresenceEvent } from '../../modules/wingbeat-presence';
 
 /** The module's configuration from the server's, for the account it uploads to. */
@@ -19,15 +19,18 @@ export function presenceConfig(accountId: string, host: string, server: Presence
 /** Whether the module's stored configuration differs from `next`. */
 export function presenceConfigChanged(status: PresenceStatus, next: PresenceConfig): boolean {
   return status.accountId !== next.accountId || status.uuid !== next.uuid || status.major !== next.major || status.host !== next.host
-    || JSON.stringify(status.beacons ?? []) !== JSON.stringify(next.beacons);
+    || beaconKey(status.beacons ?? []) !== beaconKey(next.beacons);
 }
+
+/** The beacons as one string, whatever order the module's dictionaries list their keys in. */
+const beaconKey = (beacons: PresenceConfig['beacons']) => beacons.map((b) => `${b.minor}:${b.tail}`).sort().join(',');
 
 const BEACON_STATES: Record<string, string> = { satisfied: 'In range', unsatisfied: 'Out of range', unknown: 'Unknown', unmonitored: 'Not monitored' };
 
 /** A condition's state for the status list. */
 export const beaconStateLabel = (state: string) => BEACON_STATES[state] ?? state;
 
-const KIND_TITLES: Record<string, string> = {
+const KIND_TITLES: Record<PresenceEventKind, string> = {
   beacon_enter: 'Beacon in range',
   beacon_exit: 'Beacon out of range',
   beacon_state: 'Beacon state',
@@ -46,7 +49,7 @@ const KIND_TITLES: Record<string, string> = {
 export function describePresenceEvent(e: RecordedPresenceEvent, tails: Map<number, string>): { title: string; detail: string } {
   const d = (e.detail ?? {}) as Record<string, unknown>;
   const aircraft = e.minor != null ? (tails.get(e.minor) ?? `minor ${e.minor}`) : null;
-  const title = (KIND_TITLES[e.kind] ?? e.kind) + (aircraft ? ` · ${aircraft}` : '');
+  const title = (KIND_TITLES[e.kind as PresenceEventKind] ?? e.kind) + (aircraft ? ` · ${aircraft}` : '');
   const parts: string[] = [];
   if (e.rssi != null) parts.push(`${e.rssi} dBm`);
   if (e.lat != null && e.lon != null) parts.push(`${e.lat.toFixed(5)}, ${e.lon.toFixed(5)}`);

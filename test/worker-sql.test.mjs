@@ -1927,7 +1927,8 @@ describe('presence (migrations 0013, 0014)', async () => {
     assert.equal((await w.request('POST', '/api/presence/events', { events: tooMany })).status, 400);
     const first = await api.exportPresenceEvents(client, t0, t0 + 1);
     assert.equal(first.events.filter(e => e.kind === 'as_of').length, 0);
-    assert.deepEqual(first.events.find(e => e.client_event_id === 'full0').detail, { truncated: true, length: JSON.stringify(events[0].detail).length });
+    const long = JSON.stringify(events[0].detail);
+    assert.deepEqual(first.events.find(e => e.client_event_id === 'full0').detail, { truncated: true, length: long.length, head: long.slice(0, 400) });
     const future = Math.floor(Date.now() / 1000) + 86400 * 365;
     await api.uploadPresenceEvents(client, { as_of: future, events: [] });
     const asOf = (await api.exportPresenceEvents(client, 0, future + 1)).events.filter(e => e.kind === 'as_of');
@@ -1957,6 +1958,10 @@ describe('presence (migrations 0013, 0014)', async () => {
   test('refuses a bad batch, a viewer export and a bad range', async () => {
     assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'teleport', t: 1 }] })).status, 400);
     assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'location', t: 1, lat: 91 }] })).status, 400);
+    for (const t of [-1, 1e300]) {
+      assert.equal((await w.request('POST', '/api/presence/events', { events: [{ id: 'x', kind: 'location', t }] })).status, 400, `t ${t}`);
+      assert.equal((await w.request('POST', '/api/presence/events', { as_of: t, events: [] })).status, 400, `as_of ${t}`);
+    }
     assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [] }, { as: 'viewer' })).status, 200);
     assert.equal((await w.request('GET', '/api/presence/events', undefined, { as: 'viewer' })).status, 403);
     assert.equal((await w.request('GET', '/api/presence/events?from=abc')).status, 400);

@@ -33,19 +33,25 @@ export interface PresenceUploadInfo {
   error?: string;
 }
 
+/** Location permission (PresenceEngine.authorizationName). */
+export type PresenceAuthorization = 'not_determined' | 'when_in_use' | 'always' | 'denied' | 'restricted' | 'unknown';
+/** Bluetooth's state (PresenceEngine.bluetoothName). */
+export type PresenceBluetooth = 'on' | 'off' | 'unauthorized' | 'unsupported' | 'resetting' | 'unknown' | 'not_checked';
+
 export interface PresenceStatus extends Partial<PresenceConfig> {
   supported: boolean;
   enabled?: boolean;
-  /** not_determined, when_in_use, always, denied, restricted */
-  authorization?: string;
+  authorization?: PresenceAuthorization;
   precise?: boolean;
-  /** on, off, unauthorized, unsupported, resetting, unknown, or not_checked before it's switched on */
-  bluetooth?: string;
+  /** not_checked before it's switched on */
+  bluetooth?: PresenceBluetooth;
   backgroundRefresh?: boolean;
   locationActive?: boolean;
   queueSize?: number;
-  /** Events never queued (not storable as JSON, or the queue was full) or not saved to disk. */
+  /** Events lost: not storable as JSON, or pushed out of a full queue. */
   dropped?: number;
+  /** Writes of the queue file that failed (its events stay queued in memory for the next one). */
+  writeFailures?: number;
   conditions?: { identifier: string; minor?: number; state: string }[];
   lastUpload?: PresenceUploadInfo;
 }
@@ -58,7 +64,7 @@ interface PresenceModule {
   getStatus(): Promise<PresenceStatus>;
   configure(config: PresenceConfig): Promise<void>;
   setEnabled(on: boolean): Promise<void>;
-  requestAlwaysAuthorization(): Promise<string>;
+  requestAlwaysAuthorization(): Promise<PresenceAuthorization | 'unsupported'>;
   peekQueue(limit: number): Promise<RecordedPresenceEvent[]>;
   removeFromQueue(ids: string[]): Promise<number>;
   recentEvents(limit: number): Promise<RecordedPresenceEvent[]>;

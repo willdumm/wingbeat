@@ -20,14 +20,14 @@ import {
 } from '@/lib/presence';
 import { FOOTNOTE, SECONDARY } from '@/lib/text-styles';
 import { useBusy } from '@/lib/use-busy';
-import type { PresenceStatus, RecordedPresenceEvent } from '../../../../modules/wingbeat-presence';
+import type { PresenceAuthorization, PresenceBluetooth, PresenceStatus, RecordedPresenceEvent } from '../../../../modules/wingbeat-presence';
 
 const LOG_LENGTH = 150;
 
-const AUTHORIZATION: Record<string, string> = {
-  always: 'Always', when_in_use: 'While Using', denied: 'Denied', restricted: 'Restricted', not_determined: 'Not asked',
+const AUTHORIZATION: Record<PresenceAuthorization, string> = {
+  always: 'Always', when_in_use: 'While Using', denied: 'Denied', restricted: 'Restricted', not_determined: 'Not asked', unknown: 'Unknown',
 };
-const BLUETOOTH: Record<string, string> = {
+const BLUETOOTH: Record<PresenceBluetooth, string> = {
   on: 'On', off: 'Off', unauthorized: 'Not allowed', unsupported: 'Unsupported', resetting: 'Resetting', unknown: 'Unknown',
   not_checked: 'Not checked yet',
 };
@@ -118,15 +118,16 @@ export default function PresenceScreen() {
           </Section>
 
           <Section title="Status">
-            <LabeledContent label="Location"><Text>{(AUTHORIZATION[auth] ?? auth) + (status.precise === false ? ', approximate' : '')}</Text></LabeledContent>
-            <LabeledContent label="Bluetooth"><Text>{BLUETOOTH[status.bluetooth ?? 'not_checked'] ?? status.bluetooth}</Text></LabeledContent>
+            <LabeledContent label="Location"><Text>{AUTHORIZATION[auth] + (status.precise === false ? ', approximate' : '')}</Text></LabeledContent>
+            <LabeledContent label="Bluetooth"><Text>{BLUETOOTH[status.bluetooth ?? 'not_checked']}</Text></LabeledContent>
             <LabeledContent label="Background App Refresh"><Text>{status.backgroundRefresh ? 'On' : 'Off'}</Text></LabeledContent>
             <LabeledContent label="Location Updates"><Text>{status.locationActive ? 'Running' : 'Stopped'}</Text></LabeledContent>
             <LabeledContent label="Waiting to Upload"><Text>{String(status.queueSize ?? 0)}</Text></LabeledContent>
             <LabeledContent label="Last Upload">
               <Text>{last ? `${presenceEventTime(last.t)}${last.error ? ` · ${last.error}` : ` · ${last.stored ?? 0} new`}${last.rejected ? ` · ${last.rejected} refused` : ''}` : 'Never'}</Text>
             </LabeledContent>
-            {!!status.dropped && <LabeledContent label="Lost (not saved)"><Text>{String(status.dropped)}</Text></LabeledContent>}
+            {!!status.dropped && <LabeledContent label="Events Lost"><Text>{String(status.dropped)}</Text></LabeledContent>}
+            {!!status.writeFailures && <LabeledContent label="Failed Saves"><Text>{String(status.writeFailures)}</Text></LabeledContent>}
             <Button label="Upload Now" onPress={uploadNow} modifiers={[disabled(!status.enabled)]} />
             {status.enabled && auth !== 'always' && <Button label="Open Settings for Always" onPress={openAppSettings} />}
           </Section>

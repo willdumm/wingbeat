@@ -1249,7 +1249,7 @@ carries `as_of` (taken before the first batch, clamped to the server's clock), s
 `kind = 'as_of'` row. A batch is one `INSERT … SELECT … FROM json_each(?)`; migration 0014 adds
 the indexes for `presence_events`' `ON DELETE SET NULL` columns. The export pages (5000 events,
 an `after` cursor). The app drops an event the server refuses (400) rather than retrying it
-forever, and waits 30 s (doubling to 15 min) after a failed upload. Nothing prunes
+forever (but nothing when it refuses a whole batch), and waits 30 s (doubling to 15 min) after a failed upload. Nothing prunes
 `presence_events` yet.
 
 ### Before building it: the beacon probe (phase 3)
