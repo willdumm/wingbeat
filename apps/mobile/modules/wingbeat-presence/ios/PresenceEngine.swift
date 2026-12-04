@@ -3,6 +3,44 @@ import CoreBluetooth
 import Foundation
 import UIKit
 
+/// What the module (WingbeatPresenceModule) calls, without naming the iOS 17 class.
+@MainActor
+protocol PresenceEngineAPI: AnyObject {
+  var onChange: (() -> Void)? { get set }
+  func status() -> [String: Any]
+  func configure(_ next: [String: Any])
+  func setEnabled(_ on: Bool)
+  func requestAlways() -> String
+  func peekQueue(_ limit: Int) -> [[String: Any]]
+  func removeFromQueue(_ ids: [String]) -> Int
+  func recentEvents(_ limit: Int) -> [[String: Any]]
+  func noteUpload(_ info: [String: Any])
+}
+
+/// The engine, or nil below iOS 17.
+@MainActor
+func presenceEngine() -> PresenceEngineAPI? {
+  if #available(iOS 17.0, *) { return PresenceEngine.shared }
+  return nil
+}
+
+/// The kinds of event recorded: PRESENCE_EVENT_KINDS in packages/core/src/api/presence-requests.ts,
+/// which the server checks each upload against (a kind it doesn't know is refused).
+enum PresenceEventKind: String {
+  case beaconEnter = "beacon_enter"
+  case beaconExit = "beacon_exit"
+  case beaconState = "beacon_state"
+  case beaconRange = "beacon_range"
+  case location
+  case locationStart = "location_start"
+  case locationStop = "location_stop"
+  case monitoringOn = "monitoring_on"
+  case monitoringOff = "monitoring_off"
+  case bluetooth
+  case launch
+  case authorization
+}
+
 /// Passive matching, iteration 1: the data-collection test (docs/mobile-app-plan.md,
 /// Decision 5). Records what the phone observes and interprets nothing:
 ///
@@ -20,7 +58,7 @@ import UIKit
 /// are created on it, so their delegates are called on it.
 @available(iOS 17.0, *)
 @MainActor
-final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManagerDelegate {
+final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManagerDelegate, PresenceEngineAPI {
   static let shared = PresenceEngine()
 
   private static let monitorName = "wingbeat-presence"
@@ -31,6 +69,8 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private static let idleStop: TimeInterval = 15 * 60
   /// Faster than this (m/s, about 18 mph) counts as moving fast (driving, taxiing, flying).
   private static let fastSpeed: CLLocationSpeed = 8
+  /// The configuration keys configure() replaces and status() reports.
+  private static let configKeys = ["accountId", "host", "uuid", "major", "beacons"]
 
   let store = PresenceStore()
   /// Tells JS something changed (set by the module).
@@ -41,8 +81,8 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   private var monitor: CLMonitor?
   private var opening = false
   private var listenTask: Task<Void, Never>?
-  /// Each condition's last state by identifier: satisfied, unsatisfied, unknown, …
-  private var states: [String: String] = [:]
+  /// Each condition's last state by identifier.
+  private var states: [String: CLMonitor.Event.State] = [:]
   private var started = false
   private var wantsAlways = false
 
@@ -71,10 +111,15 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   var enabled: Bool { config["enabled"] as? Bool ?? false }
 
   private var fleetUUID: UUID? { (config["uuid"] as? String).flatMap { UUID(uuidString: $0) } }
-  private var major: Int? { (config["major"] as? NSNumber)?.intValue }
-  private var beacons: [(minor: Int, tail: String)] {
-    ((config["beacons"] as? [[String: Any]]) ?? []).compactMap { b in
-      guard let minor = (b["minor"] as? NSNumber)?.intValue else { return nil }
+  /// The stored major and minors as 16-bit values; one out of range is left out (never trapped
+  /// on: start() reads them at every launch).
+  private var major: CLBeaconMajorValue? {
+    (config["major"] as? NSNumber).flatMap { CLBeaconMajorValue(exactly: $0.intValue) }
+  }
+  private var configuredBeacons: [[String: Any]] { (config["beacons"] as? [[String: Any]]) ?? [] }
+  private var beacons: [(minor: CLBeaconMinorValue, tail: String)] {
+    configuredBeacons.compactMap { b in
+      guard let minor = (b["minor"] as? NSNumber).flatMap({ CLBeaconMinorValue(exactly: $0.intValue) }) else { return nil }
       return (minor, b["tail"] as? String ?? "")
     }
   }
@@ -83,7 +128,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   /// enabled, re-registers the conditions.
   func configure(_ next: [String: Any]) {
     var c = config
-    for key in ["accountId", "host", "uuid", "major", "beacons"] { c[key] = next[key] ?? NSNull() }
+    for key in Self.configKeys { c[key] = next[key] ?? NSNull() }
     store.setDictionary(c.filter { !($0.value is NSNull) }, "config")
     if enabled { Task { await self.syncConditions(reason: "reconfigured") } }
     onChange?()
@@ -100,8 +145,12 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     } else {
       Task {
         await self.syncConditions(reason: "switched_off")
+        self.stopRanging()
         self.stopLocation(reason: "switched_off")
-        self.record("monitoring_off", detail: ["reason": "switched_off"])
+        // The monitor stays open (with no conditions) for switching on again: CLMonitor allows
+        // one instance per name.
+        self.central = nil
+        self.record(.monitoringOff, detail: ["reason": "switched_off"])
       }
     }
     onChange?()
@@ -110,12 +159,12 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   // MARK: Launch
 
   /// Called once at launch (didFinishLaunching): reopens the monitor so a pending event is
-  /// delivered, and records why the app launched.
+  /// delivered, and records why the app launched. Switched off, it records nothing.
   func start(launchReason: String) {
     guard !started else { return }
     started = true
     guard enabled else { return }
-    record("launch", detail: ["reason": launchReason, "app_state": appState()])
+    record(.launch, detail: ["reason": launchReason, "app_state": appState()])
     startBluetooth()
     openMonitor(reason: "launch")
   }
@@ -131,20 +180,29 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     opening = true
     Task {
       let m = await CLMonitor(Self.monitorName)
+      // The events sequence first, before any condition changes, so the event that relaunched
+      // the app is delivered to it.
+      let events = await m.events
       self.monitor = m
       self.opening = false
-      self.listenTask = Task { await self.listen(m) }
+      self.listenTask = Task { await self.listen(events) }
       await self.syncConditions(reason: reason)
     }
   }
 
-  private func listen(_ m: CLMonitor) async {
+  private func listen(_ events: CLMonitor.Events) async {
     do {
-      for try await event in await m.events {
+      for try await event in events {
         handle(identifier: event.identifier, state: event.state, date: event.date)
       }
+      if !Task.isCancelled { record(.monitoringOff, detail: ["reason": "events_ended"]) }
     } catch {
-      record("monitoring_off", detail: ["reason": "events_failed", "error": String(describing: error)])
+      record(.monitoringOff, detail: ["reason": "events_failed", "error": String(describing: error)])
+    }
+    // Ended on its own: the next launch, or switching on, opens the monitor again.
+    if !Task.isCancelled {
+      monitor = nil
+      listenTask = nil
     }
   }
 
@@ -156,8 +214,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     if enabled, let uuid = fleetUUID, let major {
       for b in beacons {
         let id = Self.identifier(uuid: uuid, major: major, minor: b.minor)
-        wanted[id] = CLMonitor.BeaconIdentityCondition(
-          uuid: uuid, major: CLBeaconMajorValue(major), minor: CLBeaconMinorValue(b.minor))
+        wanted[id] = CLMonitor.BeaconIdentityCondition(uuid: uuid, major: major, minor: b.minor)
       }
     }
     let existing = await m.identifiers
@@ -171,16 +228,20 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     var satisfied: [Int] = []
     for id in await m.identifiers {
       if let r = await m.record(for: id) {
-        let s = Self.stateName(r.lastEvent.state)
-        states[id] = s
-        if s == "satisfied", let minor = Self.minor(of: id) { satisfied.append(minor) }
+        let state = r.lastEvent.state
+        states[id] = state
+        if state == .satisfied, let minor = Self.minor(of: id) { satisfied.append(minor) }
       }
     }
     guard enabled else { onChange?(); return }
-    record("monitoring_on", detail: [
+    var detail: [String: Any] = [
       "reason": reason, "conditions": wanted.count, "in_range": satisfied.sorted(),
       "authorization": authorizationName(), "bluetooth": bluetoothName(),
-    ])
+    ]
+    // A stored major or minor that isn't 16 bits (never expected: the server checks them).
+    let invalid = configuredBeacons.count - beacons.count + (config["major"] != nil && major == nil ? 1 : 0)
+    if invalid > 0 { detail["invalid_ids"] = invalid }
+    record(.monitoringOn, detail: detail)
     if !satisfied.isEmpty {
       lastInRange = now()
       startLocation(reason: "in_range_at_" + reason)
@@ -188,31 +249,33 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   }
 
   private func handle(identifier: String, state: CLMonitor.Event.State, date: Date) {
-    let name = Self.stateName(state)
-    let previous = states[identifier]
-    states[identifier] = name
-    let minor = Self.minor(of: identifier)
-    let kind: String
-    switch name {
-    case "satisfied": kind = "beacon_enter"
-    case "unsatisfied": kind = "beacon_exit"
-    default: kind = "beacon_state"
-    }
-    var detail: [String: Any] = ["state": name, "delivered": now(), "app_state": appState()]
-    if let previous { detail["previous"] = previous }
-    record(kind, t: date.timeIntervalSince1970, minor: minor, detail: detail)
     guard enabled else { return }
-    beginBackgroundWindow()
+    let previous = states[identifier]
+    states[identifier] = state
+    let kind: PresenceEventKind
+    switch state {
+    case .satisfied: kind = .beaconEnter
+    case .unsatisfied: kind = .beaconExit
+    default: kind = .beaconState
+    }
+    var detail: [String: Any] = ["state": Self.stateName(state), "delivered": now(), "app_state": appState()]
+    if let previous { detail["previous"] = Self.stateName(previous) }
+    record(kind, t: date.timeIntervalSince1970, minor: Self.minor(of: identifier), detail: detail)
     startRanging()
-    if name == "satisfied" || name == "unsatisfied" { lastInRange = now() }
-    if name == "satisfied" { startLocation(reason: "beacon_enter") }
+    if state == .satisfied || state == .unsatisfied { lastInRange = now() }
+    if state == .satisfied { startLocation(reason: "beacon_enter") }
   }
 
   // MARK: Ranging (signal strength)
 
   private func startRanging() {
     guard rangingConstraint == nil, let uuid = fleetUUID, let major else { return }
-    let constraint = CLBeaconIdentityConstraint(uuid: uuid, major: CLBeaconMajorValue(major))
+    guard CLLocationManager.isRangingAvailable() else {
+      record(.beaconRange, detail: ["samples": 0, "error": "ranging_unavailable"])
+      return
+    }
+    beginBackgroundWindow()
+    let constraint = CLBeaconIdentityConstraint(uuid: uuid, major: major)
     rangingConstraint = constraint
     rangeSamples = [:]
     manager.startRangingBeacons(satisfying: constraint)
@@ -227,7 +290,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     manager.stopRangingBeacons(satisfying: constraint)
     rangingConstraint = nil
     if rangeSamples.isEmpty {
-      record("beacon_range", detail: ["samples": 0])
+      record(.beaconRange, detail: ["samples": 0])
     }
     for (minor, samples) in rangeSamples.sorted(by: { $0.key < $1.key }) {
       // An RSSI of 0 is a beacon heard too little to measure.
@@ -236,7 +299,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       var detail: [String: Any] = ["samples": samples.count, "measured": rssis.count]
       if !rssis.isEmpty { detail["mean_rssi"] = Double(rssis.reduce(0, +)) / Double(rssis.count) }
       if let last = samples.last { detail["proximity"] = last.proximity; detail["accuracy_m"] = last.accuracy }
-      record("beacon_range", minor: minor, rssi: best, detail: detail)
+      record(.beaconRange, minor: minor, rssi: best, detail: detail)
     }
     rangeSamples = [:]
     endBackgroundWindow()
@@ -258,7 +321,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
   ) {
     let message = String(describing: error)
     MainActor.assumeIsolated {
-      self.record("beacon_range", detail: ["samples": 0, "error": message])
+      self.record(.beaconRange, detail: ["samples": 0, "error": message])
     }
   }
 
@@ -268,20 +331,25 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     guard locationTask == nil else { return }
     session = CLBackgroundActivitySession()
     lastStationary = nil
-    record("location_start", detail: ["reason": reason, "app_state": appState(), "authorization": authorizationName()])
+    record(.locationStart, detail: ["reason": reason, "app_state": appState(), "authorization": authorizationName()])
     locationTask = Task {
+      var stop: (reason: String, error: String?) = ("updates_ended", nil)
       do {
         for try await update in CLLocationUpdate.liveUpdates() {
-          if Task.isCancelled { break }
+          if Task.isCancelled { return }
           self.handle(update: update)
         }
       } catch {
-        self.record("location_stop", detail: ["reason": "updates_failed", "error": String(describing: error)])
+        stop = ("updates_failed", String(describing: error))
       }
+      // Ended on its own (stopLocation cancels it first): clear it, so the next beacon event
+      // starts location again.
+      if !Task.isCancelled { self.stopLocation(reason: stop.reason, error: stop.error) }
     }
     watchdog = Task {
-      while !Task.isCancelled {
+      while true {
         try? await Task.sleep(nanoseconds: 60 * 1_000_000_000)
+        if Task.isCancelled { return }
         self.checkIdle()
       }
     }
@@ -291,7 +359,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     let t = now()
     let stationary = update.isStationary
     guard let loc = update.location else {
-      if stationary != lastStationary { record("location", detail: ["no_fix": true, "stationary": stationary]) }
+      if stationary != lastStationary { record(.location, detail: ["no_fix": true, "stationary": stationary]) }
       lastStationary = stationary
       return
     }
@@ -300,7 +368,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     lastStationary = stationary
     guard t - lastFixKept >= Self.fixInterval || stationaryChanged else { return }
     lastFixKept = t
-    record("location", t: loc.timestamp.timeIntervalSince1970,
+    record(.location, t: loc.timestamp.timeIntervalSince1970,
            lat: loc.coordinate.latitude, lon: loc.coordinate.longitude, accuracy: loc.horizontalAccuracy,
            detail: [
              "speed": loc.speed, "course": loc.course, "altitude": loc.altitude,
@@ -310,11 +378,11 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
 
   private func checkIdle() {
     let t = now()
-    if states.values.contains("satisfied") { lastInRange = t; return }
+    if states.values.contains(.satisfied) { lastInRange = t; return }
     if t - max(lastInRange, lastMovingFast) > Self.idleStop { stopLocation(reason: "idle") }
   }
 
-  private func stopLocation(reason: String) {
+  private func stopLocation(reason: String, error: String? = nil) {
     guard locationTask != nil else { return }
     locationTask?.cancel()
     locationTask = nil
@@ -322,7 +390,9 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     watchdog = nil
     session?.invalidate()
     session = nil
-    record("location_stop", detail: ["reason": reason])
+    var detail: [String: Any] = ["reason": reason]
+    if let error { detail["error"] = error }
+    record(.locationStop, detail: detail)
   }
 
   // MARK: Authorization
@@ -354,7 +424,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     }
     if name != store.string("authorization") {
       store.setString(name, "authorization")
-      if enabled { record("authorization", detail: ["status": name, "precise": manager.accuracyAuthorization == .fullAccuracy]) }
+      if enabled { record(.authorization, detail: ["status": name, "precise": manager.accuracyAuthorization == .fullAccuracy]) }
     }
     onChange?()
   }
@@ -385,7 +455,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     let name = bluetoothName()
     if name != store.string("bluetooth") {
       store.setString(name, "bluetooth")
-      if enabled { record("bluetooth", detail: ["state": name]) }
+      if enabled { record(.bluetooth, detail: ["state": name]) }
     }
     onChange?()
   }
@@ -409,7 +479,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     let c = config
     var conditions: [[String: Any]] = []
     for entry in states.sorted(by: { $0.key < $1.key }) {
-      var d: [String: Any] = ["identifier": entry.key, "state": entry.value]
+      var d: [String: Any] = ["identifier": entry.key, "state": Self.stateName(entry.value)]
       if let minor = Self.minor(of: entry.key) { d["minor"] = minor }
       conditions.append(d)
     }
@@ -422,28 +492,38 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
       "backgroundRefresh": UIApplication.shared.backgroundRefreshStatus == .available,
       "locationActive": locationTask != nil,
       "queueSize": store.queue.count,
+      "dropped": store.dropped,
       "conditions": conditions,
     ]
-    for key in ["accountId", "host", "uuid", "major", "beacons"] { if let v = c[key] { s[key] = v } }
+    for key in Self.configKeys { if let v = c[key] { s[key] = v } }
     if let lastUpload = store.dictionary("lastUpload") { s["lastUpload"] = lastUpload }
     return s
   }
 
+  /// Stores the last upload's result for status(). No onChange: JS's uploader listens to that,
+  /// and a failed upload would start the next one at once.
   func noteUpload(_ info: [String: Any]) {
     store.setDictionary(info, "lastUpload")
-    onChange?()
   }
+
+  func peekQueue(_ limit: Int) -> [[String: Any]] { Array(store.queue.prefix(max(0, limit))) }
+  func removeFromQueue(_ ids: [String]) -> Int { store.remove(ids: Set(ids)) }
+  func recentEvents(_ limit: Int) -> [[String: Any]] { Array(store.recent.suffix(max(0, limit)).reversed()) }
 
   // MARK: Recording
 
+  /// Queues an event. Numbers JSON can't hold (NaN, infinity) are left out, so the event is
+  /// still stored.
   func record(
-    _ kind: String, t: TimeInterval? = nil, minor: Int? = nil,
+    _ kind: PresenceEventKind, t: TimeInterval? = nil, minor: Int? = nil,
     lat: Double? = nil, lon: Double? = nil, accuracy: Double? = nil, rssi: Int? = nil, detail: [String: Any] = [:]
   ) {
-    var e: [String: Any] = ["id": UUID().uuidString.lowercased(), "kind": kind, "t": t ?? now()]
+    var time = now()
+    if let t, t.isFinite { time = t }
+    var e: [String: Any] = ["id": UUID().uuidString.lowercased(), "kind": kind.rawValue, "t": time]
     if let minor { e["minor"] = minor }
-    if let lat, let lon { e["lat"] = lat; e["lon"] = lon }
-    if let accuracy, accuracy >= 0 { e["accuracy_m"] = accuracy }
+    if let lat, let lon, lat.isFinite, lon.isFinite { e["lat"] = lat; e["lon"] = lon }
+    if let accuracy, accuracy.isFinite, accuracy >= 0 { e["accuracy_m"] = accuracy }
     if let rssi { e["rssi"] = rssi }
     let level = UIDevice.current.batteryLevel
     if level >= 0 { e["battery"] = (Double(level) * 100).rounded() / 100 }
@@ -484,7 +564,7 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     }
   }
 
-  private static func identifier(uuid: UUID, major: Int, minor: Int) -> String {
+  private static func identifier(uuid: UUID, major: CLBeaconMajorValue, minor: CLBeaconMinorValue) -> String {
     "\(uuid.uuidString.lowercased())/\(major)/\(minor)"
   }
 

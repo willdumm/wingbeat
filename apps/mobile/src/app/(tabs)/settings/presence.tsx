@@ -16,7 +16,7 @@ import { openAppSettings } from '@/lib/app-settings';
 import { DetailRow } from '@/lib/detail-row';
 import { Placeholder } from '@/lib/placeholder';
 import {
-  beaconStateLabel, describePresenceEvent, presence, presenceConfig, presenceEventTime, uploadPresence,
+  beaconStateLabel, describePresenceEvent, onPresenceUpload, presence, presenceConfig, presenceEventTime, uploadPresence,
 } from '@/lib/presence';
 import { FOOTNOTE, SECONDARY } from '@/lib/text-styles';
 import { useBusy } from '@/lib/use-busy';
@@ -50,11 +50,13 @@ export default function PresenceScreen() {
     if (!p) return;
     refresh().catch(() => {});
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const sub = p.addListener('onChange', () => {
+    const later = () => {
       clearTimeout(timer);
       timer = setTimeout(() => { refresh().catch(() => {}); }, 300);
-    });
-    return () => { clearTimeout(timer); sub.remove(); };
+    };
+    const sub = p.addListener('onChange', later);
+    const offUpload = onPresenceUpload(later);
+    return () => { clearTimeout(timer); sub.remove(); offUpload(); };
   }, [p, refresh]);
 
   const tails = useMemo(() => new Map((status?.beacons ?? []).map((b) => [b.minor, b.tail])), [status?.beacons]);
@@ -62,20 +64,37 @@ export default function PresenceScreen() {
   if (!p) return <Placeholder text="Auto-log needs iOS 17 or later." />;
   if (!status) return <Placeholder />;
 
+  // Each ends with the status read again, so the switch shows the module's state even after a failure.
   const switchOn = () => run('Couldn’t switch auto-log on', async () => {
-    if (!active || !client) throw new Error('Sign in to an account first.');
-    const server = await getPresenceConfig(client);
-    if (!server.uuid || server.major == null) {
-      throw new Error('Set the beacon UUID and major in Settings → General first.');
+    try {
+      if (!active || !client) throw new Error('Sign in to an account first.');
+      const server = await getPresenceConfig(client);
+      if (!server.uuid || server.major == null) {
+        throw new Error('Set the beacon UUID and major in Settings → General first.');
+      }
+      // The queue's events go to the account they were recorded for: send them before switching.
+      if (status.queueSize && status.accountId && status.accountId !== active.id) {
+        await uploadPresence(clientFor, true);
+        if ((await p.getStatus()).queueSize) {
+          throw new Error(`Events recorded for ${status.host} haven’t uploaded yet. Upload them first.`);
+        }
+      }
+      const auth = await p.requestAlwaysAuthorization();
+      if (auth === 'denied' || auth === 'restricted') {
+        throw new Error('Location is off for Wingbeat. Allow it (Always) in Settings.');
+      }
+      await p.configure(presenceConfig(active.id, active.host, server));
+      await p.setEnabled(true);
+    } finally {
+      await refresh();
     }
-    await p.configure(presenceConfig(active.id, active.host, server));
-    await p.requestAlwaysAuthorization();
-    await p.setEnabled(true);
-    await refresh();
   });
   const switchOff = () => run('Couldn’t switch auto-log off', async () => {
-    await p.setEnabled(false);
-    await refresh();
+    try {
+      await p.setEnabled(false);
+    } finally {
+      await refresh();
+    }
   });
   const uploadNow = () => run('Couldn’t upload', async () => {
     await uploadPresence(clientFor, true);
@@ -83,7 +102,7 @@ export default function PresenceScreen() {
   });
 
   const auth = status.authorization ?? 'not_determined';
-  const otherAccount = status.enabled && status.host && active && status.host !== active.host;
+  const otherAccount = status.enabled && status.accountId && active && status.accountId !== active.id;
   const last = status.lastUpload;
 
   return (
@@ -105,8 +124,9 @@ export default function PresenceScreen() {
             <LabeledContent label="Location Updates"><Text>{status.locationActive ? 'Running' : 'Stopped'}</Text></LabeledContent>
             <LabeledContent label="Waiting to Upload"><Text>{String(status.queueSize ?? 0)}</Text></LabeledContent>
             <LabeledContent label="Last Upload">
-              <Text>{last ? `${presenceEventTime(last.t)}${last.error ? ` · ${last.error}` : ` · ${last.stored ?? 0} new`}` : 'Never'}</Text>
+              <Text>{last ? `${presenceEventTime(last.t)}${last.error ? ` · ${last.error}` : ` · ${last.stored ?? 0} new`}${last.rejected ? ` · ${last.rejected} refused` : ''}` : 'Never'}</Text>
             </LabeledContent>
+            {!!status.dropped && <LabeledContent label="Lost (not saved)"><Text>{String(status.dropped)}</Text></LabeledContent>}
             <Button label="Upload Now" onPress={uploadNow} modifiers={[disabled(!status.enabled)]} />
             {status.enabled && auth !== 'always' && <Button label="Open Settings for Always" onPress={openAppSettings} />}
           </Section>

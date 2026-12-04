@@ -5,7 +5,6 @@ const server = {
   beacons: [{ minor: 1, tail_number: 'N1', name: null }, { minor: 2, tail_number: 'N2', name: 'Cub' }],
 };
 
-
 test("the module's configuration from the server's; no beacons until the UUID and major are set", () => {
   const c = presenceConfig('acct', 'h.example', server);
   expect(c).toEqual({ accountId: 'acct', host: 'h.example', uuid: server.uuid, major: 1, beacons: [{ minor: 1, tail: 'N1' }, { minor: 2, tail: 'N2' }] });
@@ -13,6 +12,7 @@ test("the module's configuration from the server's; no beacons until the UUID an
   expect(presenceConfigChanged({ supported: true, ...c }, c)).toBe(false);
   expect(presenceConfigChanged({ supported: true, ...c, beacons: c.beacons.slice(1) }, c)).toBe(true);
   expect(presenceConfigChanged({ supported: true, ...c, major: 2 }, c)).toBe(true);
+  expect(presenceConfigChanged({ supported: true, ...c, accountId: 'other' }, c)).toBe(true);
 });
 
 test("the log's lines: the aircraft by its minor, then what was measured", () => {
@@ -29,7 +29,8 @@ test("the log's lines: the aircraft by its minor, then what was measured", () =>
 });
 
 test("an event's time has its date only when it isn't today", () => {
-  const now = Date.UTC(2026, 11, 4, 20) / 1000;
+  // Noon local time, so a minute earlier is the same day in any timezone.
+  const now = new Date(2026, 11, 4, 12).getTime() / 1000;
   expect(presenceEventTime(now - 60, now)).not.toMatch(/Dec/);
   expect(presenceEventTime(now - 3 * 86400, now)).toMatch(/Dec/);
 });

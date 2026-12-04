@@ -6,7 +6,7 @@
 import { plural } from '../format';
 import { defaultMapView, zoomFromStored, zoomToStored, type MapView } from '../map-features';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from '../api/settings-requests';
-import { BEACON_ID_MAX, BEACON_UUID_RE } from '../api/presence-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId } from '../api/presence-requests';
 
 /** The General page's fields as typed (the coordinates and zoom as their inputs' text). */
 export interface GeneralFields {
@@ -155,6 +155,7 @@ export function beaconSettingsRequest(f: { uuid: string; major: string }): { bea
   const uuid = f.uuid.trim().toLowerCase();
   const major = f.major.trim();
   if (uuid && !BEACON_UUID_RE.test(uuid)) return 'The beacon UUID is 32 hex digits in groups of 8-4-4-4-12.';
-  if (major && (!/^\d+$/.test(major) || Number(major) > BEACON_ID_MAX)) return `The beacon major is a whole number from 0 to ${BEACON_ID_MAX}.`;
-  return { beacon_uuid: uuid, beacon_major: major === '' ? '' : String(Number(major)) };
+  const n = major ? parseBeaconId(major) : null;
+  if (major && n === null) return `The beacon major is a whole number from 0 to ${BEACON_ID_MAX}.`;
+  return { beacon_uuid: uuid, beacon_major: n === null ? '' : String(n) };
 }

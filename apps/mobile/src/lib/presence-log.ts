@@ -1,5 +1,5 @@
 /**
- * The presence test's pure parts (lib/presence.ts has the upload): the module's configuration
+ * The presence test's pure parts (lib/presence-upload.ts has the upload): the module's configuration
  * from the server's, and its events as the test page's log shows them.
  */
 import type { PresenceConfigResponse } from '@wingbeat/core/api/presence';
@@ -18,7 +18,7 @@ export function presenceConfig(accountId: string, host: string, server: Presence
 
 /** Whether the module's stored configuration differs from `next`. */
 export function presenceConfigChanged(status: PresenceStatus, next: PresenceConfig): boolean {
-  return status.uuid !== next.uuid || status.major !== next.major || status.host !== next.host
+  return status.accountId !== next.accountId || status.uuid !== next.uuid || status.major !== next.major || status.host !== next.host
     || JSON.stringify(status.beacons ?? []) !== JSON.stringify(next.beacons);
 }
 

@@ -11,6 +11,14 @@ import * as z from 'zod/mini';
 /** An iBeacon major or minor is 16 bits. */
 export const BEACON_ID_MAX = 65535;
 
+/** A beacon major or minor as typed: a whole number from 0 to 65535, else null. */
+export function parseBeaconId(input: string): number | null {
+  const s = input.trim();
+  if (!/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n <= BEACON_ID_MAX ? n : null;
+}
+
 /** The fleet UUID's form (the beacon_uuid setting), any case. */
 export const BEACON_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -54,18 +62,28 @@ export const PresenceEvent = z.object({
 });
 
 /**
- * POST /api/presence/events: a batch from the phone's queue. as_of is when the phone's record
- * was complete up to (Unix seconds): no exit by then means the beacon was still in range.
+ * POST /api/presence/events: a batch from the phone's queue. as_of (Unix seconds), only on the
+ * batch that empties the queue, is when the phone's record was complete up to: every event the
+ * app had been given by then is in this batch or an earlier one, so no exit by then means the
+ * beacon was still in range. (A beacon event's t is when it happened; iOS may hand it to the
+ * app later, detail.delivered, so one can still arrive with a t before an earlier as_of.)
  */
 export const PresenceEventsRequest = z.object({
-  as_of: z.number(),
+  as_of: z.optional(z.number()),
   events: z.array(PresenceEvent).check(z.maxLength(MAX_PRESENCE_BATCH)),
 });
 
-/** GET /api/presence/events: the range, in Unix seconds (from inclusive, to exclusive). */
+/** The most events one GET /api/presence/events page returns. */
+export const PRESENCE_EXPORT_PAGE = 5000;
+
+/**
+ * GET /api/presence/events: the range, in Unix seconds (from inclusive, to exclusive), and the
+ * previous page's `next` cursor for the page after it.
+ */
 export const PresenceExportQuery = z.object({
   from: z.optional(z.string()),
   to: z.optional(z.string()),
+  after: z.optional(z.string()),
 });
 
 export type PresenceEvent = z.input<typeof PresenceEvent>;

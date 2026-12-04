@@ -40,7 +40,7 @@ import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
-import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PresenceEventsRequest, PresenceExportQuery } from '@wingbeat/core/api/presence-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -2880,7 +2880,13 @@ app.put('/api/aircraft/:tail', requireAdmin, valid('json', AircraftUpdateRequest
 
   if (sets.length === 0) return c.json({ error: 'Nothing to update' }, 400);
   vals.push(tail);
-  await c.var.db.prepare(`UPDATE aircraft SET ${sets.join(', ')} WHERE tail_number = ?`).bind(...vals).run();
+  try {
+    await c.var.db.prepare(`UPDATE aircraft SET ${sets.join(', ')} WHERE tail_number = ?`).bind(...vals).run();
+  } catch (err) {
+    // Another aircraft took the minor between the check above and this write.
+    if (String(err).includes('aircraft.beacon_minor')) return c.json({ error: `Beacon minor ${body.beacon_minor} is already another aircraft's` }, 409);
+    throw err;
+  }
   return c.json({ ok: true });
 });
 
@@ -2940,26 +2946,32 @@ app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c)
   const body = c.req.valid('json');
   const user = c.var.user;
   const db = c.var.db;
-  const insert = `INSERT OR IGNORE INTO presence_events
-    (user_id, session_id, client_event_id, kind, t, minor, aircraft_tail, lat, lon, accuracy_m, rssi, battery, detail)
-    VALUES (?, ?, ?, ?, ?, ?, (SELECT tail_number FROM aircraft WHERE beacon_minor = ?), ?, ?, ?, ?, ?, ?)`;
-  const stmts = body.events.map(e => {
+  // One statement for the whole batch (D1 counts queries per invocation, and limits a
+  // statement's bound parameters): the events go in as one JSON array of rows.
+  const rows = body.events.map(e => {
     let detail = e.detail ? JSON.stringify(e.detail) : null;
-    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) detail = JSON.stringify({ truncated: detail.slice(0, MAX_PRESENCE_DETAIL_LENGTH) });
-    const minor = e.minor ?? null;
-    return db.prepare(insert).bind(
-      user.id, user.sessionId, e.id, e.kind, Math.round(e.t), minor, minor,
-      e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail,
-    );
+    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) detail = JSON.stringify({ truncated: true, length: detail.length });
+    return [e.id, e.kind, Math.round(e.t), e.minor ?? null, e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail];
   });
-  // The batch's as_of, so the analysis knows how far the phone's record reaches.
-  const asOf = Math.round(body.as_of);
-  stmts.push(db.prepare(
-    "INSERT OR IGNORE INTO presence_events (user_id, session_id, client_event_id, kind, t, detail) VALUES (?, ?, ?, 'as_of', ?, ?)"
-  ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}`, asOf, JSON.stringify({ events: body.events.length })));
+  const col = (i: number) => `json_extract(j.value, '$[${i}]')`;
+  const stmts = [db.prepare(
+    `INSERT OR IGNORE INTO presence_events
+       (user_id, session_id, client_event_id, kind, t, minor, aircraft_tail, lat, lon, accuracy_m, rssi, battery, detail)
+     SELECT ?1, ?2, ${col(0)}, ${col(1)}, ${col(2)}, ${col(3)},
+       (SELECT tail_number FROM aircraft WHERE beacon_minor = ${col(3)}),
+       ${col(4)}, ${col(5)}, ${col(6)}, ${col(7)}, ${col(8)}, ${col(9)}
+     FROM json_each(?3) j ORDER BY j.key`
+  ).bind(user.id, user.sessionId, JSON.stringify(rows))];
+  // How far the phone's record reaches, stored as a kind = 'as_of' row: only the batch that
+  // empties the phone's queue carries it. Never later than now, whatever the phone's clock says.
+  if (body.as_of != null) {
+    const asOf = Math.min(Math.round(body.as_of), Math.floor(Date.now() / 1000));
+    stmts.push(db.prepare(
+      "INSERT OR IGNORE INTO presence_events (user_id, session_id, client_event_id, kind, t, detail) VALUES (?, ?, ?, 'as_of', ?, ?)"
+    ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}`, asOf, JSON.stringify({ events: body.events.length })));
+  }
   const results = await db.batch(stmts);
-  const stored = results.slice(0, body.events.length).reduce((n, r) => n + (r.meta.changes ?? 0), 0);
-  return c.json({ ok: true, stored });
+  return c.json({ ok: true, stored: results[0].meta.changes ?? 0 });
 });
 
 app.get('/api/presence/events', requireAdmin, valid('query', PresenceExportQuery), async (c) => {
@@ -2969,13 +2981,21 @@ app.get('/api/presence/events', requireAdmin, valid('query', PresenceExportQuery
   const from = parse(q.from, now - 7 * DAY_SECS);
   const to = parse(q.to, now + DAY_SECS);
   if (!Number.isFinite(from) || !Number.isFinite(to)) return c.json({ error: 'from and to must be Unix seconds' }, 400);
+  // The page after the cursor (the last event's "t:id"), in (t, id) order.
+  const after = q.after === undefined ? null : /^(\d{1,12}):(\d{1,15})$/.exec(q.after);
+  if (q.after !== undefined && !after) return c.json({ error: 'after must be a cursor from the previous page' }, 400);
+  const [afterT, afterId] = after ? [Number(after[1]), Number(after[2])] : [from - 1, 0];
   const { results } = await c.var.db.prepare(
     `SELECT e.id, e.user_id, u.name AS user_name, e.session_id, e.client_event_id, e.kind, e.t, e.minor, e.aircraft_tail,
        e.lat, e.lon, e.accuracy_m, e.rssi, e.battery, e.detail, e.received_at
      FROM presence_events e LEFT JOIN users u ON u.id = e.user_id
-     WHERE e.t >= ? AND e.t < ? ORDER BY e.t, e.id`
-  ).bind(from, to).all<{ detail: string | null }>();
-  return c.json({ from, to, events: results.map(r => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })) });
+     WHERE e.t >= ? AND e.t < ? AND (e.t > ? OR (e.t = ? AND e.id > ?))
+     ORDER BY e.t, e.id LIMIT ?`
+  ).bind(from, to, afterT, afterT, afterId, PRESENCE_EXPORT_PAGE + 1).all<{ id: number; t: number; detail: string | null }>();
+  const page = results.slice(0, PRESENCE_EXPORT_PAGE);
+  const last = page[page.length - 1];
+  const nextCursor = results.length > PRESENCE_EXPORT_PAGE ? `${last.t}:${last.id}` : null;
+  return c.json({ from, to, next: nextCursor, events: page.map(r => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })) });
 });
 
 // ── Admin routes ──────────────────────────────────────────────────────────────
@@ -3379,9 +3399,10 @@ function validateSetting(key: string, value: string | number): { value: string }
     return { value: u };
   }
   if (key === 'beacon_major') {
-    if (typeof value === 'string' && value.trim() === '') return { value: '' };
-    const n = Number(value);
-    if (!Number.isInteger(n) || n < 0 || n > BEACON_ID_MAX) return { error: `beacon_major must be a whole number from 0 to ${BEACON_ID_MAX}` };
+    const s = String(value).trim();
+    if (s === '') return { value: '' };
+    const n = parseBeaconId(s);
+    if (n === null) return { error: `beacon_major must be a whole number from 0 to ${BEACON_ID_MAX}` };
     return { value: String(n) };
   }
   if (key === 'setup_dismissed') {

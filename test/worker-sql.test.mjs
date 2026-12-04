@@ -1857,7 +1857,7 @@ describe('email: sign-in, invites and addresses', async () => {
 
 // Passive matching, iteration 1 (docs/mobile-app-plan.md, Decision 5): the beacon settings,
 // an aircraft's minor, the phone's upload and the admin export.
-describe('presence (migration 0013)', async () => {
+describe('presence (migrations 0013, 0014)', async () => {
   const { createApiClient } = await importCore('api/client');
   const api = await importCore('api/presence');
   const { updateAircraft, getAircraft } = await importCore('api/aircraft');
@@ -1867,7 +1867,7 @@ describe('presence (migration 0013)', async () => {
   test('the beacon settings: a UUID (stored lower-case) and a 16-bit major, or empty to clear', async () => {
     const bad = [{ beacon_uuid: 'nope' }, { beacon_major: 65536 }, { beacon_major: 1.5 }, { beacon_major: -1 }];
     for (const body of bad) assert.equal((await w.request('PATCH', '/api/settings', body)).status, 400, JSON.stringify(body));
-    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: '' , beacon_major: '' })).status, 200);
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: '', beacon_major: '' })).status, 200);
     assert.deepEqual(await api.getPresenceConfig(client), { uuid: null, major: null, beacons: [] });
     assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: 'E60148F5-4500-475D-A19A-8E46A25506F3', beacon_major: 1 })).status, 200);
     assert.equal((await w.request('PATCH', '/api/settings', { beacon_major: 1 }, { as: 'viewer' })).status, 403);
@@ -1916,6 +1916,42 @@ describe('presence (migration 0013)', async () => {
     assert.equal(out.events[0].user_name, 'Ada Admin');
     assert.equal(out.events[3].minor, 9);
     await updateAircraft(client, 'N1', { beacon_minor: 1 });
+  });
+
+  test('a full batch is one write; a bigger one is refused; a long detail is a marker; as_of is optional and never in the future', async () => {
+    const t0 = next();
+    const events = Array.from({ length: api.MAX_PRESENCE_BATCH }, (_, i) => ({ id: `full${i}`, kind: 'location', t: t0, lat: 61, lon: -150 }));
+    events[0] = { id: 'full0', kind: 'launch', t: t0, detail: { blob: 'x'.repeat(3000) } };
+    assert.deepEqual(await api.uploadPresenceEvents(client, { events }), { ok: true, stored: api.MAX_PRESENCE_BATCH });
+    const tooMany = [...events, { id: 'one-more', kind: 'location', t: t0 }];
+    assert.equal((await w.request('POST', '/api/presence/events', { events: tooMany })).status, 400);
+    const first = await api.exportPresenceEvents(client, t0, t0 + 1);
+    assert.equal(first.events.filter(e => e.kind === 'as_of').length, 0);
+    assert.deepEqual(first.events.find(e => e.client_event_id === 'full0').detail, { truncated: true, length: JSON.stringify(events[0].detail).length });
+    const future = Math.floor(Date.now() / 1000) + 86400 * 365;
+    await api.uploadPresenceEvents(client, { as_of: future, events: [] });
+    const asOf = (await api.exportPresenceEvents(client, 0, future + 1)).events.filter(e => e.kind === 'as_of');
+    assert.ok(asOf.every(e => e.t <= Math.floor(Date.now() / 1000)), 'as_of clamped to now');
+  });
+
+  test('the export pages by (t, id) with a cursor', async () => {
+    const t0 = next();
+    const total = api.PRESENCE_EXPORT_PAGE + 3;
+    for (let i = 0; i < total; i += api.MAX_PRESENCE_BATCH) {
+      const n = Math.min(api.MAX_PRESENCE_BATCH, total - i);
+      await api.uploadPresenceEvents(client, { events: Array.from({ length: n }, (_, k) => ({ id: `page${i + k}`, kind: 'location', t: t0 + ((i + k) % 7) })) });
+    }
+    const first = await api.exportPresenceEvents(client, t0, t0 + 7);
+    assert.equal(first.events.length, api.PRESENCE_EXPORT_PAGE);
+    assert.ok(first.next);
+    const second = await api.exportPresenceEvents(client, t0, t0 + 7, first.next);
+    assert.equal(second.events.length, 3);
+    assert.equal(second.next, null);
+    const ids = [...first.events, ...second.events].map(e => e.client_event_id);
+    assert.equal(new Set(ids).size, total);
+    const keys = [...first.events, ...second.events].map(e => [e.t, e.id]);
+    assert.ok(keys.every((k, i) => i === 0 || k[0] > keys[i - 1][0] || (k[0] === keys[i - 1][0] && k[1] > keys[i - 1][1])));
+    assert.equal((await w.request('GET', `/api/presence/events?after=nope`)).status, 400);
   });
 
   test('refuses a bad batch, a viewer export and a bad range', async () => {

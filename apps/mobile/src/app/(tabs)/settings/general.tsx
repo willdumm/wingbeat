@@ -140,13 +140,24 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
  */
 function BeaconSection({ client, run }: { client: ApiClient; run: RunAction }) {
   const [loaded, setLoaded] = useState<{ uuid: string; major: string } | null>(null);
+  // Not loaded, the fields stay hidden: saving blank ones would clear the stored values.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
+    setFailed(false);
     getPresenceConfig(client).then((c) => {
       if (live) setLoaded({ uuid: c.uuid ?? '', major: c.major == null ? '' : String(c.major) });
-    }, () => { if (live) setLoaded({ uuid: '', major: '' }); });
+    }, () => { if (live) setFailed(true); });
     return () => { live = false; };
-  }, [client]);
+  }, [client, attempt]);
+  if (failed) {
+    return (
+      <Section title="Aircraft Beacons" footer={<Text>Couldn’t load the beacon settings.</Text>}>
+        <Button label="Try Again" onPress={() => setAttempt((n) => n + 1)} />
+      </Section>
+    );
+  }
   if (!loaded) return <Section title="Aircraft Beacons"><Text>Loading…</Text></Section>;
   return <BeaconFields client={client} run={run} initial={loaded} onSaved={setLoaded} />;
 }

@@ -1,7 +1,8 @@
 import ExpoModulesCore
 
 /// The presence engine for JS (modules/wingbeat-presence/index.ts). Every call runs on the main
-/// thread, where the engine lives. Below iOS 17 only isSupported (false) and getStatus work.
+/// thread (runOnQueue(.main)), where the engine lives. Below iOS 17 only isSupported (false) and
+/// getStatus work; the rest answer a fallback.
 public class WingbeatPresenceModule: Module {
   public func definition() -> ModuleDefinition {
     Name("WingbeatPresence")
@@ -10,9 +11,8 @@ public class WingbeatPresenceModule: Module {
 
     OnCreate {
       DispatchQueue.main.async { [weak self] in
-        guard #available(iOS 17.0, *) else { return }
         MainActor.assumeIsolated {
-          PresenceEngine.shared.onChange = { [weak self] in self?.sendEvent("onChange", [:]) }
+          presenceEngine()?.onChange = { [weak self] in self?.sendEvent("onChange", [:]) }
         }
       }
     }
@@ -23,67 +23,50 @@ public class WingbeatPresenceModule: Module {
     }
 
     AsyncFunction("getStatus") { (promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { promise.resolve(PresenceEngine.shared.status()) }
-      } else {
-        promise.resolve(["supported": false])
-      }
+      withEngine(promise, unsupported: ["supported": false] as [String: Any]) { $0.status() }
     }.runOnQueue(.main)
 
     AsyncFunction("configure") { (config: [String: Any], promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { PresenceEngine.shared.configure(config) }
-      }
-      promise.resolve(nil)
+      withEngine(promise, unsupported: nil) { $0.configure(config); return nil }
     }.runOnQueue(.main)
 
     AsyncFunction("setEnabled") { (on: Bool, promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { PresenceEngine.shared.setEnabled(on) }
-      }
-      promise.resolve(nil)
+      withEngine(promise, unsupported: nil) { $0.setEnabled(on); return nil }
     }.runOnQueue(.main)
 
     AsyncFunction("requestAlwaysAuthorization") { (promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { promise.resolve(PresenceEngine.shared.requestAlways()) }
-      } else {
-        promise.resolve("unsupported")
-      }
+      withEngine(promise, unsupported: "unsupported") { $0.requestAlways() }
     }.runOnQueue(.main)
 
     /// The oldest `limit` events not uploaded yet.
     AsyncFunction("peekQueue") { (limit: Int, promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { promise.resolve(Array(PresenceEngine.shared.store.queue.prefix(max(0, limit)))) }
-      } else {
-        promise.resolve([])
-      }
+      withEngine(promise, unsupported: [] as [[String: Any]]) { $0.peekQueue(limit) }
     }.runOnQueue(.main)
 
     /// Removes the events the server has; answers how many are left.
     AsyncFunction("removeFromQueue") { (ids: [String], promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { promise.resolve(PresenceEngine.shared.store.remove(ids: Set(ids))) }
-      } else {
-        promise.resolve(0)
-      }
+      withEngine(promise, unsupported: 0) { $0.removeFromQueue(ids) }
     }.runOnQueue(.main)
 
     /// The newest `limit` events recorded, newest first, uploaded or not.
     AsyncFunction("recentEvents") { (limit: Int, promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { promise.resolve(Array(PresenceEngine.shared.store.recent.suffix(max(0, limit)).reversed())) }
-      } else {
-        promise.resolve([])
-      }
+      withEngine(promise, unsupported: [] as [[String: Any]]) { $0.recentEvents(limit) }
     }.runOnQueue(.main)
 
     AsyncFunction("noteUpload") { (info: [String: Any], promise: Promise) in
-      if #available(iOS 17.0, *) {
-        MainActor.assumeIsolated { PresenceEngine.shared.noteUpload(info) }
-      }
-      promise.resolve(nil)
+      withEngine(promise, unsupported: nil) { $0.noteUpload(info); return nil }
     }.runOnQueue(.main)
+  }
+}
+
+/// Resolves `promise` with `body`'s answer from the engine, or with `unsupported` below iOS 17.
+/// Called on the main queue (each function's runOnQueue(.main)).
+private func withEngine(_ promise: Promise, unsupported: Any?, _ body: @MainActor (PresenceEngineAPI) -> Any?) {
+  MainActor.assumeIsolated {
+    if let engine = presenceEngine() {
+      promise.resolve(body(engine))
+    } else {
+      promise.resolve(unsupported)
+    }
   }
 }

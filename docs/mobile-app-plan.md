@@ -1244,8 +1244,13 @@ Status (2026-12-04, on `presence-probe`): the server half is on seahawkair stagi
 (`PresenceEngine.swift`) has never been compiled, since there's no Mac, so the first EAS build
 is its first compile. Event kinds beyond the plan's: `beacon_state` (a condition's other
 states), `beacon_range` (RSSI from the ranging on each wake), `location_start`/`location_stop`,
-`bluetooth`, `launch` and `authorization`. Each upload's `as_of` is stored as a `kind = 'as_of'`
-row. Nothing prunes `presence_events` yet.
+`bluetooth`, `launch` and `authorization`. Only the batch that empties the phone's queue
+carries `as_of` (taken before the first batch, clamped to the server's clock), stored as a
+`kind = 'as_of'` row. A batch is one `INSERT … SELECT … FROM json_each(?)`; migration 0014 adds
+the indexes for `presence_events`' `ON DELETE SET NULL` columns. The export pages (5000 events,
+an `after` cursor). The app drops an event the server refuses (400) rather than retrying it
+forever, and waits 30 s (doubling to 15 min) after a failed upload. Nothing prunes
+`presence_events` yet.
 
 ### Before building it: the beacon probe (phase 3)
 

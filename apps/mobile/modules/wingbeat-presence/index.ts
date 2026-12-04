@@ -23,10 +23,13 @@ export interface PresenceConfig {
   beacons: PresenceBeaconConfig[];
 }
 
+/** The last upload attempt (lib/presence-upload.ts). */
 export interface PresenceUploadInfo {
   t: number;
   stored?: number;
   sent?: number;
+  /** Events the server refused as invalid, dropped so the rest could go. */
+  rejected?: number;
   error?: string;
 }
 
@@ -41,6 +44,8 @@ export interface PresenceStatus extends Partial<PresenceConfig> {
   backgroundRefresh?: boolean;
   locationActive?: boolean;
   queueSize?: number;
+  /** Events never queued (not storable as JSON, or the queue was full) or not saved to disk. */
+  dropped?: number;
   conditions?: { identifier: string; minor?: number; state: string }[];
   lastUpload?: PresenceUploadInfo;
 }

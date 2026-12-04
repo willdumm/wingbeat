@@ -10,7 +10,7 @@ import type { ApiClient } from './client';
 import { PRESENCE_EVENT_KINDS, type PresenceEventsRequest } from './presence-requests';
 
 export {
-  PRESENCE_EVENT_KINDS, BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_BATCH,
+  PRESENCE_EVENT_KINDS, BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_BATCH, PRESENCE_EXPORT_PAGE, parseBeaconId,
   type PresenceEventKind, type PresenceEvent, type PresenceEventsRequest,
 } from './presence-requests';
 
@@ -57,10 +57,14 @@ export const StoredPresenceEvent = z.looseObject({
   received_at: z.number(),
 });
 
-/** GET /api/presence/events?from&to (admins): the events in the range, oldest first. */
+/**
+ * GET /api/presence/events?from&to&after (admins): the range's events, oldest first, a page at a
+ * time; next is the cursor for the page after this one (null on the last).
+ */
 export const PresenceExportResponse = z.looseObject({
   from: z.number(),
   to: z.number(),
+  next: z.nullable(z.string()),
   events: z.array(StoredPresenceEvent),
 });
 
@@ -80,7 +84,8 @@ export function uploadPresenceEvents(client: ApiClient, body: PresenceEventsRequ
   return client.write('POST', '/api/presence/events', body, PresenceUploadResponse);
 }
 
-/** Every user's events from `from` up to `to` (Unix seconds). */
-export function exportPresenceEvents(client: ApiClient, from: number, to: number): Promise<PresenceExportResponse> {
-  return client.get(`/api/presence/events?from=${from}&to=${to}`, PresenceExportResponse);
+/** One page of every user's events from `from` up to `to` (Unix seconds), after `after`'s page. */
+export function exportPresenceEvents(client: ApiClient, from: number, to: number, after?: string | null): Promise<PresenceExportResponse> {
+  const cursor = after ? `&after=${encodeURIComponent(after)}` : '';
+  return client.get(`/api/presence/events?from=${from}&to=${to}${cursor}`, PresenceExportResponse);
 }

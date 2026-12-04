@@ -1,6 +1,6 @@
 /** Settings > Aircraft: an aircraft's name and its add form (its label is format.ts's, its meters maintenance.ts's). */
 import type { AircraftCreateRequest } from '../api/aircraft-requests';
-import { BEACON_ID_MAX } from '../api/presence-requests';
+import { BEACON_ID_MAX, parseBeaconId } from '../api/presence-requests';
 
 /** An aircraft's name as the add form and its page send it: trimmed, where a blank one is null (no name). */
 export const aircraftNameInput = (input: string): string | null => input.trim() || null;
@@ -19,7 +19,6 @@ export function aircraftAddRequest(tail: string, name: string): Required<Aircraf
 export function beaconMinorInput(input: string): { minor: number | null } | { error: string } {
   const s = input.trim();
   if (!s) return { minor: null };
-  const n = Number(s);
-  if (!/^\d+$/.test(s) || n > BEACON_ID_MAX) return { error: `The beacon minor is a whole number from 0 to ${BEACON_ID_MAX}.` };
-  return { minor: n };
+  const n = parseBeaconId(s);
+  return n === null ? { error: `The beacon minor is a whole number from 0 to ${BEACON_ID_MAX}.` } : { minor: n };
 }
