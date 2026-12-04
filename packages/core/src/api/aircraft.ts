@@ -37,6 +37,8 @@ export const Aircraft = z.looseObject({
   tach_recorded_at: nullableNum,
   tach_correction: z.number(),
   maintenance_schedule: z.nullable(z.array(MaintenanceItem)),
+  /** Its iBeacon's minor (passive matching; migration 0013). Absent from an older instance. */
+  beacon_minor: z.nullish(z.number()),
 });
 
 /** GET /api/aircraft */

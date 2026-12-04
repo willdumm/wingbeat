@@ -13,6 +13,7 @@ import { useAccountActions } from '@/lib/account-actions';
 import { useAccounts } from '@/lib/accounts-context';
 import { isAdmin, useBootstrap } from '@/lib/bootstrap-context';
 import { DetailRow } from '@/lib/detail-row';
+import { presence } from '@/lib/presence';
 import { useDutyTab } from '@/lib/duty-tab';
 import type { Account } from '@/lib/accounts';
 import { SettingsLink } from '@/lib/settings-link';
@@ -65,6 +66,9 @@ export default function SettingsScreen() {
           {/* A signed-out account has no flight store to clear. */}
           {signedIn && <SettingsLink title="Storage" systemImage="internaldrive" onPress={() => router.push('/settings/storage')} />}
           {signedIn && <SettingsLink title="Push Notifications" systemImage="bell.badge" onPress={() => router.push('/settings/push')} />}
+          {signedIn && presence && (
+            <SettingsLink title="Auto-Log Test" systemImage="dot.radiowaves.left.and.right" onPress={() => router.push('/settings/presence')} />
+          )}
         </Section>
 
         {active && (

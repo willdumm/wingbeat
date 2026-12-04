@@ -7,6 +7,7 @@ export default function SettingsLayout() {
       <Stack.Screen name="appearance" options={{ title: 'Appearance' }} />
       <Stack.Screen name="storage" options={{ title: 'Storage' }} />
       <Stack.Screen name="push" options={{ title: 'Push Notifications' }} />
+      <Stack.Screen name="presence" options={{ title: 'Auto-Log Test' }} />
       <Stack.Screen name="account" options={{ title: 'Account' }} />
       <Stack.Screen name="get-started" options={{ title: 'Get Started' }} />
       <Stack.Screen name="general" options={{ title: 'General' }} />

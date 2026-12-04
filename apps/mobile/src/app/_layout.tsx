@@ -3,6 +3,7 @@ import { Stack } from 'expo-router';
 import { AccountsProvider, useAccounts } from '@/lib/accounts-context';
 import { BootstrapProvider, useBootstrap } from '@/lib/bootstrap-context';
 import { FlightsProvider } from '@/lib/flights-context';
+import { usePresenceUploader } from '@/lib/presence';
 import { initPush, usePush } from '@/lib/push';
 import { initSentry, setInstanceTags, withSentry } from '@/lib/sentry';
 import { applyStoredTheme } from '@/lib/theme';
@@ -34,6 +35,12 @@ function AccountUserSync() {
   return null;
 }
 
+/** Uploads the presence module's queue (passive matching's test; a no-op without the module). */
+function PresenceUpload() {
+  usePresenceUploader();
+  return null;
+}
+
 /** Registers this phone for push and follows notification taps. */
 function Push() {
   usePush();
@@ -48,6 +55,7 @@ function RootLayout() {
         <SentryTags />
         <AccountUserSync />
         <Push />
+        <PresenceUpload />
         <FlightsProvider>
           <ClientUpdateGate>
             <Stack screenOptions={{ headerShown: false }}>
