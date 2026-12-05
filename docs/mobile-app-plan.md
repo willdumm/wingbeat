@@ -1215,7 +1215,12 @@ The probe below was written before the app existed. Decided with the user on 202
   Bluetooth permission prompt), launch reason (user or background relaunch), authorization
   changes, battery level on each event, and upload delay (`t` vs `received_at`).
 - **Beacon settings:** fleet UUID `e60148f5-4500-475d-a19a-8e46a25506f3`, major `1`, minors
-  `1`, `2`, … per aircraft, 100 ms advertising interval, about −8 dBm transmit power.
+  `1`, `2`, … per aircraft, 100 ms advertising interval, about −8 dBm transmit power. The
+  test beacons (DX-Smart, in the user's car and house, 2026-12-04) broadcast iBeacon plus
+  DX-Smart DeviceInfo at 400 ms; the first is at −13.5 dBm with RSSI@1m still the factory
+  −66, to be calibrated from `beacon_range` RSSI at 1 m at that power. DX-Smart beacons ship
+  with Apple's AirLocate sample UUID (`E2C56DB5-DFFB-48D2-B060-D0F5A71096E0`): the fleet UUID
+  must be written to the iBeacon frame, or CLMonitor never matches it.
 
 What iteration 1 builds:
 
@@ -1254,6 +1259,18 @@ drops nothing for a 400 that names no event, refuses every event of a batch, or 
 of them. It waits 30 s (doubling to 15 min) after a failed upload. The server takes at most
 20,000 events per user per day. Nothing prunes `presence_events`, and nothing needs to yet
 (the user, 2026-12-04).
+
+Build 13 crashed at every launch once the test was switched on: CLMonitor's init aborts the
+app on a monitor name that isn't letters and digits ("wingbeat-presence"), and on reopening a
+name another instance still holds. TestFlight 1.1.1 (14) names it `WingbeatPresence` and
+never reopens it. The first detection came at 15:00 PST: `beacon_enter` for N77KZ, then
+`location_start`, a 4.4 m fix and a ranging at −63 dBm about 0.7 m away, each uploaded within a
+second. For the analysis: a beacon event's `t` is CLMonitor's `event.date`, the time of the
+condition's last real change, not of delivery. CLMonitor re-sends an unchanged state (two
+`beacon_exit` events from `unsatisfied` to `unsatisfied` at 15:00:10 carried t = 13:41:16, when
+the condition was added), so use `detail.delivered` for when the phone heard it. The `launch`
+reason reads "background" even for launches the user opened, since `applicationState` is
+still `.background` in `didFinishLaunching` (to fix in the next native change).
 
 ### Before building it: the beacon probe (phase 3)
 
@@ -2826,6 +2843,21 @@ were, so references elsewhere in this doc stay valid.
       plus DeviceInfo; TLM is off). The ID-to-minor mapping (say, each beacon named for its
       minor) and the frame's byte layout are to be worked out from a scan when it's built. A
       CR2032 reads about 3.0 V new; replace it around 2.5–2.6 V.
+    - **Setting up a beacon from the app** (asked 2026-12-04): an admin assigns a beacon
+      to an aircraft by picking it from a list, not by typing a minor. iOS shows iBeacons
+      only to an app that ranges their UUID, so the list ranges known UUIDs in the
+      foreground: the fleet UUID (beacons already set up, with the aircraft each minor
+      belongs to and the unassigned ones by signal strength, nearest first) and the common
+      factory defaults (AirLocate's `E2C56DB5-…`, DX-Smart's `FDA50693-…`), to flag a beacon
+      that still needs its UUID written. Holding the phone next to a beacon picks it out by
+      RSSI; the app then saves the aircraft's `beacon_minor` (and, on an empty fleet, offers
+      to set the UUID and major). Cheap, vendor-neutral, and also a test-page diagnostic
+      ("which of our beacons do I hear now?"). Programming the beacon itself (writing the
+      UUID, major, minor, power and interval from the app) is possible over a CoreBluetooth
+      connection, but DX-Smart's configuration protocol is the vendor's own and behind a
+      connection password, and it ties the app to one beacon maker; worth it only if fleets
+      set up many beacons and the vendor's app proves error-prone. Decide when beacon
+      setup is built, after the probe settles the rules.
 
 **Web parity (goal 5; after phase 7's first release, one step at a time, interleaved with
 phases 8–10 as needed):**
