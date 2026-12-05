@@ -1239,18 +1239,21 @@ What iteration 1 builds:
 - **Then:** a per-drive/flight timeline page from the export (beacon in/out of range,
   location fixes, upload delays, battery), and the rules are chosen from it.
 
-Status (2026-12-04, on `presence-probe`): the server half is on seahawkair staging (migration
-0013 applied to both staging D1s). The app half is written but not yet built: the module
-(`PresenceEngine.swift`) has never been compiled, since there's no Mac, so the first EAS build
-is its first compile. Event kinds beyond the plan's: `beacon_state` (a condition's other
+Status (2026-12-04, on `presence-probe`): the server half is on seahawkair staging (migrations
+0013 and 0014 applied to both staging D1s). The app half is built: TestFlight 1.1.1 (13), on
+the `testflight` profile (channel `preview`) rather than ad hoc, was the module's first compile
+and needed no fixes. Event kinds beyond the plan's: `beacon_state` (a condition's other
 states), `beacon_range` (RSSI from the ranging on each wake), `location_start`/`location_stop`,
 `bluetooth`, `launch` and `authorization`. Only the batch that empties the phone's queue
 carries `as_of` (taken before the first batch, clamped to the server's clock), stored as a
 `kind = 'as_of'` row. A batch is one `INSERT … SELECT … FROM json_each(?)`; migration 0014 adds
 the indexes for `presence_events`' `ON DELETE SET NULL` columns. The export pages (5000 events,
-an `after` cursor). The app drops an event the server refuses (400) rather than retrying it
-forever (but nothing when it refuses a whole batch), and waits 30 s (doubling to 15 min) after a failed upload. Nothing prunes
-`presence_events` yet.
+an `after` cursor). The server's 400 names the event it refuses (`events.<i>.…`): the app
+drops that one (its ID and the reason go in the last-upload status) and resends the rest, but
+drops nothing for a 400 that names no event, refuses every event of a batch, or more than 10
+of them. It waits 30 s (doubling to 15 min) after a failed upload. The server takes at most
+20,000 events per user per day. Nothing prunes `presence_events`, and nothing needs to yet
+(the user, 2026-12-04).
 
 ### Before building it: the beacon probe (phase 3)
 
@@ -2812,6 +2815,17 @@ were, so references elsewhere in this doc stay valid.
     token is held), self-hosted PMTiles basemaps, FAA sectionals and offline regions, and the web moving to MapLibre if it's worth it
     by then. (The app's alerts screen moved out of this phase on 2026-11-13: it can come any
     time, and alert notifications come with phase 7.)
+    - **Beacon battery checks** (asked 2026-12-04): the phone reads each aircraft beacon's
+      battery and alerts locally when it's low; nothing goes to the server. CLMonitor only
+      gives the iBeacon identity, and iOS hides iBeacon frames from CoreBluetooth, so the
+      battery comes from another frame the beacon broadcasts, read with a CoreBluetooth scan
+      while the app is in the foreground (enough for something that changes over months; a
+      background scan would need the `bluetooth-central` mode). Decided 2026-12-04: the
+      **DX-Smart DeviceInfo frame**, which carries both the beacon's ID and its battery level,
+      so it ties the reading to a beacon without a pairing step (the beacons broadcast iBeacon
+      plus DeviceInfo; TLM is off). The ID-to-minor mapping (say, each beacon named for its
+      minor) and the frame's byte layout are to be worked out from a scan when it's built. A
+      CR2032 reads about 3.0 V new; replace it around 2.5–2.6 V.
 
 **Web parity (goal 5; after phase 7's first release, one step at a time, interleaved with
 phases 8–10 as needed):**
