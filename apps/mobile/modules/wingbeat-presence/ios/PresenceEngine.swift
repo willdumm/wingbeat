@@ -61,7 +61,9 @@ enum PresenceEventKind: String {
 final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManagerDelegate, PresenceEngineAPI {
   static let shared = PresenceEngine()
 
-  private static let monitorName = "wingbeat-presence"
+  /// Letters and digits only: CLMonitor's init aborts the app ("Monitor name is not valid") on
+  /// any other character, such as a hyphen, space or dot.
+  private static let monitorName = "WingbeatPresence"
   /// Ranging after each beacon event, in seconds: inside the ~10 s a background wake gets.
   private static let rangingSeconds: UInt64 = 5
   private static let fixInterval: TimeInterval = 60
@@ -212,10 +214,11 @@ final class PresenceEngine: NSObject, CLLocationManagerDelegate, CBCentralManage
     } catch {
       record(.monitoringOff, detail: ["reason": "events_failed", "error": String(describing: error)])
     }
-    // Nothing cancels this task (switching off removes the conditions and keeps the monitor,
-    // which CLMonitor allows one of per name), so it ends only when the sequence does: the next
-    // launch, or switching on, opens the monitor again.
-    monitor = nil
+    // Nothing cancels this task (switching off removes the conditions and keeps the monitor),
+    // so it ends only when the sequence does. The monitor is kept, not reopened: CLMonitor
+    // aborts the app on opening a name another instance still holds ("Monitor named … is
+    // already in use"), and the old one's release isn't immediate. Events resume at the next
+    // launch, which opens it again.
   }
 
   /// Makes the registered conditions the configured ones (none when switched off), then reads
