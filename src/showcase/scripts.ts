@@ -34,11 +34,21 @@ import { formatLocalDateTime } from '../shared/format';
 import { synthesizeTrack } from './tracks';
 import { demoMarkup, demoStylesheets } from './demos';
 import { FALLBACK_BASEMAP } from '@wingbeat/core/basemaps';
+import type { VectorBasemap } from '@wingbeat/core/api/bootstrap';
 import { STREAM_DEFAULT_OPTIONS } from '@wingbeat/core/streamgraph';
 
-// The demo's raster basemap: core's USGS Topo. (USGS retired its Imagery Topo service, and
-// its imagery-only one has no tiles at Kodiak's overview zooms.)
-const SHOWCASE_BASEMAPS = [FALLBACK_BASEMAP];
+// The demo maps' basemaps, as the demo tenant has them (scripts/basemaps-demo.sql): the
+// Protomaps vector map first, so the default, then core's USGS Topo. (USGS retired its Imagery
+// Topo service, and its imagery-only one has no tiles at Kodiak's overview zooms.)
+const SHOWCASE_VECTOR_BASEMAPS: VectorBasemap[] = [{
+  id: 'alaska',
+  label: 'Map',
+  url: 'https://tiledata.dummthings.dev/pmtiles/north-america-basemap.pmtiles',
+  attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, <a href="https://protomaps.com">Protomaps</a>',
+  maxZoom: 14,
+  order: 0,
+}];
+const SHOWCASE_BASEMAPS = [{ ...FALLBACK_BASEMAP, order: 1 }];
 
 // Where both maps start before they fit to their data: Kodiak Island and the Katmai coast.
 const MAP_DEFAULT = { lat: 57.75, lng: -153.6, zoom: 7 };
@@ -67,8 +77,9 @@ export function showcaseScript(sample: SampleData): string {
     themeRuntimeScript(),
     mapLayerColorRuntimeScript(),
     mapLayersRuntimeScript(),
-    // No app Worker behind the docs site: the demo maps' basemaps are public-domain USGS tiles.
+    // No app Worker behind the docs site: the demo maps' basemaps are set here.
     `_ftPresets = ${JSON.stringify(SHOWCASE_BASEMAPS)};`,
+    `_ftVectorBasemaps = ${JSON.stringify(SHOWCASE_VECTOR_BASEMAPS)};`,
     maplibreRuntimeScript(),
     filterScript(),
     dashboardScriptsHelpers(),

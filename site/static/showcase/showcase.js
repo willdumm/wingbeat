@@ -341,7 +341,8 @@ const trackerList = SAMPLE.trackers;
 
     function _ftNotifyLayersChanged() { _ftMapRefreshers.forEach(function(fn) { fn(); }); }
   
-_ftPresets = [{"id":"usgstopo","label":"USGS Topo","url":"https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}","attribution":"Tiles courtesy of the <a href=\"https://www.usgs.gov/\" target=\"_blank\">U.S. Geological Survey</a>","maxZoom":16}];
+_ftPresets = [{"id":"usgstopo","label":"USGS Topo","url":"https://basemap.nationalmap.gov/arcgis/rest/services/USGSTopo/MapServer/tile/{z}/{y}/{x}","attribution":"Tiles courtesy of the <a href=\"https://www.usgs.gov/\" target=\"_blank\">U.S. Geological Survey</a>","maxZoom":16,"order":1}];
+_ftVectorBasemaps = [{"id":"alaska","label":"Map","url":"https://tiledata.dummthings.dev/pmtiles/north-america-basemap.pmtiles","attribution":"&copy; <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors, <a href=\"https://protomaps.com\">Protomaps</a>","maxZoom":14,"order":0}];
 
     // ── MapLibre maps ─────────────────────────────────────────────────────────
 
