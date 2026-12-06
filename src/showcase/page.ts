@@ -10,7 +10,7 @@
  * sections and frames — the UI inside the frames brings its own stylesheet.
  */
 import { themeVars, themeFontImport, themeInitScript } from '../shared/theme';
-import { brandStyles, logoLockupMarkup, logoFaviconHref, logoFaviconScript } from '../shared/brand';
+import { appIconMarkup, brandStyles, logoLockupMarkup, logoFaviconHref, logoFaviconScript } from '../shared/brand';
 import { iconStyles, iconRuntimeScript, icon } from '../shared/icons';
 import { statusStyles } from '../shared/status';
 import { segmentedControlStyles } from '../shared/segmented-control';
@@ -37,12 +37,12 @@ const HEADER_LOGO_SIZE = 'clamp(18px, calc((100vw - 84px) / 10.6), 32px)';
  * seconds before now).
  */
 function phoneMockup(appName: string, notifications: SampleNotification[]): string {
-  const mark = logoLockupMarkup(appName, { size: 16, showWordmark: false, tone: 'mono' });
+  const mark = appIconMarkup('2rem');
   const items = notifications.slice(0, 4).map((n) => {
     const [before, after] = n.message.split(NOTIFICATION_TIME_TOKEN).map(escapeHtml);
     return /* html */ `
           <li class="sc-notif">
-            <span class="sc-notif-icon" aria-hidden="true">${mark}</span>
+            ${mark}
             <div class="sc-notif-body">
               <div class="sc-notif-head"><span>${escapeHtml(appName)}</span><span data-notif-ago="${n.agoSec}" data-notif-format="relative"></span></div>
               <p class="sc-notif-title">${escapeHtml(n.title)}</p>
@@ -393,16 +393,6 @@ export function showcasePageStyles(): string {
       border: 1px solid var(--glass-border);
       border-radius: var(--radius-lg);
       box-shadow: var(--shadow-sm);
-    }
-    .sc-notif-icon {
-      flex: none;
-      display: grid;
-      place-items: center;
-      width: 2rem;
-      height: 2rem;
-      border-radius: var(--radius-md);
-      background: var(--accent);
-      color: var(--accent-fg);
     }
     .sc-notif-body { min-width: 0; flex: 1; }
     .sc-notif-head {
