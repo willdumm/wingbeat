@@ -83,7 +83,16 @@ export function logoLockupMarkup(
   return `<span class="${cls}" style="--wb-logo-size:${opts.fluidSize ?? size + 'px'};--wb-logo-aspect:${LOGO_ASPECT.toFixed(4)}">${mark}${word}</span>`;
 }
 
-/** CSS for the logo lockup produced by logoLockupMarkup(). */
+/**
+ * The iPhone app's icon (apps/mobile/assets/icon.png): the mark in its own fixed colors on a
+ * white rounded tile, the same in both themes, for mockups of the app (the showcase's
+ * notifications). `size` is the tile's CSS length.
+ */
+export function appIconMarkup(size: string): string {
+  return `<span class="wb-app-icon" style="--wb-app-icon-size:${size}" aria-hidden="true"><svg viewBox="${LOGO_VIEWBOX}" class="wb-app-icon__mark">${LOGO_BODY_RAW}</svg></span>`;
+}
+
+/** CSS for the logo lockup produced by logoLockupMarkup() and the app icon from appIconMarkup(). */
 export function brandStyles(): string {
   return `
     .wb-logo {
@@ -113,6 +122,20 @@ export function brandStyles(): string {
       height: calc(var(--wb-logo-size) * ${MARK_SCALE});
       width: calc(var(--wb-logo-size) * ${MARK_SCALE} * var(--wb-logo-aspect, 1));
     }
+
+    /* The icon's own white, not a theme surface: icon.png's tile doesn't follow the theme. The
+       mark spans about 62% of it, as in icon.png; iOS rounds an icon's corners about 22.5%. */
+    .wb-app-icon {
+      flex: none;
+      display: grid;
+      place-items: center;
+      width: var(--wb-app-icon-size);
+      height: var(--wb-app-icon-size);
+      border-radius: 22.5%;
+      background: #FFFFFF;
+      box-shadow: inset 0 0 0 1px var(--border-subtle);
+    }
+    .wb-app-icon__mark { width: 62%; height: 62%; display: block; }
 
     .wb-logo--compact { gap: calc(var(--wb-logo-size, 28px) * 0.24); }
     .wb-logo--compact .wb-logo__mark {

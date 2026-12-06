@@ -205,7 +205,7 @@ below.
 
 Migration `0010`, `/api/basemaps`, Settings > Basemaps (`src/shared/basemap-settings.ts`),
 `scripts/basemaps-legacy.sql`, `scripts/basemaps-demo.sql` (also in `demo-seed.mjs sql`), the
-showcase on USGS tiles, the Mapterhorn credit on web and app, and the app's vector basemap
+showcase on USGS tiles (since 2026-12-05 the demo's Protomaps vector map first, then USGS Topo), the Mapterhorn credit on web and app, and the app's vector basemap
 (`@protomaps/basemaps`; the Expo fingerprint is unchanged). The Protomaps archive and its
 assets are hosted, and `scripts/basemaps-demo.sql` gave the demo its Alaska vector row (the
 North America one since 2026-11-25; its key is still `alaska`, so saved choices keep matching).
