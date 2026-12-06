@@ -5,17 +5,20 @@
  * first when a new timezone would move the duty log's records (timezoneChangeWarning), and
  * reloads bootstrap, where the app's copy of them comes from. Set from Map (map-view.tsx) fills
  * the map view's fields from a map, as the web's does, for Save to send. Show Setup Checklist
- * un-hides Get Started (core's setupDismissRequest) and opens it.
+ * un-hides Get Started (core's setupDismissRequest) and opens it. Aircraft Beacons is the
+ * fleet's iBeacon UUID and major (passive matching's test), saved on their own (core's
+ * beaconSettingsRequest), as on the web.
  */
 import { useEffect, useState } from 'react';
 import { Stack, useRouter } from 'expo-router';
 import { Button, Form, Host, LabeledContent, Section, Text, TextField, useNativeState } from '@expo/ui/swift-ui';
-import { disabled, keyboardType } from '@expo/ui/swift-ui/modifiers';
+import { autocorrectionDisabled, disabled, keyboardType, textInputAutocapitalization } from '@expo/ui/swift-ui/modifiers';
 import type { InstanceSettings } from '@wingbeat/core/api/bootstrap';
 import type { ApiClient } from '@wingbeat/core/api/client';
+import { getPresenceConfig } from '@wingbeat/core/api/presence';
 import { getDutyRecordCounts, patchSettings } from '@wingbeat/core/api/settings';
 import {
-  generalSettingsProblem, generalSettingsRequest, MAP_VIEW_PICKED, mapViewFields, timezoneChangeWarning, timezoneChoices,
+  beaconSettingsRequest, generalSettingsProblem, generalSettingsRequest, MAP_VIEW_PICKED, mapViewFields, timezoneChangeWarning, timezoneChoices,
   type GeneralFields, type GeneralSettingsRequest,
 } from '@wingbeat/core/settings/general';
 import { setupDismissRequest } from '@wingbeat/core/settings/get-started';
@@ -26,7 +29,7 @@ import { onMapViewPicked } from '@/lib/map-view-pick';
 import { Placeholder } from '@/lib/placeholder';
 import { NAME_FIELD } from '@/lib/text-fields';
 import { TIMEZONES } from '@/lib/timezones';
-import { confirmDestructive, useBusy } from '@/lib/use-busy';
+import { confirmDestructive, useBusy, type RunAction } from '@/lib/use-busy';
 
 const SAVE_FAILED = 'Couldn’t save the settings';
 
@@ -121,12 +124,70 @@ function GeneralForm({ client, instance }: { client: ApiClient; instance: Instan
             <Button label="Set from Map" systemImage="scope"
               onPress={() => router.push({ pathname: '/settings/map-view', params: { lat: fields.lat, lng: fields.lng, zoom: fields.zoom } })} />
           </Section>
+          <BeaconSection client={client} run={run} />
           <Section footer={<Text>The first-run steps for a new instance.</Text>}>
             <Button label="Show Setup Checklist" onPress={showChecklist} />
           </Section>
         </Form>
       </Host>
     </>
+  );
+}
+
+/**
+ * The fleet's iBeacon UUID and major, loaded from GET /api/presence/config (they aren't in
+ * bootstrap), and saved with their own button.
+ */
+function BeaconSection({ client, run }: { client: ApiClient; run: RunAction }) {
+  const [loaded, setLoaded] = useState<{ uuid: string; major: string } | null>(null);
+  // Not loaded, the fields stay hidden: saving blank ones would clear the stored values.
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  useEffect(() => {
+    let live = true;
+    setFailed(false);
+    getPresenceConfig(client).then((c) => {
+      if (live) setLoaded({ uuid: c.uuid ?? '', major: c.major == null ? '' : String(c.major) });
+    }, () => { if (live) setFailed(true); });
+    return () => { live = false; };
+  }, [client, attempt]);
+  if (failed) {
+    return (
+      <Section title="Aircraft Beacons" footer={<Text>Couldn’t load the beacon settings.</Text>}>
+        <Button label="Try Again" onPress={() => setAttempt((n) => n + 1)} />
+      </Section>
+    );
+  }
+  if (!loaded) return <Section title="Aircraft Beacons"><Text>Loading…</Text></Section>;
+  return <BeaconFields client={client} run={run} initial={loaded} onSaved={setLoaded} />;
+}
+
+function BeaconFields({ client, run, initial, onSaved }: {
+  client: ApiClient; run: RunAction; initial: { uuid: string; major: string }; onSaved: (v: { uuid: string; major: string }) => void;
+}) {
+  const uuidField = useNativeState(initial.uuid);
+  const majorField = useNativeState(initial.major);
+  const [uuid, setUuid] = useState(initial.uuid);
+  const [major, setMajor] = useState(initial.major);
+  const body = beaconSettingsRequest({ uuid, major });
+  const saved = beaconSettingsRequest(initial);
+  const changed = typeof body !== 'string' && (typeof saved === 'string' || body.beacon_uuid !== saved.beacon_uuid || body.beacon_major !== saved.beacon_major);
+  const save = () => typeof body !== 'string' && run('Couldn’t save the beacon settings', async () => {
+    await patchSettings(client, body);
+    onSaved({ uuid: body.beacon_uuid, major: body.beacon_major });
+  });
+  return (
+    <Section title="Aircraft Beacons"
+      footer={<Text>{typeof body === 'string' ? body : 'The iBeacon identity every aircraft’s beacon shares. Each aircraft’s minor is on its page. Being tested: nothing uses it yet.'}</Text>}>
+      <LabeledContent label="UUID">
+        <TextField text={uuidField} placeholder="UUID" onTextChange={setUuid}
+          modifiers={[textInputAutocapitalization('never'), autocorrectionDisabled()]} />
+      </LabeledContent>
+      <LabeledContent label="Major">
+        <TextField text={majorField} placeholder="Major" onTextChange={setMajor} modifiers={[keyboardType('ascii-capable-number-pad')]} />
+      </LabeledContent>
+      <Button label="Save Beacon Settings" onPress={save} modifiers={[disabled(!changed)]} />
+    </Section>
   );
 }
 

@@ -1854,3 +1854,142 @@ describe('email: sign-in, invites and addresses', async () => {
     assert.equal((await w.request('POST', '/api/invites', { name: 'N', role: 'viewer', email: 'a@example.com' })).status, 400);
   });
 });
+
+// Passive matching, iteration 1 (docs/mobile-app-plan.md, Decision 5): the beacon settings,
+// an aircraft's minor, the phone's upload and the admin export.
+describe('presence (migrations 0013, 0014)', async () => {
+  const { createApiClient } = await importCore('api/client');
+  const api = await importCore('api/presence');
+  const { updateAircraft, getAircraft } = await importCore('api/aircraft');
+  let client;
+  before(() => { client = createApiClient({ baseUrl: 'http://localhost', fetch: () => w.adminFetch }); });
+
+  test('the beacon settings: a UUID (stored lower-case) and a 16-bit major, or empty to clear', async () => {
+    const bad = [{ beacon_uuid: 'nope' }, { beacon_major: 65536 }, { beacon_major: 1.5 }, { beacon_major: -1 }];
+    for (const body of bad) assert.equal((await w.request('PATCH', '/api/settings', body)).status, 400, JSON.stringify(body));
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: '', beacon_major: '' })).status, 200);
+    assert.deepEqual(await api.getPresenceConfig(client), { uuid: null, major: null, beacons: [] });
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_uuid: 'E60148F5-4500-475D-A19A-8E46A25506F3', beacon_major: 1 })).status, 200);
+    assert.equal((await w.request('PATCH', '/api/settings', { beacon_major: 1 }, { as: 'viewer' })).status, 403);
+  });
+
+  test("an aircraft's minor: set, refused when another aircraft has it, cleared", async () => {
+    assert.deepEqual(await updateAircraft(client, 'N1', { beacon_minor: 1 }), { ok: true });
+    const taken = await w.request('PUT', '/api/aircraft/N2', { beacon_minor: 1 });
+    assert.equal(taken.status, 409);
+    assert.equal((await w.request('PUT', '/api/aircraft/N2', { beacon_minor: 70000 })).status, 400);
+    assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
+    assert.deepEqual(await updateAircraft(client, 'N2', { beacon_minor: 2 }), { ok: true });
+    assert.equal((await getAircraft(client)).aircraft.find(a => a.tail_number === 'N1').beacon_minor, 1);
+    // The route's 409 for a minor taken between its check and its write matches on this error.
+    await assert.rejects(w.db.prepare("UPDATE aircraft SET beacon_minor = 1 WHERE tail_number = 'N2'").run(), /aircraft\.beacon_minor/);
+    // Viewers read the config through their own session.
+    const cfg = (await w.request('GET', '/api/presence/config', undefined, { as: 'viewer' })).body;
+    assertShape(api.PresenceConfigResponse, cfg);
+    assert.deepEqual(cfg, {
+      uuid: 'e60148f5-4500-475d-a19a-8e46a25506f3', major: 1,
+      beacons: [{ minor: 1, tail_number: 'N1', name: null }, { minor: 2, tail_number: 'N2', name: 'Cub' }],
+    });
+  });
+
+  test('an upload is stored once, minor → tail at insert, with its as_of; the export returns it', async () => {
+    const t0 = next();
+    const body = {
+      as_of: t0 + 120,
+      events: [
+        { id: 'a1', kind: 'launch', t: t0, battery: 0.8, detail: { reason: 'location' }, extra: 'stripped' },
+        { id: 'a2', kind: 'beacon_enter', t: t0 + 10, minor: 1, rssi: -71 },
+        { id: 'a3', kind: 'location', t: t0 + 20, lat: 61.2, lon: -149.9, accuracy_m: 35, detail: { speed: 3.1 } },
+        { id: 'a4', kind: 'beacon_enter', t: t0 + 30, minor: 9 },
+      ],
+    };
+    const res = await api.uploadPresenceEvents(client, body);
+    assert.deepEqual(res, { ok: true, stored: 4 });
+    // A retry stores nothing new.
+    assert.equal((await w.request('POST', '/api/presence/events', body)).body.stored, 0);
+    // Moving the beacon later doesn't change what was stored.
+    await updateAircraft(client, 'N1', { beacon_minor: null });
+    const out = await api.exportPresenceEvents(client, t0, t0 + 1000);
+    assert.deepEqual(out.events.map(e => [e.client_event_id, e.kind, e.aircraft_tail]), [
+      ['a1', 'launch', null], ['a2', 'beacon_enter', 'N1'], ['a3', 'location', null], ['a4', 'beacon_enter', null], [out.events[4].client_event_id, 'as_of', null],
+    ]);
+    assert.equal(out.events.filter(e => e.kind === 'as_of').length, 1);
+    assert.deepEqual(out.events[0].detail, { reason: 'location' });
+    assert.equal(out.events[0].user_name, 'Ada Admin');
+    assert.equal(out.events[3].minor, 9);
+    await updateAircraft(client, 'N1', { beacon_minor: 1 });
+  });
+
+  test('a full batch is one write; a bigger one is refused; a long detail is a marker; as_of is optional and never in the future', async () => {
+    const t0 = next();
+    const events = Array.from({ length: api.MAX_PRESENCE_BATCH }, (_, i) => ({ id: `full${i}`, kind: 'location', t: t0, lat: 61, lon: -150 }));
+    events[0] = { id: 'full0', kind: 'launch', t: t0, detail: { blob: 'x'.repeat(3000) } };
+    assert.deepEqual(await api.uploadPresenceEvents(client, { events }), { ok: true, stored: api.MAX_PRESENCE_BATCH });
+    const tooMany = [...events, { id: 'one-more', kind: 'location', t: t0 }];
+    assert.equal((await w.request('POST', '/api/presence/events', { events: tooMany })).status, 400);
+    const first = await api.exportPresenceEvents(client, t0, t0 + 1);
+    assert.equal(first.events.filter(e => e.kind === 'as_of').length, 0);
+    const long = JSON.stringify(events[0].detail);
+    assert.deepEqual(first.events.find(e => e.client_event_id === 'full0').detail, { truncated: true, length: long.length, head: long.slice(0, 400) });
+    const future = Math.floor(Date.now() / 1000) + 86400 * 365;
+    await api.uploadPresenceEvents(client, { as_of: future, events: [] });
+    const asOf = (await api.exportPresenceEvents(client, 0, future + 1)).events.filter(e => e.kind === 'as_of');
+    assert.ok(asOf.length > 0);
+    assert.ok(asOf.every(e => e.t <= Math.floor(Date.now() / 1000)), 'as_of clamped to now');
+  });
+
+  test('the export pages by (t, id) with a cursor', async () => {
+    const t0 = next();
+    const total = api.PRESENCE_EXPORT_PAGE + 3;
+    for (let i = 0; i < total; i += api.MAX_PRESENCE_BATCH) {
+      const n = Math.min(api.MAX_PRESENCE_BATCH, total - i);
+      await api.uploadPresenceEvents(client, { events: Array.from({ length: n }, (_, k) => ({ id: `page${i + k}`, kind: 'location', t: t0 + ((i + k) % 7) })) });
+    }
+    const first = await api.exportPresenceEvents(client, t0, t0 + 7);
+    assert.equal(first.events.length, api.PRESENCE_EXPORT_PAGE);
+    assert.ok(first.next);
+    const second = await api.exportPresenceEvents(client, t0, t0 + 7, first.next);
+    assert.equal(second.events.length, 3);
+    assert.equal(second.next, null);
+    const ids = [...first.events, ...second.events].map(e => e.client_event_id);
+    assert.equal(new Set(ids).size, total);
+    const keys = [...first.events, ...second.events].map(e => [e.t, e.id]);
+    assert.ok(keys.every((k, i) => i === 0 || k[0] > keys[i - 1][0] || (k[0] === keys[i - 1][0] && k[1] > keys[i - 1][1])));
+    assert.equal((await w.request('GET', `/api/presence/events?after=nope`)).status, 400);
+    // A cursor before the range starts at from; one past it, and a range that ends before it
+    // starts, return nothing.
+    assert.equal((await api.exportPresenceEvents(client, t0 + 6, t0 + 7, `${t0 - 100}:1`)).events.length, Math.floor(total / 7));
+    assert.deepEqual((await api.exportPresenceEvents(client, t0, t0 + 7, `${t0 + 100}:1`)).events, []);
+    assert.deepEqual((await api.exportPresenceEvents(client, t0 + 7, t0)).events, []);
+    assert.equal((await w.request('GET', `/api/presence/events?after=${encodeURIComponent(first.next)}`, undefined, { as: 'viewer' })).status, 403);
+  });
+
+  test("a user's uploads are capped per day; the phone keeps its queue", async () => {
+    // The viewer has the day's worth already (seeded), so one more event is refused.
+    const { MAX_PRESENCE_EVENTS_PER_DAY } = await importCore('api/presence-requests');
+    await w.db.prepare(
+      `WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < ?)
+       INSERT INTO presence_events (user_id, client_event_id, kind, t) SELECT 2, 'cap' || i, 'location', 1 FROM n`
+    ).bind(MAX_PRESENCE_EVENTS_PER_DAY).run();
+    const one = { events: [{ id: 'over', kind: 'location', t: 1 }] };
+    assert.equal((await w.request('POST', '/api/presence/events', one, { as: 'viewer' })).status, 403);
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [] }, { as: 'viewer' })).status, 200);
+    // A day later they no longer count.
+    await w.db.prepare("UPDATE presence_events SET received_at = received_at - 86401 WHERE user_id = 2 AND client_event_id LIKE 'cap%'").run();
+    assert.equal((await w.request('POST', '/api/presence/events', one, { as: 'viewer' })).body.stored, 1);
+    await w.db.prepare("DELETE FROM presence_events WHERE user_id = 2 AND (client_event_id LIKE 'cap%' OR client_event_id = 'over')").run();
+  });
+
+  test('refuses a bad batch, a viewer export and a bad range', async () => {
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'teleport', t: 1 }] })).status, 400);
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [{ id: 'x', kind: 'location', t: 1, lat: 91 }] })).status, 400);
+    for (const t of [-1, 1e300]) {
+      assert.equal((await w.request('POST', '/api/presence/events', { events: [{ id: 'x', kind: 'location', t }] })).status, 400, `t ${t}`);
+      assert.equal((await w.request('POST', '/api/presence/events', { as_of: t, events: [] })).status, 400, `as_of ${t}`);
+    }
+    assert.equal((await w.request('POST', '/api/presence/events', { as_of: 1, events: [] }, { as: 'viewer' })).status, 200);
+    assert.equal((await w.request('GET', '/api/presence/events', undefined, { as: 'viewer' })).status, 403);
+    assert.equal((await w.request('GET', '/api/presence/events?from=abc')).status, 400);
+    assertShape(api.PresenceExportResponse, (await w.request('GET', '/api/presence/events')).body);
+  });
+});

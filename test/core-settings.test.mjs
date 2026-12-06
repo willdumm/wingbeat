@@ -81,6 +81,16 @@ describe('timezoneChangeWarning', () => {
   });
 });
 
+describe('the General page’s beacon fields', () => {
+  test('a UUID (lower-cased) and a 16-bit major; blank clears; anything else a message', () => {
+    assert.deepEqual(settings.beaconSettingsRequest({ uuid: ' E60148F5-4500-475D-A19A-8E46A25506F3 ', major: ' 01 ' }),
+      { beacon_uuid: 'e60148f5-4500-475d-a19a-8e46a25506f3', beacon_major: '1' });
+    assert.deepEqual(settings.beaconSettingsRequest({ uuid: '', major: '' }), { beacon_uuid: '', beacon_major: '' });
+    assert.equal(typeof settings.beaconSettingsRequest({ uuid: 'e60148f5', major: '' }), 'string');
+    assert.equal(typeof settings.beaconSettingsRequest({ uuid: '', major: '65536' }), 'string');
+  });
+});
+
 describe('the General page’s Save', () => {
   const fields = { name: '  Seahawk Air ', timezone: TZ, lat: '61.2', lng: ' -149.9', zoom: '9' };
 
@@ -158,6 +168,13 @@ describe('the Aircraft page', () => {
   test('renaming one: trimmed, a blank name clears it', () => {
     assert.equal(settings.aircraftNameInput(' Super Cub '), 'Super Cub');
     assert.equal(settings.aircraftNameInput(''), null);
+  });
+
+  test('its beacon minor: blank is none, 0 to 65535, anything else a message', () => {
+    assert.deepEqual(settings.beaconMinorInput(' '), { minor: null });
+    assert.deepEqual(settings.beaconMinorInput(' 7 '), { minor: 7 });
+    assert.deepEqual(settings.beaconMinorInput('0'), { minor: 0 });
+    for (const bad of ['65536', '-1', '1.5', 'x']) assert.ok('error' in settings.beaconMinorInput(bad), bad);
   });
 });
 

@@ -35,6 +35,8 @@ interface AccountsValue extends AccountsState {
   syncAppName(id: string, appName: string): void;
   /** A client for each account that's signed in, the active one included. */
   signedInClients(): Promise<ApiClient[]>;
+  /** A client for the account with this id, when it's signed in (the presence upload's account). */
+  clientFor(id: string): Promise<ApiClient | null>;
 }
 
 const store = createAccountStore(secureKeyValue());
@@ -115,6 +117,11 @@ export function AccountsProvider({ children }: { children: ReactNode }) {
         return token ? accountClient(a.host, token, () => { store.markSignedOut(a.id).then(setState); }) : null;
       }));
       return clients.filter((c) => c !== null);
+    },
+    clientFor: async (id) => {
+      const a = state.accounts.find((x) => x.id === id);
+      const token = a && !a.signedOut ? await store.token(a.id) : null;
+      return a && token ? accountClient(a.host, token, () => { store.markSignedOut(a.id).then(setState); }) : null;
     },
   }), [state, loaded, active, client, addAccount, signOut]);
 

@@ -33,6 +33,7 @@ export interface Aircraft {
   tach_recorded_at: number | null;
   tach_correction: number;
   maintenance_schedule: MaintenanceItem[] | null;
+  beacon_minor: number | null;
 }
 
 export interface Pilot {

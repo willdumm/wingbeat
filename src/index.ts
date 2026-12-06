@@ -40,6 +40,7 @@ import { OverlayRequest } from '@wingbeat/core/api/overlays-requests';
 import { AircraftCreateRequest, AircraftUpdateRequest } from '@wingbeat/core/api/aircraft-requests';
 import { PilotCreateRequest, PilotUpdateRequest } from '@wingbeat/core/api/pilots-requests';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES, SettingsRequest } from '@wingbeat/core/api/settings-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, MAX_PRESENCE_DETAIL_LENGTH, MAX_PRESENCE_EVENTS_PER_DAY, PRESENCE_DETAIL_HEAD, PRESENCE_EXPORT_PAGE, PresenceEventsRequest, PresenceExportQuery, parseBeaconId } from '@wingbeat/core/api/presence-requests';
 import { WebhookCreateRequest, WebhookUpdateRequest } from '@wingbeat/core/api/webhooks-requests';
 import { FeatureCollectionImportRequest, RegionRequest } from '@wingbeat/core/api/regions-requests';
 import { NamedPointCreateRequest, NamedPointUpdateRequest } from '@wingbeat/core/api/named-points-requests';
@@ -2867,10 +2868,25 @@ app.put('/api/aircraft/:tail', requireAdmin, valid('json', AircraftUpdateRequest
     sets.push('maintenance_schedule = ?');
     vals.push(body.maintenance_schedule != null ? JSON.stringify(body.maintenance_schedule) : null);
   }
+  if (has('beacon_minor')) {
+    const minor = body.beacon_minor ?? null;
+    if (minor !== null) {
+      const other = await c.var.db.prepare('SELECT tail_number FROM aircraft WHERE beacon_minor = ? AND tail_number != ?')
+        .bind(minor, tail).first<{ tail_number: string }>();
+      if (other) return c.json({ error: `Beacon minor ${minor} is already ${other.tail_number}'s` }, 409);
+    }
+    sets.push('beacon_minor = ?'); vals.push(minor);
+  }
 
   if (sets.length === 0) return c.json({ error: 'Nothing to update' }, 400);
   vals.push(tail);
-  await c.var.db.prepare(`UPDATE aircraft SET ${sets.join(', ')} WHERE tail_number = ?`).bind(...vals).run();
+  try {
+    await c.var.db.prepare(`UPDATE aircraft SET ${sets.join(', ')} WHERE tail_number = ?`).bind(...vals).run();
+  } catch (err) {
+    // Another aircraft took the minor between the check above and this write.
+    if (String(err).includes('aircraft.beacon_minor')) return c.json({ error: `Beacon minor ${body.beacon_minor} is already another aircraft's` }, 409);
+    throw err;
+  }
   return c.json({ ok: true });
 });
 
@@ -2906,6 +2922,95 @@ app.put('/api/pilots/:id', requireAdmin, valid('json', PilotUpdateRequest), asyn
   vals.push(id);
   await c.var.db.prepare(`UPDATE pilots SET ${sets.join(', ')} WHERE id = ?`).bind(...vals).run();
   return c.json({ ok: true });
+});
+
+// ── Presence routes (passive matching, iteration 1) ───────────────────────────
+//
+// The data-collection test (docs/mobile-app-plan.md, Decision 5, "Iteration 1"): the app
+// monitors the fleet's beacons and uploads what the phone observed; nothing matches on it
+// yet. The export is what the analysis reads, so it needs no D1 access.
+
+app.get('/api/presence/config', async (c) => {
+  const db = c.var.db;
+  const [settings, beacons] = await db.batch([
+    db.prepare("SELECT key, value FROM settings WHERE key IN ('beacon_uuid', 'beacon_major')"),
+    db.prepare('SELECT beacon_minor AS minor, tail_number, name FROM aircraft WHERE beacon_minor IS NOT NULL ORDER BY beacon_minor'),
+  ]);
+  const byKey = new Map((settings.results as { key: string; value: string }[]).map(r => [r.key, r.value]));
+  const uuid = byKey.get('beacon_uuid') || null;
+  const majorText = byKey.get('beacon_major');
+  return c.json({ uuid, major: majorText ? Number(majorText) : null, beacons: beacons.results });
+});
+
+// Any signed-in user, viewers too: it's their own phone's record, and it's tied to them (a
+// user's delete removes it). What one user can send is capped per day. A batch's JSON stays
+// under D1's 2 MB: each detail is at most 1,000 characters of JSON, about 2 KB re-escaped.
+app.post('/api/presence/events', valid('json', PresenceEventsRequest), async (c) => {
+  const body = c.req.valid('json');
+  const user = c.var.user;
+  const db = c.var.db;
+  // One statement for the whole batch (D1 counts queries per invocation, and limits a
+  // statement's bound parameters): the events go in as one JSON array of rows.
+  const rows = body.events.map(e => {
+    let detail = e.detail ? JSON.stringify(e.detail) : null;
+    if (detail && detail.length > MAX_PRESENCE_DETAIL_LENGTH) {
+      // Not ending on half a surrogate pair.
+      const head = detail.slice(0, PRESENCE_DETAIL_HEAD).replace(/[\uD800-\uDBFF]$/, '');
+      detail = JSON.stringify({ truncated: true, length: detail.length, head });
+    }
+    return [e.id, e.kind, Math.round(e.t), e.minor ?? null, e.lat ?? null, e.lon ?? null, e.accuracy_m ?? null, e.rssi ?? null, e.battery ?? null, detail];
+  });
+  if (rows.length) {
+    const today = await db.prepare('SELECT COUNT(*) AS n FROM presence_events WHERE user_id = ? AND received_at > ?')
+      .bind(user.id, Math.floor(Date.now() / 1000) - DAY_SECS).first<{ n: number }>();
+    if ((today?.n ?? 0) + rows.length > MAX_PRESENCE_EVENTS_PER_DAY) {
+      return c.json({ error: `More than ${MAX_PRESENCE_EVENTS_PER_DAY} presence events in a day` }, 403);
+    }
+  }
+  const col = (i: number) => `json_extract(j.value, '$[${i}]')`;
+  const stmts = [db.prepare(
+    `INSERT OR IGNORE INTO presence_events
+       (user_id, session_id, client_event_id, kind, t, minor, aircraft_tail, lat, lon, accuracy_m, rssi, battery, detail)
+     SELECT ?1, ?2, ${col(0)}, ${col(1)}, ${col(2)}, ${col(3)},
+       (SELECT tail_number FROM aircraft WHERE beacon_minor = ${col(3)}),
+       ${col(4)}, ${col(5)}, ${col(6)}, ${col(7)}, ${col(8)}, ${col(9)}
+     FROM json_each(?3) j ORDER BY j.key`
+  ).bind(user.id, user.sessionId, JSON.stringify(rows))];
+  // How far the phone's record reaches, stored as a kind = 'as_of' row: only the batch that
+  // empties the phone's queue carries it. Never later than now, whatever the phone's clock says.
+  // Keyed so a retried request is stored once, and another in the same second isn't lost.
+  if (body.as_of != null) {
+    const asOf = Math.min(Math.round(body.as_of), Math.floor(Date.now() / 1000));
+    stmts.push(db.prepare(
+      "INSERT OR IGNORE INTO presence_events (user_id, session_id, client_event_id, kind, t, detail) VALUES (?, ?, ?, 'as_of', ?, ?)"
+    ).bind(user.id, user.sessionId, `as_of:${user.sessionId}:${asOf}:${body.events.length}`, asOf, JSON.stringify({ events: body.events.length })));
+  }
+  const results = await db.batch(stmts);
+  return c.json({ ok: true, stored: results[0].meta.changes ?? 0 });
+});
+
+app.get('/api/presence/events', requireAdmin, valid('query', PresenceExportQuery), async (c) => {
+  const q = c.req.valid('query');
+  const now = Math.floor(Date.now() / 1000);
+  const parse = (s: string | undefined, fallback: number) => (s === undefined ? fallback : /^\d{1,12}$/.test(s) ? Number(s) : NaN);
+  const from = parse(q.from, now - 7 * DAY_SECS);
+  const to = parse(q.to, now + DAY_SECS);
+  if (!Number.isFinite(from) || !Number.isFinite(to)) return c.json({ error: 'from and to must be Unix seconds' }, 400);
+  // The page after the cursor (the last event's "t:id"), in (t, id) order.
+  const after = q.after === undefined ? null : /^(\d{1,12}):(\d{1,15})$/.exec(q.after);
+  if (q.after !== undefined && !after) return c.json({ error: 'after must be a cursor from the previous page' }, 400);
+  const [afterT, afterId] = after ? [Number(after[1]), Number(after[2])] : [from - 1, 0];
+  const { results } = await c.var.db.prepare(
+    `SELECT e.id, e.user_id, u.name AS user_name, e.session_id, e.client_event_id, e.kind, e.t, e.minor, e.aircraft_tail,
+       e.lat, e.lon, e.accuracy_m, e.rssi, e.battery, e.detail, e.received_at
+     FROM presence_events e LEFT JOIN users u ON u.id = e.user_id
+     WHERE e.t >= ? AND e.t < ? AND (e.t > ? OR (e.t = ? AND e.id > ?))
+     ORDER BY e.t, e.id LIMIT ?`
+  ).bind(from, to, afterT, afterT, afterId, PRESENCE_EXPORT_PAGE + 1).all<{ id: number; t: number; detail: string | null }>();
+  const page = results.slice(0, PRESENCE_EXPORT_PAGE);
+  const last = page[page.length - 1];
+  const nextCursor = results.length > PRESENCE_EXPORT_PAGE ? `${last.t}:${last.id}` : null;
+  return c.json({ from, to, next: nextCursor, events: page.map(r => ({ ...r, detail: r.detail ? JSON.parse(r.detail) : null })) });
 });
 
 // ── Admin routes ──────────────────────────────────────────────────────────────
@@ -3301,6 +3406,20 @@ function validateSetting(key: string, value: string | number): { value: string }
     if (t.length > 200) return { error: 'pushover_api_token is too long' };
     return { value: t };
   }
+  // The fleet's iBeacon identity (passive matching; docs/mobile-app-plan.md, Decision 5).
+  // Empty clears either.
+  if (key === 'beacon_uuid') {
+    const u = String(value).trim().toLowerCase();
+    if (u !== '' && !BEACON_UUID_RE.test(u)) return { error: 'beacon_uuid must be a UUID (8-4-4-4-12 hex digits)' };
+    return { value: u };
+  }
+  if (key === 'beacon_major') {
+    const s = String(value).trim();
+    if (s === '') return { value: '' };
+    const n = parseBeaconId(s);
+    if (n === null) return { error: `beacon_major must be a whole number from 0 to ${BEACON_ID_MAX}` };
+    return { value: String(n) };
+  }
   if (key === 'setup_dismissed') {
     const v = String(value);
     if (v !== '0' && v !== '1' && v !== '') return { error: 'setup_dismissed must be 0 or 1' };
@@ -3310,7 +3429,7 @@ function validateSetting(key: string, value: string | number): { value: string }
 }
 
 app.patch('/api/settings', requireAdmin, valid('json', SettingsRequest), async (c) => {
-  const ALLOWED_KEYS = new Set(['app_name', 'timezone', 'map_default_lat', 'map_default_lng', 'map_default_zoom', 'gap_alert_minutes', 'gap_alert_stop_minutes', 'pushover_api_token', 'setup_dismissed']);
+  const ALLOWED_KEYS = new Set(['app_name', 'timezone', 'map_default_lat', 'map_default_lng', 'map_default_zoom', 'gap_alert_minutes', 'gap_alert_stop_minutes', 'pushover_api_token', 'setup_dismissed', 'beacon_uuid', 'beacon_major']);
   const body = c.req.valid('json');
   const stmts: D1PreparedStatement[] = [];
   for (const [key, value] of Object.entries(body)) {

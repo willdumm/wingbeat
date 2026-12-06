@@ -2,9 +2,13 @@
  * The app's Expo config (docs/mobile-app-plan.md, "The app itself").
  *
  * The native modules the app uses are configured here, so later features ship as OTA updates
- * ("Versions and compatibility"). Location, background tasks and the presence module wait for
- * phase 8, a planned native release: until the app uses them, their permission strings and
- * background modes would be questions App Review asks.
+ * ("Versions and compatibility").
+ *
+ * On the presence-probe branch only (passive matching's data-collection test, Decision 5,
+ * "Iteration 1"): the local presence module (modules/wingbeat-presence) with its location
+ * purpose strings ("Policy and privacy"), the `location` background mode and the Bluetooth
+ * string. They change the fingerprint and are questions App Review asks, so they stay off main
+ * until passive matching ships; this branch's builds are ad hoc (the `preview` profile).
  */
 import type { ExpoConfig } from 'expo/config';
 
@@ -12,7 +16,7 @@ const config: ExpoConfig = {
   name: 'Wingbeat',
   slug: 'wingbeat',
   owner: 'dummsoftware',
-  version: '1.1.0',
+  version: '1.1.1',
   scheme: 'wingbeat',
   orientation: 'portrait',
   icon: './assets/icon.png',
@@ -29,6 +33,14 @@ const config: ExpoConfig = {
     supportsTablet: false,
     infoPlist: {
       ITSAppUsesNonExemptEncryption: false,
+      NSLocationWhenInUseUsageDescription: 'Wingbeat uses your location near your aircraft to log the flights you fly to you.',
+      NSLocationAlwaysAndWhenInUseUsageDescription:
+        'Wingbeat uses your location in the background, only near your aircraft, to log the flights you fly to you automatically. You can turn this off in Settings.',
+      NSLocationAlwaysUsageDescription:
+        'Wingbeat uses your location in the background, only near your aircraft, to log the flights you fly to you automatically. You can turn this off in Settings.',
+      NSBluetoothAlwaysUsageDescription:
+        'Wingbeat checks that Bluetooth is on, since it finds your aircraft by their Bluetooth beacons to log your flights automatically.',
+      UIBackgroundModes: ['location'],
     },
     // Flights' web URLs open the app (docs/mobile-app-plan.md, "Links to a flight").
     associatedDomains: ['applinks:*.wingbeat.dummthings.dev'],

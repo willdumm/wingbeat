@@ -6,6 +6,7 @@
 import { plural } from '../format';
 import { defaultMapView, zoomFromStored, zoomToStored, type MapView } from '../map-features';
 import { APP_NAME_MAX_LENGTH, SETTING_NUMBER_RANGES } from '../api/settings-requests';
+import { BEACON_ID_MAX, BEACON_UUID_RE, parseBeaconId } from '../presence-ids';
 
 /** The General page's fields as typed (the coordinates and zoom as their inputs' text). */
 export interface GeneralFields {
@@ -143,4 +144,18 @@ export function timezoneChangeWarning(from: string, to: string, counts: DutyReco
     'After the change they’re read in ' + to + ': a duty start of 08:00 stays 08:00, now in ' + to +
     ', and flights near midnight can move to a different day, which changes that day’s flight time and rest. ' +
     'Change the timezone to ' + to + ' anyway?';
+}
+
+/**
+ * Settings > General's beacon fields (passive matching; docs/mobile-app-plan.md, Decision 5):
+ * the fleet's iBeacon UUID and major, as typed. Answers their PATCH /api/settings body (blank
+ * fields clear them), or the message to show.
+ */
+export function beaconSettingsRequest(f: { uuid: string; major: string }): { beacon_uuid: string; beacon_major: string } | string {
+  const uuid = f.uuid.trim().toLowerCase();
+  const major = f.major.trim();
+  if (uuid && !BEACON_UUID_RE.test(uuid)) return 'The beacon UUID is 32 hex digits in groups of 8-4-4-4-12.';
+  const n = major ? parseBeaconId(major) : null;
+  if (major && n === null) return `The beacon major is a whole number from 0 to ${BEACON_ID_MAX}.`;
+  return { beacon_uuid: uuid, beacon_major: n === null ? '' : String(n) };
 }

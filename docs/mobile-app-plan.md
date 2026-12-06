@@ -1180,7 +1180,114 @@ Goal: a flight on tracker T gets its pilot and aircraft without anyone opening t
 phone reports what it observed. **The Worker decides**, using the assignment path that
 already exists.
 
+### Iteration 1: the data-collection test (decided 2026-12-04; replaces the probe below)
+
+The probe below was written before the app existed. Decided with the user on 2026-12-04:
+
+- **Collect and look first, rules later.** Iteration 1 records and uploads what the phone
+  observes, with **no matcher**. The matching rules (the ones below are a draft) are chosen
+  after looking at real data. A concern to check against the data: the draft treats losing
+  the aircraft's signal in flight as evidence (rule 2), but a pilot can't leave the aircraft
+  between takeoff and landing, so airplane mode or a bag could clear a correct assignment.
+- **Only beacons are fixed to aircraft.** Battery beacons (fully configurable) stay in their
+  aircraft. Trackers may move between pilots and aircraft, so the general case is "neither
+  fixed": the beacon puts the phone in an aircraft, location puts the phone with a tracker.
+  **Location is half the evidence**, not a cross-check.
+- **iOS only**, the user's own iPhone, against **seahawkair staging**
+  (`seahawkair.staging.wingbeat.dummthings.dev`). The beacons go in the user's car and house,
+  entered as stand-in aircraft on staging. The test is about how detection, relaunch,
+  location and upload behave, not about matching real flights.
+- **On a branch** (`presence-probe`), so production OTAs to the App Store build keep going
+  from main: the native module, "Always" strings and background modes stay out of main's
+  store builds. Installed with the `preview` EAS profile (ad hoc, preview channel); the EAS
+  build needs the user's OK.
+- **The new CoreLocation APIs** (the user's call): `CLMonitor` with
+  `BeaconIdentityCondition`, not `CLBeaconRegion` monitoring (soft-deprecated since iOS 17;
+  forum reports of CLMonitor beacon failures date from iOS 17.0–17.4). The monitor is
+  reopened by name at launch from native code (an Expo app-delegate subscriber), so the event
+  that relaunched the app is delivered; each record's last state is the "already in range"
+  check. Location is `CLLocationUpdate.liveUpdates` with `CLBackgroundActivitySession`, in
+  Swift (not `expo-location`), started on a beacon wake, running while in range of any
+  beacon or moving fast, stopping ~15 minutes after out of range and still; one fix kept per
+  minute. The module needs iOS 17+ (the app's floor is 16.4: hide the page below 17).
+- **Test-only diagnostics are in:** signal strength (RSSI) from brief ranging on each wake
+  (the old ranging call; CLMonitor has none), Bluetooth on/off via CoreBluetooth (adds the
+  Bluetooth permission prompt), launch reason (user or background relaunch), authorization
+  changes, battery level on each event, and upload delay (`t` vs `received_at`).
+- **Beacon settings:** fleet UUID `e60148f5-4500-475d-a19a-8e46a25506f3`, major `1`, minors
+  `1`, `2`, … per aircraft, 100 ms advertising interval, about −8 dBm transmit power. The
+  test beacons (DX-Smart, in the user's car and house, 2026-12-04) broadcast iBeacon plus
+  DX-Smart DeviceInfo at 400 ms; the first is at −13.5 dBm with RSSI@1m still the factory
+  −66, to be calibrated from `beacon_range` RSSI at 1 m at that power. DX-Smart beacons ship
+  with Apple's AirLocate sample UUID (`E2C56DB5-DFFB-48D2-B060-D0F5A71096E0`): the fleet UUID
+  must be written to the iBeacon frame, or CLMonitor never matches it.
+
+What iteration 1 builds:
+
+- **Server (on the branch, deployed to staging; harmless on main later, nothing reads it):**
+  migration `0013_presence.sql` with `aircraft.beacon_minor` (unique where not null) and
+  `presence_events` (as under "Schema", plus `rssi`, `battery`, `detail` JSON for the
+  diagnostics); `beacon_uuid` / `beacon_major` settings (add to `ALLOWED_KEYS` and the checks
+  in PATCH /api/settings); `GET /api/presence/config` (any signed-in user: UUID, major, and
+  minor → tail), `POST /api/presence/events` (the batch with `as_of`, `INSERT OR IGNORE` on
+  `(user_id, client_event_id)`, minor → tail at insert), and an admin export
+  `GET /api/presence/events?from&to` (JSON, so the analysis needs no D1 access). Schemas in
+  `packages/core/src/api/presence.ts` / `presence-requests.ts`, response-shape tests in
+  `test/worker-sql.test.mjs`. Beacon minor on the Aircraft settings page and UUID/major in
+  General, web and app.
+- **App:** `apps/mobile/modules/wingbeat-presence` (Swift) as above, writing every event to
+  its own on-disk queue first; JS drains and uploads it whenever it runs. Settings → This
+  Device → a test page: the auto-log switch (asks for Always location there), status
+  (permission, conditions registered, queue size, last upload), and the event log.
+  `app.config.ts` gets the purpose strings from "Policy and privacy", the `location` background
+  mode, and `NSBluetoothAlwaysUsageDescription`.
+- **Then:** a per-drive/flight timeline page from the export (beacon in/out of range,
+  location fixes, upload delays, battery), and the rules are chosen from it.
+
+Status (2026-12-04, on `presence-probe`): the server half is on seahawkair staging (migrations
+0013 and 0014 applied to both staging D1s). The app half is built: TestFlight 1.1.1 (13), on
+the `testflight` profile (channel `preview`) rather than ad hoc, was the module's first compile
+and needed no fixes. Event kinds beyond the plan's: `beacon_state` (a condition's other
+states), `beacon_range` (RSSI from the ranging on each wake), `location_start`/`location_stop`,
+`bluetooth`, `launch` and `authorization`. Only the batch that empties the phone's queue
+carries `as_of` (taken before the first batch, clamped to the server's clock), stored as a
+`kind = 'as_of'` row. A batch is one `INSERT … SELECT … FROM json_each(?)`; migration 0014 adds
+the indexes for `presence_events`' `ON DELETE SET NULL` columns. The export pages (5000 events,
+an `after` cursor). The server's 400 names the event it refuses (`events.<i>.…`): the app
+drops that one (its ID and the reason go in the last-upload status) and resends the rest, but
+drops nothing for a 400 that names no event, refuses every event of a batch, or more than 10
+of them. It waits 30 s (doubling to 15 min) after a failed upload. The server takes at most
+20,000 events per user per day. Nothing prunes `presence_events`, and nothing needs to yet
+(the user, 2026-12-04).
+
+Build 13 crashed at every launch once the test was switched on: CLMonitor's init aborts the
+app on a monitor name that isn't letters and digits ("wingbeat-presence"), and on reopening a
+name another instance still holds. TestFlight 1.1.1 (14) names it `WingbeatPresence` and
+never reopens it. The first detection came at 15:00 PST: `beacon_enter` for N77KZ, then
+`location_start`, a 4.4 m fix and a ranging at −63 dBm about 0.7 m away, each uploaded within a
+second. For the analysis: a beacon event's `t` is CLMonitor's `event.date`, the time of the
+condition's last real change, not of delivery. CLMonitor re-sends an unchanged state (two
+`beacon_exit` events from `unsatisfied` to `unsatisfied` at 15:00:10 carried t = 13:41:16, when
+the condition was added), so use `detail.delivered` for when the phone heard it. The `launch`
+reason reads "background" even for launches the user opened, since `applicationState` is
+still `.background` in `didFinishLaunching` (to fix in the next native change).
+
+Next on `presence-probe` (as of 2026-12-05; the branch never merges, and production, OTA, tags
+and reviewers need asking):
+
+1. Collect data: the user carries the phone with build 14 between the car and house beacons.
+   Give the second beacon's stand-in aircraft minor `2` on staging, and calibrate RSSI@1m
+   from `beacon_range` at 1 m at the beacon's power (−13.5 dBm on the first).
+2. The per-trip timeline page from the admin export (beacon in/out, location fixes, upload
+   delays, battery), timing beacon events by `detail.delivered`; then choose the matching
+   rules from it.
+3. In the next native change: the `launch` reason from the scene's state (or the launch
+   options alone) instead of `applicationState`, so user launches read "user". It needs a new
+   build.
+
 ### Before building it: the beacon probe (phase 3)
+
+Superseded by "Iteration 1" above; kept for its go criteria and analysis ideas.
 
 Everything below assumes that iOS and Android report per-aircraft beacon enters and exits
 reliably enough, in the background, with the phone in a pocket or bag and the app not opened.
@@ -2738,6 +2845,32 @@ were, so references elsewhere in this doc stay valid.
     token is held), self-hosted PMTiles basemaps, FAA sectionals and offline regions, and the web moving to MapLibre if it's worth it
     by then. (The app's alerts screen moved out of this phase on 2026-11-13: it can come any
     time, and alert notifications come with phase 7.)
+    - **Beacon battery checks** (asked 2026-12-04): the phone reads each aircraft beacon's
+      battery and alerts locally when it's low; nothing goes to the server. CLMonitor only
+      gives the iBeacon identity, and iOS hides iBeacon frames from CoreBluetooth, so the
+      battery comes from another frame the beacon broadcasts, read with a CoreBluetooth scan
+      while the app is in the foreground (enough for something that changes over months; a
+      background scan would need the `bluetooth-central` mode). Decided 2026-12-04: the
+      **DX-Smart DeviceInfo frame**, which carries both the beacon's ID and its battery level,
+      so it ties the reading to a beacon without a pairing step (the beacons broadcast iBeacon
+      plus DeviceInfo; TLM is off). The ID-to-minor mapping (say, each beacon named for its
+      minor) and the frame's byte layout are to be worked out from a scan when it's built. A
+      CR2032 reads about 3.0 V new; replace it around 2.5–2.6 V.
+    - **Setting up a beacon from the app** (asked 2026-12-04): an admin assigns a beacon
+      to an aircraft by picking it from a list, not by typing a minor. iOS shows iBeacons
+      only to an app that ranges their UUID, so the list ranges known UUIDs in the
+      foreground: the fleet UUID (beacons already set up, with the aircraft each minor
+      belongs to and the unassigned ones by signal strength, nearest first) and the common
+      factory defaults (AirLocate's `E2C56DB5-…`, DX-Smart's `FDA50693-…`), to flag a beacon
+      that still needs its UUID written. Holding the phone next to a beacon picks it out by
+      RSSI; the app then saves the aircraft's `beacon_minor` (and, on an empty fleet, offers
+      to set the UUID and major). Cheap, vendor-neutral, and also a test-page diagnostic
+      ("which of our beacons do I hear now?"). Programming the beacon itself (writing the
+      UUID, major, minor, power and interval from the app) is possible over a CoreBluetooth
+      connection, but DX-Smart's configuration protocol is the vendor's own and behind a
+      connection password, and it ties the app to one beacon maker; worth it only if fleets
+      set up many beacons and the vendor's app proves error-prone. Decide when beacon
+      setup is built, after the probe settles the rules.
 
 **Web parity (goal 5; after phase 7's first release, one step at a time, interleaved with
 phases 8–10 as needed):**
