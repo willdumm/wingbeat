@@ -1272,6 +1272,19 @@ the condition was added), so use `detail.delivered` for when the phone heard it.
 reason reads "background" even for launches the user opened, since `applicationState` is
 still `.background` in `didFinishLaunching` (to fix in the next native change).
 
+Next on `presence-probe` (as of 2026-12-05; the branch never merges, and production, OTA, tags
+and reviewers need asking):
+
+1. Collect data: the user carries the phone with build 14 between the car and house beacons.
+   Give the second beacon's stand-in aircraft minor `2` on staging, and calibrate RSSI@1m
+   from `beacon_range` at 1 m at the beacon's power (−13.5 dBm on the first).
+2. The per-trip timeline page from the admin export (beacon in/out, location fixes, upload
+   delays, battery), timing beacon events by `detail.delivered`; then choose the matching
+   rules from it.
+3. In the next native change: the `launch` reason from the scene's state (or the launch
+   options alone) instead of `applicationState`, so user launches read "user". It needs a new
+   build.
+
 ### Before building it: the beacon probe (phase 3)
 
 Superseded by "Iteration 1" above; kept for its go criteria and analysis ideas.
